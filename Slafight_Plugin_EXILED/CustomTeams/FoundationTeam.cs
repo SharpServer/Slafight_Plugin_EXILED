@@ -15,6 +15,7 @@ public sealed class FoundationTeam : CustomTeam
     public override string CassieName => Seasonal.Of("MtfUnit").On(SeasonTypeId.Halloween, "HALLOWEEN_GHOSTBUSTERS");
     public override string SubtitleName => Seasonal.Of(Name).On(SeasonTypeId.Halloween, "ゴーストバスターズ");
     public override bool IsGroupOfInterest => false;
+    public override RoundSummary.LeadingTeam? VanillaLeadingTeam => RoundSummary.LeadingTeam.FacilityForces;
     public override VictoryCondition Victory => VictoryCondition.LastStanding(50);
     public override IReadOnlyList<CustomTeam> Allies =>
     [

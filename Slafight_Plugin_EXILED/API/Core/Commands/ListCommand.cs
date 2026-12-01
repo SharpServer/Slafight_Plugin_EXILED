@@ -116,11 +116,7 @@ public sealed class ListCommand : CommandBase
 
     private static string DescribeMode(GameMode mode)
     {
-        string availability = mode.Weight <= 0
-            ? "手動のみ"
-            : mode.IsAvailable ? $"重み {mode.Weight}" : $"重み {mode.Weight} / 条件未達";
-
-        return $"{mode.Name} [{availability}]";
+        return $"{mode.Name} [{ModeCommand.FormatAvailability(mode)}]";
     }
 
     private static string DescribeSet(SpawnSet set)

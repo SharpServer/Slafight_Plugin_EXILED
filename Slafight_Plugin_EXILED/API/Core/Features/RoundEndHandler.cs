@@ -17,6 +17,7 @@ public sealed class RoundEndHandler : EventHandlerBase
     private const float EndDelay = 10f;
 
     private bool ended;
+    private CustomTeam vanillaWinner;
 
     /// <inheritdoc />
     public override HandlerLifetime Lifetime => HandlerLifetime.Round;
@@ -25,7 +26,7 @@ public sealed class RoundEndHandler : EventHandlerBase
     public override void OnServerRoundEndingConditionsCheck(RoundEndingConditionsCheckEventArgs ev)
     {
         // 独自終了を始めた後は、バニラに二重で終わらせない。
-        if (ended)
+        if (ended || Round.IsLocked)
         {
             ev.CanEnd = false;
 
@@ -34,19 +35,40 @@ public sealed class RoundEndHandler : EventHandlerBase
 
         if (CustomTeam.FindWinner() is { } winner)
         {
-            // バニラに任せる陣営なら、そのまま通す。
-            if (winner.UsesVanillaEnding) return;
+            // バニラに任せる陣営でも、人間素体の SCP-035 等がいるとバニラ側の集計が
+            // 終了条件を見落としたり誤った勝者を出したりするため、ここで終了許可と勝者を確定させる。
+            if (winner.UsesVanillaEnding)
+            {
+                vanillaWinner = winner;
+                ev.CanEnd = true;
 
+                return;
+            }
+
+            vanillaWinner = null;
             ev.CanEnd = false;
             End(winner);
 
             return;
         }
 
-        // 独自終了を持つ陣営がまだ生きているなら、バニラに終わらせない。
-        // ここで通すと、勝敗が決まる前にラウンドが畳まれる。
-        if (HasCustomEndingTeamAlive())
+        vanillaWinner = null;
+
+        // 敵対するカスタム陣営同士がまだ生きている（例: SCP-035 と Chaos / MTF）場合や、
+        // 独自終了を持つ陣営が生存している場合は、バニラの早期ラウンド終了を必ず止める。
+        if (CustomTeam.HasHostileTeamsAlive() || HasCustomEndingTeamAlive())
             ev.CanEnd = false;
+    }
+
+    /// <inheritdoc />
+    public override void OnServerRoundEnding(RoundEndingEventArgs ev)
+    {
+        if (ended)
+            return;
+
+        CustomTeam resolvedWinner = CustomTeam.FindWinner() ?? vanillaWinner;
+        if (resolvedWinner is { UsesVanillaEnding: true, VanillaLeadingTeam: { } leadingTeam })
+            ev.LeadingTeam = leadingTeam;
     }
 
     /// <summary>

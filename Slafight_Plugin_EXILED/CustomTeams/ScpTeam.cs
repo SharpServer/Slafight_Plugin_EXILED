@@ -11,6 +11,7 @@ public sealed class ScpTeam : CustomTeam
     public override string Name => "SCPs";
     public override string Color => ServerColors.Red;
     public override string CassieName => "SCP";
+    public override RoundSummary.LeadingTeam? VanillaLeadingTeam => RoundSummary.LeadingTeam.Anomalies;
     public override VictoryCondition Victory => VictoryCondition.LastStanding(40);
 
     public override string Objective => "己の本能・復讐心と利益の為に動け";

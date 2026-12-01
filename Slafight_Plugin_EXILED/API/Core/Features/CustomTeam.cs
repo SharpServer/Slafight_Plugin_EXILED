@@ -72,6 +72,20 @@ public abstract class CustomTeam
     public virtual bool UsesVanillaEnding => true;
 
     /// <summary>
+    /// <see cref="UsesVanillaEnding"/> が true のときにバニラの勝利画面へ渡す陣営種別です。
+    /// null の場合はバニラの既定判定に任せます。
+    /// </summary>
+    public virtual RoundSummary.LeadingTeam? VanillaLeadingTeam => null;
+
+    /// <summary>
+    /// 勝利判定の敵味方集計へ参加する陣営か。
+    /// 自身の <see cref="Victory"/> を持つか、持つ陣営と同盟している場合のみ true になります
+    /// （管理者・中立枠などが勝敗やラウンド継続を妨げないようにするため）。
+    /// </summary>
+    public bool ParticipatesInVictory =>
+        Victory is not null || All.Any(other => other.Victory is not null && IsSameSide(other));
+
+    /// <summary>
     /// 独自終了のときに全員へ出す文言です。
     /// </summary>
     public virtual string VictoryText => $"<b><size=80><color={Color}>{Name}</color>の勝利</size></b>";
@@ -206,6 +220,29 @@ public abstract class CustomTeam
             .Where(team => team.Victory is { } victory && victory.IsMet(team))
             .OrderByDescending(team => team.Victory.Priority)
             .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// 勝敗判定に参加する陣営のうち、互いに敵対する 2 陣営以上に生存者が残っているか。
+    /// バニラ役職ベースが異なるカスタム役職（例: 人間素体の SCP-035 等）が存在しても
+    /// バニラの早期終了を防ぎ、カスタム陣営基準で継続判定を行うために使用します。
+    /// </summary>
+    public static bool HasHostileTeamsAlive()
+    {
+        List<CustomTeam> active = All
+            .Where(team => team.ParticipatesInVictory && team.Members.Any())
+            .ToList();
+
+        for (int i = 0; i < active.Count; i++)
+        {
+            for (int j = i + 1; j < active.Count; j++)
+            {
+                if (!active[i].IsSameSide(active[j]))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

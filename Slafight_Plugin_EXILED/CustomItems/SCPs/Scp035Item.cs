@@ -1,11 +1,14 @@
 using System.Collections.Generic;
 using CustomPlayerEffects;
 using Exiled.API.Features;
+using Exiled.Events.EventArgs.Player;
 using Exiled.Events.EventArgs.Scp1344;
 using InventorySystem.Items.Usables.Scp1344;
 using LabApi.Events.Arguments.PlayerEvents;
+using LabApi.Events.Arguments.Scp914Events;
 using MEC;
 using PlayerRoles;
+using PlayerRoles.FirstPersonControl.Thirdperson.Subcontrollers.Wearables;
 using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Features;
@@ -16,6 +19,7 @@ using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 
+using ExiledPlayerHandlers = Exiled.Events.Handlers.Player;
 using ExiledScp1344Handlers = Exiled.Events.Handlers.Scp1344;
 
 namespace Slafight_Plugin_EXILED.CustomItems.SCPs;
@@ -37,10 +41,15 @@ public sealed class Scp035Item : CustomUsableItem
     // ダメージによって仮面が外れたプレイヤーは、そのラウンド中もう拾えない。
     private static readonly HashSet<uint> DetachedWearerNetIds = [];
     private static RoundScope? blockedScope;
-    private static bool pendingSpawnAsSad;
+    private static bool pendingSpawnAsInertSad;
 
-    private bool isSadPickup;
+    private bool isInertSadPickup;
+    private bool isWornMask;
+    private bool allowInternalStatusChange;
     private bool consuming;
+    private float lastLockedHintAt;
+
+    public bool IsWornMask => isWornMask;
 
     public override string Name => "SCP-035";
     public override string Description => "所有欲をそそる白い陶磁器の仮面。";
@@ -48,37 +57,44 @@ public sealed class Scp035Item : CustomUsableItem
     public override Rarity Rarity => Rarity.Legendary;
 
     protected override bool SuppressVanillaEffects => true;
-    protected override bool PickupLightEnabled => true;
+    protected override bool PickupLightEnabled => !isInertSadPickup;
     protected override Color PickupLightColor => new(0.85f, 0.15f, 0.2f);
     protected override float PickupLightIntensity => 0.9f;
     protected override float PickupLightRange => 3.5f;
-    protected override string PickupSchematicName => isSadPickup ? SadMaskSchematic : SmileMaskSchematic;
+    protected override string PickupSchematicName => isInertSadPickup ? SadMaskSchematic : SmileMaskSchematic;
     protected override Quaternion PickupSchematicRotationOffset => Quaternion.Euler(-90f, 0f, 0f);
     protected override Vector3 PickupSchematicOffset => new Vector3(0f, 0.08f, 0f);
     protected override bool ForcePickupUprightOnLanding => true;
     protected override string PickupHint => string.Empty;
-    protected override string SelectedHint =>
-        "<size=22><color=#C50000>SCP-035</color>\n使用すると仮面を装着し、SCP-035へ変貌する。</size>";
+    protected override string SelectedHint => isWornMask
+        ? string.Empty
+        : "<size=22><color=#C50000>SCP-035</color>\n使用すると仮面を装着し、SCP-035へ変貌する。</size>";
 
     protected override void RegisterEvents()
     {
+        ExiledPlayerHandlers.ChangingItem += OnPlayerChangingItem;
         ExiledScp1344Handlers.ChangingStatus += OnScp1344ChangingStatus;
+        ExiledScp1344Handlers.ChangedStatus += OnScp1344ChangedStatus;
+        ExiledScp1344Handlers.Deactivating += OnScp1344Deactivating;
         base.RegisterEvents();
     }
 
     protected override void UnregisterEvents()
     {
+        ExiledPlayerHandlers.ChangingItem -= OnPlayerChangingItem;
         ExiledScp1344Handlers.ChangingStatus -= OnScp1344ChangingStatus;
+        ExiledScp1344Handlers.ChangedStatus -= OnScp1344ChangedStatus;
+        ExiledScp1344Handlers.Deactivating -= OnScp1344Deactivating;
         base.UnregisterEvents();
     }
 
     protected override void OnTrackingStarted()
     {
         EnsureRoundCleanup();
-        if (pendingSpawnAsSad)
+        if (pendingSpawnAsInertSad)
         {
-            isSadPickup = true;
-            pendingSpawnAsSad = false;
+            isInertSadPickup = true;
+            pendingSpawnAsInertSad = false;
         }
 
         base.OnTrackingStarted();
@@ -86,6 +102,13 @@ public sealed class Scp035Item : CustomUsableItem
 
     protected override void OnPickupStarting(PlayerPickingUpItemEventArgs ev)
     {
+        // 覚醒後の死亡で落ちた悲しい仮面は完全に無力化されており、触っても何も起きない。
+        if (isInertSadPickup)
+        {
+            ev.IsAllowed = false;
+            return;
+        }
+
         Player? player = ev.Player.AsExiled();
         if (player == null || !player.IsSafePlayer())
             return;
@@ -132,15 +155,63 @@ public sealed class Scp035Item : CustomUsableItem
         });
     }
 
+    private void OnPlayerChangingItem(ChangingItemEventArgs ev)
+    {
+        if (!isWornMask || ev.Item == null || !Check(ev.Item))
+            return;
+
+        ev.IsAllowed = false;
+        ShowMaskLockedHint(ev.Player);
+    }
+
+    protected override void OnDropStarting(PlayerDroppingItemEventArgs ev)
+    {
+        if (isWornMask)
+        {
+            ev.IsAllowed = false;
+            ShowMaskLockedHint(ev.Player.AsExiled());
+            return;
+        }
+
+        base.OnDropStarting(ev);
+    }
+
+    private void ShowMaskLockedHint(Player? player)
+    {
+        if (player == null || !player.IsSafePlayer())
+            return;
+
+        if (Time.time - lastLockedHintAt < 1.5f)
+            return;
+
+        lastLockedHintAt = Time.time;
+        player.ShowHint("<size=22><color=#C50000>SCP-035の仮面は顔に張り付いており、外すことができない……！</color></size>", 2.5f);
+    }
+
     protected override void OnDropCompleted(PlayerDroppedItemEventArgs ev)
     {
-        // MTF 等が手動で落とした仮面は通常の笑顔モデルに戻す。
-        isSadPickup = false;
+        // 通常ドロップの仮面は常に活性な笑顔モデルにする。
+        isInertSadPickup = false;
+        isWornMask = false;
         base.OnDropCompleted(ev);
+    }
+
+    protected override void OnScp914ProcessingInventoryItem(Scp914ProcessingInventoryItemEventArgs ev)
+    {
+        if (isWornMask)
+        {
+            ev.IsAllowed = false;
+            return;
+        }
+
+        base.OnScp914ProcessingInventoryItem(ev);
     }
 
     protected override bool CanStartUse(PlayerUsingItemEventArgs ev)
     {
+        if (isInertSadPickup || isWornMask)
+            return false;
+
         Player? player = ev.Player.AsExiled();
         if (player == null || CustomRole.Is<Scp035>(player) || HasDetachedBefore(player))
             return false;
@@ -150,7 +221,7 @@ public sealed class Scp035Item : CustomUsableItem
 
     protected override void OnCustomUse()
     {
-        if (Owner is not { } player || !player.IsSafePlayer() || !player.IsAlive)
+        if (isWornMask || Owner is not { } player || !player.IsSafePlayer() || !player.IsAlive)
             return;
 
         EquipMaskAndTransition(player, forced: false);
@@ -160,6 +231,15 @@ public sealed class Scp035Item : CustomUsableItem
     {
         if (!Check(ev.Scp1344))
             return;
+
+        if (allowInternalStatusChange)
+            return;
+
+        if (isWornMask)
+        {
+            ev.IsAllowed = false;
+            return;
+        }
 
         // バニラ SCP-1344 の目突き・X線・SeveredEyes へ入る前に止めて SCP-035 装着へ移行する。
         if (ev.Scp1344StatusNew is Scp1344Status.Stabbing or Scp1344Status.Active)
@@ -178,31 +258,52 @@ public sealed class Scp035Item : CustomUsableItem
         }
     }
 
+    private void OnScp1344ChangedStatus(ChangedStatusEventArgs ev)
+    {
+        if (!Check(ev.Scp1344) || !isWornMask)
+            return;
+
+        // CustomGoggles と同様に、Active 状態へ移行した直後にバニラ SCP-1344 効果とバニラゴーグルを即座に打ち消す。
+        if (ev.Scp1344Status == Scp1344Status.Active && ev.Player is { } player && player.IsSafePlayer())
+            SuppressVanilla1344EffectsAndModel(player);
+    }
+
+    private void OnScp1344Deactivating(DeactivatingEventArgs ev)
+    {
+        if (!Check(ev.Scp1344) || !isWornMask || allowInternalStatusChange)
+            return;
+
+        ev.IsAllowed = false;
+    }
+
     /// <summary>
-    /// 仮面の消費・ロールへのスムーズな移行・顔面モデルの装着を一括で行います。
+    /// 仮面を着用スロット状態へ切り替え、ロール移行と顔面モデル装着を一括で行います。
     /// </summary>
     private void EquipMaskAndTransition(Player player, bool forced)
     {
-        if (consuming || CustomRole.Is<Scp035>(player))
+        if (consuming || isWornMask || CustomRole.Is<Scp035>(player))
             return;
 
         consuming = true;
+        isWornMask = true;
 
-        // SCP-1344 のバニラ装着演出で一時的に付く視覚エフェクトを念のため払う。
-        player.DisableEffect<CustomPlayerEffects.Scp1344>();
-        player.DisableEffect<Blindness>();
-        player.DisableEffect<SeveredEyes>();
+        SuppressVanilla1344EffectsAndModel(player);
+
+        if (Check(player))
+            player.CurrentItem = null;
 
         RoleTypeId originalRole = player.Role.Type;
         bool wasFoundation = IsFoundationPersonnel(player);
 
-        // 先にインベントリ上の仮面アイテムを消費してからカスタムロールへ移行する。
-        Destroy();
-
+        // Possess 内の Role.Set で CurLifeId が進むため、実際の Active 同期はロール移行後に確定させる。
         if (!Scp035.Possess(player, originalRole, wasFoundation))
+        {
+            ClearWornStatusAndDestroy();
             return;
+        }
 
         AttachMaskModel(player);
+        ScheduleWornStatusActivation(player);
 
         if (forced)
         {
@@ -210,6 +311,154 @@ public sealed class Scp035Item : CustomUsableItem
                 "<size=23><color=#C50000><b>SCP-035に意識を乗っ取られた！</b></color>\n" +
                 "仮面が顔に張り付き、外すことができない……！</size>",
                 7f);
+        }
+    }
+
+    /// <summary>
+    /// ロール移行・インベントリ同期が完了したタイミングで実 Scp1344Item を Active（着用状態）へ移行し、
+    /// バニラ効果（X線・盲目・目突き・ゴーグル表示）だけを打ち消します。
+    /// </summary>
+    internal void ScheduleWornStatusActivation(Player player)
+    {
+        isWornMask = true;
+        consuming = false;
+
+        if (Check(player))
+            player.CurrentItem = null;
+
+        uint ownerNetId = player.GetNetId();
+        ushort expectedSerial = Serial;
+
+        // Role.Set による CurLifeId 更新と Inventory 同期がクライアントへ届いた後に ServerSetStatus(Active) を送る。
+        Timing.CallDelayed(0.2f, () =>
+        {
+            if (!isWornMask || Serial != expectedSerial)
+                return;
+
+            if (Player.Get(ownerNetId) is not { } current || !current.IsSafePlayer() || !current.IsAlive)
+                return;
+
+            ApplyRealWornActiveStatus(current);
+        });
+    }
+
+    private void ApplyRealWornActiveStatus(Player player)
+    {
+        if (Item?.Base is not Scp1344Item scp1344)
+            return;
+
+        if (Check(player))
+            player.CurrentItem = null;
+
+        allowInternalStatusChange = true;
+        try
+        {
+            scp1344._savedIntensity = 0;
+            scp1344._cancelationTime = 0f;
+            scp1344._useTime = 0f;
+            scp1344.ServerSetStatus(Scp1344Status.Active);
+        }
+        finally
+        {
+            allowInternalStatusChange = false;
+        }
+
+        SuppressVanilla1344EffectsAndModel(player);
+
+        uint netId = player.GetNetId();
+        Timing.CallDelayed(0f, () =>
+        {
+            if (Player.Get(netId) is { } target && target.IsSafePlayer() && target.IsAlive)
+                SuppressVanilla1344EffectsAndModel(target);
+        });
+    }
+
+    private static void SuppressVanilla1344EffectsAndModel(Player player)
+    {
+        player.DisableEffect<CustomPlayerEffects.Scp1344>();
+        player.DisableEffect<Blindness>();
+        player.DisableEffect<SeveredEyes>();
+        WearableSync.DisableWearables(player.ReferenceHub, WearableElements.Scp1344Goggles);
+    }
+
+    private void ClearWornStatusAndDestroy()
+    {
+        Player? owner = Owner;
+        isWornMask = false;
+        consuming = false;
+
+        if (Item?.Base is Scp1344Item scp1344)
+        {
+            allowInternalStatusChange = true;
+            try
+            {
+                // ActivateFinalEffects を通さず Idle へ戻すことで SeveredEyes を発生させずに安全解除する。
+                scp1344.ServerSetStatus(Scp1344Status.Idle);
+            }
+            finally
+            {
+                allowInternalStatusChange = false;
+            }
+        }
+
+        if (owner != null && owner.IsSafePlayer())
+            SuppressVanilla1344EffectsAndModel(owner);
+
+        Destroy();
+    }
+
+    /// <summary>
+    /// SCP-035 プレイヤーのインベントリに着用状態の SCP-035 スロットを確実に 1 枠確保します。
+    /// </summary>
+    public static Scp035Item? EnsureWornMaskItem(Player player)
+    {
+        if (!player.IsSafePlayer() || !player.IsAlive)
+            return null;
+
+        foreach (CustomItem tracked in new List<CustomItem>(Tracked))
+        {
+            if (tracked is Scp035Item mask && mask.Owner == player)
+            {
+                mask.ScheduleWornStatusActivation(player);
+                return mask;
+            }
+        }
+
+        if (player.IsInventoryFull)
+            return null;
+
+        Scp035Item? given = Give<Scp035Item>(player);
+        given?.ScheduleWornStatusActivation(player);
+        return given;
+    }
+
+    /// <summary>
+    /// SCP-035 解除・死亡・ロール削除時に、着用状態の SCP-035 スロットをインベントリから取り除きます。
+    /// </summary>
+    public static void RemoveWornMaskItem(Player player)
+    {
+        if (!player.IsSafePlayer())
+            return;
+
+        foreach (CustomItem tracked in new List<CustomItem>(Tracked))
+        {
+            if (tracked is Scp035Item mask && mask.isWornMask && mask.Owner == player)
+                mask.ClearWornStatusAndDestroy();
+        }
+    }
+
+    /// <summary>
+    /// 途中スポーン・観戦者向けに着用状態の SCP-1344 ステータスメッセージを再同期します。
+    /// </summary>
+    public static void SyncWornStatusForViewer(Player wearer, Player viewer)
+    {
+        if (!wearer.IsSafePlayer() || !viewer.IsSafePlayer() || viewer.Connection == null)
+            return;
+
+        foreach (CustomItem tracked in Tracked)
+        {
+            if (tracked is Scp035Item mask && mask.isWornMask && mask.Owner == wearer && mask.Serial != 0)
+                viewer.Connection.Send(new Scp1344StatusMessage(mask.Serial, Scp1344Status.Active));
         }
     }
 
@@ -238,7 +487,7 @@ public sealed class Scp035Item : CustomUsableItem
             player.RemoveWear(MaskWearSlot);
     }
 
-    /// <summary>ダメージによる解除や死亡時に悲しい顔の仮面を床へ落とします。</summary>
+    /// <summary>非覚醒時の解除や死亡時に、引き続き拾得可能な笑顔の仮面を床へ落とします。</summary>
     public static Scp035Item? SpawnDetachedMask(Vector3 position, Player? formerWearer, bool blockFormerWearer)
     {
         EnsureRoundCleanup();
@@ -250,14 +499,22 @@ public sealed class Scp035Item : CustomUsableItem
                 DetachedWearerNetIds.Add(netId);
         }
 
-        pendingSpawnAsSad = true;
+        return CustomItem.Spawn<Scp035Item>(position + Vector3.up * 0.2f);
+    }
+
+    /// <summary>覚醒後 SCP-035 が倒された際に、触っても何も起きない完全無力化の悲しい仮面を床へ落とします。</summary>
+    public static Scp035Item? SpawnInertSadMask(Vector3 position)
+    {
+        EnsureRoundCleanup();
+
+        pendingSpawnAsInertSad = true;
         try
         {
             return CustomItem.Spawn<Scp035Item>(position + Vector3.up * 0.2f);
         }
         finally
         {
-            pendingSpawnAsSad = false;
+            pendingSpawnAsInertSad = false;
         }
     }
 

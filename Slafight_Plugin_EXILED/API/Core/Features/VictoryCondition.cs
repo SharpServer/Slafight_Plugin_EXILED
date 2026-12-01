@@ -34,7 +34,7 @@ public sealed class VictoryCondition
     {
         return new VictoryCondition(
             team => team.Members.Any() &&
-                    !CustomTeam.All.Any(other => !team.IsSameSide(other) && other.Members.Any()),
+                    !CustomTeam.All.Any(other => other.ParticipatesInVictory && !team.IsSameSide(other) && other.Members.Any()),
             priority,
             reason);
     }

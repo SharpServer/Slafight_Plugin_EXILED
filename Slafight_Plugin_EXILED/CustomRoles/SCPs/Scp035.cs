@@ -92,12 +92,13 @@ public sealed class Scp035GlobalHandler : EventHandlerBase
 /// SCP-035（所有欲の仮面）カスタムロール。
 /// バフ・腐食・回復制限・仮面強制解除＆後遺症・覚醒状態への移行と自動触手など、ロール側の挙動を一元管理します。
 /// </summary>
-public sealed class Scp035 : CustomRole
+public class Scp035 : CustomRole
 {
     private const float NormalHealthBonus = 650f;
     private const float NormalHumeShieldBonus = 150f;
     private const byte NormalDamageBoost = 20;
     private const float DetachHealthThreshold = 100f;
+    private const float DetachInvulnerabilityDuration = 3f;
     private const float CorrosionMinInterval = 30f;
     private const float CorrosionMaxInterval = 60f;
     private const float CorrosionDamage = 30f;
@@ -106,14 +107,14 @@ public sealed class Scp035 : CustomRole
     private const float AftereffectTickInterval = 2f;
     private const float AftereffectDamagePerTick = 1.5f;
 
-    private const float AwakenedHealth = 1000f;
-    private const float AwakenedHumeShield = 250f;
-    private const byte AwakenedDamageBoost = 22;
-    private const float AwakenedProximityRange = 4.5f;
-    private const float AwakenedProximityCheckInterval = 0.45f;
-    private const float AwakenedProximityPerTargetCooldown = 5.5f;
-    private const float AwakenedAutoTentacleLifetime = 5f;
-    private const float AwakenedProximityMaxVerticalDelta = 2.4f;
+    protected const float AwakenedHealth = 1000f;
+    protected const float AwakenedHumeShield = 250f;
+    protected const byte AwakenedDamageBoost = 22;
+    protected const float AwakenedProximityRange = 4.5f;
+    protected const float AwakenedProximityCheckInterval = 0.45f;
+    protected const float AwakenedProximityPerTargetCooldown = 5.5f;
+    protected const float AwakenedAutoTentacleLifetime = 5f;
+    protected const float AwakenedProximityMaxVerticalDelta = 2.4f;
 
     private RoleTypeId? explicitBaseRole;
     private bool possessedFromItem;
@@ -126,11 +127,12 @@ public sealed class Scp035 : CustomRole
     private bool applyingCorrosion;
     private bool detaching;
     private bool detachedCleanly;
+    private bool transitioningToAwakened;
     private CoroutineHandle corrosionCoroutine;
-    private CoroutineHandle proximityLoop;
-    private readonly Dictionary<uint, float> nextAutoTentacleAt = [];
+    protected CoroutineHandle proximityLoop;
+    protected readonly Dictionary<uint, float> nextAutoTentacleAt = [];
 
-    public bool IsAwakened { get; private set; }
+    public virtual bool IsAwakened => false;
 
     public override string Name => "SCP-035";
     public override string CustomInfo => "<color=#C50000>SCP-035</color>";
@@ -218,9 +220,11 @@ public sealed class Scp035 : CustomRole
         Player.EnableEffect<DamageBoost>(NormalDamageBoost, 0f);
         AbilityBase.Give<Scp035TentacleAbility>(Player);
 
-        // コマンド等から直接スポーンした場合も仮面モデルを確実に付与する（アイテム経由は Scp035Item 側で付与）。
+        // コマンド等から直接スポーンした場合も仮面モデルと着用スロットを確実に付与する。
         if (!possessedFromItem && !Player.HasWear(Scp035Item.MaskWearSlot))
             Scp035Item.AttachMaskModel(Player);
+
+        Scp035Item.EnsureWornMaskItem(Player);
 
         corrosionCoroutine = Scope.Track(Timing.RunCoroutine(CorrosionLoop()));
     }
@@ -229,9 +233,16 @@ public sealed class Scp035 : CustomRole
     {
         nextAutoTentacleAt.Clear();
 
+        if (transitioningToAwakened)
+        {
+            base.OnRemoved();
+            return;
+        }
+
         if (Player.IsSafePlayer())
         {
             Scp035Item.RemoveMaskModel(Player);
+            Scp035Item.RemoveWornMaskItem(Player);
 
             if (Player.IsAlive)
             {
@@ -241,8 +252,6 @@ public sealed class Scp035 : CustomRole
                 {
                     Player.MaxHealth = originalMaxHealth;
                     Player.Health = Mathf.Clamp(Player.Health, 1f, originalMaxHealth);
-                    if (IsAwakened)
-                        Player.ChangeAppearance(BaseRole);
                 }
             }
         }
@@ -250,43 +259,32 @@ public sealed class Scp035 : CustomRole
         base.OnRemoved();
     }
 
-    /// <summary>覚醒状態へ移行します。</summary>
+    /// <summary>覚醒専用ロール <see cref="Scp035Awakened"/> へ移行します（ChangeAppearance を使わず正規の Tutorial ロールへ切替）。</summary>
     public void EnterAwakenedState()
     {
         if (IsAwakened || !Check(Player) || !Player.IsAlive)
             return;
 
-        IsAwakened = true;
         detaching = false;
+        transitioningToAwakened = true;
 
         if (corrosionCoroutine.IsRunning)
             Timing.KillCoroutines(corrosionCoroutine);
         corrosionCoroutine = default;
 
-        // 覚醒ステータス（HP 1000, HumeShield 250, DamageBoost 22, 腐食0, 仮面解除なし, 見た目チュートリアル）
-        Player.MaxHealth = AwakenedHealth;
-        Player.Health = AwakenedHealth;
-        SetHumeShield(AwakenedHumeShield);
-        Player.EnableEffect<DamageBoost>(AwakenedDamageBoost, 0f);
+        Player target = Player;
+        Vector3 savedPos = target.Position;
+        Quaternion savedRot = target.Rotation;
 
-        if (Player.IsCuffed)
-            Player.RemoveHandcuffs();
+        var awakened = new Scp035Awakened();
+        if (!awakened.Spawn(target, RoleSpawnFlags.None))
+        {
+            transitioningToAwakened = false;
+            return;
+        }
 
-        Player.ChangeAppearance(RoleTypeId.Tutorial);
-
-        if (AbilityBase.Get<Scp035TentacleAbility>(Player) is { } tentacleAbility)
-            tentacleAbility.ApplyAwakenedCooldown();
-        else
-            AbilityBase.Give<Scp035TentacleAbility>(Player);
-
-        if (!proximityLoop.IsRunning)
-            proximityLoop = Scope.RunLoop(AwakenedProximityCheckInterval, CheckAwakenedProximityTentacles);
-
-        Player.ShowHint(
-            "<size=24><color=#FF2222><b>SCP-035 覚醒状態へ移行！</b></color>\n" +
-            "核弾頭は解除不能となり、腐食が停止・仮面解除が無効化された！\n" +
-            "触手クールダウンが大幅短縮され、接近する敵へ自動的に触手が出現する！</size>",
-            9f);
+        target.Position = savedPos;
+        target.Rotation = savedRot;
     }
 
     private IEnumerator<float> CorrosionLoop()
@@ -312,7 +310,7 @@ public sealed class Scp035 : CustomRole
         }
     }
 
-    private void CheckAwakenedProximityTentacles(Player owner)
+    protected void CheckAwakenedProximityTentacles(Player owner)
     {
         if (!IsAwakened || !Check(owner) || !owner.IsAlive)
             return;
@@ -402,7 +400,7 @@ public sealed class Scp035 : CustomRole
         if (projectedHp > DetachHealthThreshold)
             return;
 
-        // 1撃で即死するダメージ（爆弾・MicroHID等）の場合はそのまま死亡させる（OnDyingでSad仮面を落とす）。
+        // 1撃で即死するダメージ（爆弾・MicroHID等）の場合はそのまま死亡させる（OnDyingで笑顔の仮面を落とす）。
         if (projectedHp <= 0f)
             return;
 
@@ -425,6 +423,7 @@ public sealed class Scp035 : CustomRole
         Vector3 dropPosition = player.Position;
 
         Scp035Item.RemoveMaskModel(player);
+        Scp035Item.RemoveWornMaskItem(player);
         Scp035Item.SpawnDetachedMask(dropPosition, player, blockFormerWearer: true);
 
         player.DisableEffect<DamageBoost>();
@@ -453,6 +452,9 @@ public sealed class Scp035 : CustomRole
                 "1分間、後遺症による継続ダメージを受け続ける。</size>",
                 8f);
         }
+
+        // 仮面解除直後の即死を防ぐため 3 秒間 Respawn Protection（無敵）を付与する。
+        player.EnableEffect(EffectType.SpawnProtected, 1, DetachInvulnerabilityDuration);
 
         StartAftereffectCoroutine(player);
     }
@@ -490,9 +492,13 @@ public sealed class Scp035 : CustomRole
             return;
 
         Scp035Item.RemoveMaskModel(ev.Player);
+        Scp035Item.RemoveWornMaskItem(ev.Player);
 
-        // 非覚醒時の死亡（腐食死・大ダメージ即死）は悲しい仮面を床に落とす。
-        if (!IsAwakened)
+        // 非覚醒時の死亡は引き続き拾える笑顔の仮面を落とし、
+        // 覚醒後の死亡時のみ完全に無力化された悲しい表情の仮面を床に落とす。
+        if (IsAwakened)
+            Scp035Item.SpawnInertSadMask(ev.Player.Position);
+        else
             Scp035Item.SpawnDetachedMask(ev.Player.Position, ev.Player, blockFormerWearer: false);
 
         CassieHelper.AnnounceTermination(ev, "SCP 0 3 5", $"<color={Team.Color}>{Name}</color>", true);
@@ -506,13 +512,13 @@ public sealed class Scp035 : CustomRole
 
     private void OnAnyPlayerSpawned(Exiled.Events.EventArgs.Player.SpawnedEventArgs ev)
     {
-        if (!IsAwakened || ev.Player == null || !ev.Player.IsSafePlayer() || ev.Player == Player)
+        if (ev.Player == null || !ev.Player.IsSafePlayer() || ev.Player == Player)
             return;
 
         if (!Check(Player) || !Player.IsAlive)
             return;
 
-        Player.ChangeAppearance(RoleTypeId.Tutorial, [ev.Player]);
+        Scp035Item.SyncWornStatusForViewer(Player, ev.Player);
     }
 
     private void OnUsingItem(PlayerUsingItemEventArgs ev)
@@ -548,4 +554,48 @@ public sealed class Scp035 : CustomRole
         RoleTypeId.NtfSergeant or
         RoleTypeId.NtfSpecialist or
         RoleTypeId.NtfCaptain;
+}
+
+/// <summary>
+/// 覚醒状態へ移行した SCP-035 専用ロール（実体ロールを <see cref="RoleTypeId.Tutorial"/> とし、ChangeAppearance を使わず安定同期する）。
+/// </summary>
+public sealed class Scp035Awakened : Scp035
+{
+    public override bool IsAwakened => true;
+    public override string Name => "SCP-035 (覚醒)";
+    public override string CustomInfo => "<color=#C50000>SCP-035 (覚醒)</color>";
+    public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
+    public override string Description =>
+        "核弾頭の起動により完全覚醒した SCP-035。\n" +
+        "腐食が停止し仮面解除も無効化され、周囲の敵へ自動的に触手が出現する。\n" +
+        "<color=yellow>※回復アイテムは鎮痛剤のみ使用可能</color>";
+
+    protected override void OnSpawned()
+    {
+        // 覚醒ステータス（HP 1000, HumeShield 250, DamageBoost 22, 腐食0, 仮面解除なし, Tutorial 素体）
+        Player.MaxHealth = AwakenedHealth;
+        Player.Health = AwakenedHealth;
+        SetHumeShield(AwakenedHumeShield);
+        Player.EnableEffect<DamageBoost>(AwakenedDamageBoost, 0f);
+
+        if (Player.IsCuffed)
+            Player.RemoveHandcuffs();
+
+        if (AbilityBase.Get<Scp035TentacleAbility>(Player) is { } tentacleAbility)
+            tentacleAbility.ApplyAwakenedCooldown();
+        else
+            AbilityBase.Give<Scp035TentacleAbility>(Player);
+
+        Scp035Item.AttachMaskModel(Player);
+        Scp035Item.EnsureWornMaskItem(Player);
+
+        if (!proximityLoop.IsRunning)
+            proximityLoop = Scope.RunLoop(AwakenedProximityCheckInterval, CheckAwakenedProximityTentacles);
+
+        Player.ShowHint(
+            "<size=24><color=#FF2222><b>SCP-035 覚醒状態へ移行！</b></color>\n" +
+            "核弾頭は解除不能となり、腐食が停止・仮面解除が無効化された！\n" +
+            "触手クールダウンが大幅短縮され、接近する敵へ自動的に触手が出現する！</size>",
+            9f);
+    }
 }

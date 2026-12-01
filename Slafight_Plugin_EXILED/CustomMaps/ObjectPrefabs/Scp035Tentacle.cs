@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Exiled.API.Enums;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
@@ -13,6 +14,7 @@ using ProjectMER.Features.Serializable.Schematics;
 using Slafight_Plugin_EXILED.API.Constants;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.API.Interface;
 using Slafight_Plugin_EXILED.CustomTeams;
@@ -89,12 +91,17 @@ public sealed class Scp035Tentacle : ObjectPrefab
 {
     private const float FpcCapsuleHeight = 1.8f;
     private const float NpcUpdateInterval = 0.08f;
+    private const float FadeRevealDelay = 0.16f;
+    private const int GaugeSegments = 10;
+    private static readonly Vector3 HiddenStagingPosition = new(0f, -450f, 0f);
 
     private static readonly Dictionary<int, Scp035Tentacle> ByNpcId = new();
 
     private Npc? npc;
     private CoroutineHandle npcLoop;
-    private float lastShownHealth = -1f;
+    private float createdAt;
+    private int lastShownHpSegments = -1;
+    private int lastShownTimeSegments = -1;
     private bool retracting;
 
     public TentacleBehaviorMode Mode { get; set; } = TentacleBehaviorMode.Normal;
@@ -119,6 +126,8 @@ public sealed class Scp035Tentacle : ObjectPrefab
 
     protected override void OnCreate()
     {
+        createdAt = Time.time;
+
         var data = new SerializableSchematic
         {
             SchematicName = "SCP035_Tentacle",
@@ -169,7 +178,9 @@ public sealed class Scp035Tentacle : ObjectPrefab
 
     private void SpawnHitboxNpc()
     {
-        npc = Npc.Spawn("Tentacle", RoleTypeId.Tutorial, true, Position);
+        // 一瞬でも素の Tutorial が現場に見えないよう、見えない隔離座標へ RoleTypeId.None で湧かせて
+        // Fade=255 がクライアントへ行き渡ってから触手の位置へ移動させる。
+        npc = Npc.Spawn("Tentacle", RoleTypeId.None, true, HiddenStagingPosition);
         if (npc == null)
         {
             Log.Warn("[Scp035Tentacle] Failed to spawn hitbox NPC.");
@@ -185,11 +196,14 @@ public sealed class Scp035Tentacle : ObjectPrefab
 
     private void ConfigureHitboxNpc()
     {
-        if (retracting || npc is not { IsAlive: true })
+        if (retracting || npc == null || !npc.IsConnected)
         {
             CleanupNpc(destroyNpc: true);
             return;
         }
+
+        npc.Role.Set(RoleTypeId.Tutorial, SpawnReason.ForceClass, RoleSpawnFlags.None);
+        npc.Position = HiddenStagingPosition;
 
         float verticalScale = Mathf.Max(1f, ColumnHeight / FpcCapsuleHeight);
         float horizontalScale = Mathf.Clamp(BaseThickness * 1.6f, 0.35f, 0.8f);
@@ -204,9 +218,22 @@ public sealed class Scp035Tentacle : ObjectPrefab
 
         npc.MaxHealth = MaxHealth;
         npc.Health = MaxHealth;
-        npc.Position = Position;
+        UpdateStatusInfo(force: true);
 
-        UpdateHealthInfo(force: true);
+        ScheduleDelayed(FadeRevealDelay, ActivateHitboxNpcAtTarget);
+    }
+
+    private void ActivateHitboxNpcAtTarget()
+    {
+        if (retracting || npc is not { IsAlive: true })
+        {
+            CleanupNpc(destroyNpc: true);
+            return;
+        }
+
+        npc.EnableEffect(EffectType.Fade, 255);
+        npc.Position = Position;
+        UpdateStatusInfo(force: true);
         npcLoop = Timing.RunCoroutine(MaintainHitboxNpc());
     }
 
@@ -221,28 +248,85 @@ public sealed class Scp035Tentacle : ObjectPrefab
             }
 
             npc.Position = Position;
-            UpdateHealthInfo();
+            UpdateStatusInfo();
             yield return Timing.WaitForSeconds(NpcUpdateInterval);
         }
     }
 
-    private void UpdateHealthInfo(bool force = false)
+    private void UpdateStatusInfo(bool force = false)
     {
         if (npc == null)
             return;
 
         float health = Mathf.Max(0f, npc.Health);
-        if (!force && Mathf.Approximately(health, lastShownHealth))
+        float maxHp = Mathf.Max(1f, MaxHealth);
+        float hpRatio = Mathf.Clamp01(health / maxHp);
+        int hpSegments = ComputeFilledSegments(hpRatio);
+
+        bool hasTimer = AutoDestroyEnabled && AutoDestroyTime > 0f;
+        float timeRatio = hasTimer ? Mathf.Clamp01((AutoDestroyTime - (Time.time - createdAt)) / AutoDestroyTime) : -1f;
+        int timeSegments = hasTimer ? ComputeFilledSegments(timeRatio) : -1;
+
+        if (!force && hpSegments == lastShownHpSegments && timeSegments == lastShownTimeSegments)
             return;
 
-        lastShownHealth = health;
-        int cur = Mathf.CeilToInt(health);
-        int max = Mathf.CeilToInt(MaxHealth);
-        npc.CustomInfo = $"Tentacle HP {cur} of {max}";
-        npc.InfoArea |= PlayerInfoArea.CustomInfo;
-        npc.InfoArea &= ~PlayerInfoArea.Nickname;
-        npc.InfoArea &= ~PlayerInfoArea.Role;
-        npc.InfoArea &= ~PlayerInfoArea.UnitName;
+        lastShownHpSegments = hpSegments;
+        lastShownTimeSegments = timeSegments;
+
+        string hpColor = hpSegments > 6 ? ServerColors.Emerald : hpSegments > 3 ? ServerColors.Yellow : ServerColors.Crimson;
+        string hpGauge = BuildGauge(hpSegments, hpColor);
+
+        if (hasTimer)
+        {
+            string timeColor = timeSegments > 3 ? ServerColors.Cyan : ServerColors.Pumpkin;
+            string timeGauge = BuildGauge(timeSegments, timeColor);
+
+            npc.CustomInfo =
+                $"<color={ServerColors.Red}>Tentacle</color>\n" +
+                $"<color={ServerColors.White}>HP: </color>{hpGauge}\n" +
+                $"<color={ServerColors.White}>REMAINING TIME: </color>{timeGauge}";
+        }
+        else
+        {
+            npc.CustomInfo =
+                $"<color={ServerColors.Red}>Tentacle</color>\n" +
+                $"<color={ServerColors.White}>HP: </color>{hpGauge}";
+        }
+
+        npc.InfoArea = PlayerInfoArea.CustomInfo;
+    }
+
+    private static int ComputeFilledSegments(float ratio)
+    {
+        float clamped = Mathf.Clamp01(ratio);
+        return clamped <= 0f ? 0 : Mathf.Clamp(Mathf.CeilToInt(clamped * GaugeSegments), 1, GaugeSegments);
+    }
+
+    private static string BuildGauge(int filled, string filledColorHex)
+    {
+        filled = Mathf.Clamp(filled, 0, GaugeSegments);
+        int empty = GaugeSegments - filled;
+
+        // SCP:SL の CustomInfo クライアント側パーサに合わせて <color=#XXXXXX>...</color> と
+        // 純 ASCII の枠・バー文字のみで構成する（<#...> や <b> はクライアント側で noparse される）。
+        var sb = new StringBuilder(96);
+        sb.Append($"<color={ServerColors.White}>(</color>");
+        if (filled > 0)
+        {
+            sb.Append("<color=").Append(filledColorHex).Append('>');
+            sb.Append('|', filled);
+            sb.Append("</color>");
+        }
+
+        if (empty > 0)
+        {
+            sb.Append($"<color={ServerColors.Nickel}>");
+            sb.Append('|', empty);
+            sb.Append("</color>");
+        }
+
+        sb.Append($"<color={ServerColors.White}>)</color>");
+        return sb.ToString();
     }
 
     private void CleanupNpc(bool destroyNpc)

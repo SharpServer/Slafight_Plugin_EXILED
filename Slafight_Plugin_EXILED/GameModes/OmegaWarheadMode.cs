@@ -14,6 +14,11 @@ namespace Slafight_Plugin_EXILED.GameModes;
 public class OmegaWarheadMode : GameMode
 {
     public override string Name => "OMEGA WARHEAD";
+
+    public override int MinimumPlayers => 6;
+
+    public override int Weight => 5;
+
     protected override void OnStarted()
     {
         Exiled.API.Features.Cassie.MessageTranslated("ATTENTION, ALL PERSONNEL. SCP _SUFFIX_PLURAL_REGULAR ANOMALY POWER UP AND BREACH IS CONFIRMED FOR EVERY. PLEASE EVACUATE NOW FROM THIS FACILITY IMMEDIATELY. THINKING APPROACH _SUFFIX_PLURAL_SYLLABIC . . .",
