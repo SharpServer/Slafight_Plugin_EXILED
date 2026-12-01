@@ -258,7 +258,7 @@ public static class StaticUtils
     public static void PlayKeycardInteractSound(this Player? player, bool isSuccess)
     {
         if (player is null) return;
-        SpeakerApi.Play(isSuccess ? "KeycardUse1.ogg" : "KeycardUse2.ogg", "KeycardDoor", player.Position, true);
+        SpeakerApi.Play(isSuccess ? API.Constants.AudioPaths.Objects.DoorKeycardAllow : API.Constants.AudioPaths.Objects.DoorKeycardDeny, "KeycardDoor", player.Position, true);
     }
     
     public static Color32 ToGradientColor(float value, bool redToGreen = false)

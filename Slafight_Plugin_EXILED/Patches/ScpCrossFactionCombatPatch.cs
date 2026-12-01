@@ -9,6 +9,8 @@ using PlayerRoles.PlayableScps.Scp096;
 using PlayerRoles.PlayableScps.Scp173;
 using PlayerStatsSystem;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
+using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.CustomRoles.SCPs;
 using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
@@ -35,14 +37,39 @@ internal static class ScpCrossFactionCombat
                attacker.IsInTeam<FifthistTeam>() && victim.IsInTeam<ScpTeam>();
     }
 
+    public static bool TryGetCustomEnemyOverride(ReferenceHub attackerHub, ReferenceHub victimHub, out bool isEnemy)
+    {
+        isEnemy = false;
+        if (attackerHub == null || victimHub == null || attackerHub == victimHub)
+            return false;
+
+        if (IsCrossFactionScpCombat(attackerHub, victimHub))
+        {
+            isEnemy = true;
+            return true;
+        }
+
+        Player attacker = Player.Get(attackerHub);
+        Player victim = Player.Get(victimHub);
+        if (attacker == null || victim == null || !attacker.IsAlive || !victim.IsAlive)
+            return false;
+
+        // 人間系 BaseRole を持つ SCP-035 は、人間とは敵対・SCP 陣営とは味方として判定する。
+        if (!CustomRole.Is<Scp035>(attacker) && !CustomRole.Is<Scp035>(victim))
+            return false;
+
+        isEnemy = !attacker.IsAllyOf(victim);
+        return true;
+    }
+
     public static bool IsEnemyForDamage(
         RoleTypeId attackerRole,
         RoleTypeId victimRole,
         AttackerDamageHandler handler,
         ReferenceHub victimHub)
     {
-        if (handler != null && IsCrossFactionScpCombat(handler.Attacker.Hub, victimHub))
-            return true;
+        if (handler != null && TryGetCustomEnemyOverride(handler.Attacker.Hub, victimHub, out bool isEnemy))
+            return isEnemy;
 
         return HitboxIdentity.IsEnemy(attackerRole, victimRole);
     }
@@ -72,10 +99,10 @@ public static class ScpCrossFactionHitboxEnemyPatch
     [HarmonyPrefix]
     private static bool Prefix(ReferenceHub attacker, ReferenceHub victim, ref bool __result)
     {
-        if (!ScpCrossFactionCombat.IsCrossFactionScpCombat(attacker, victim))
+        if (!ScpCrossFactionCombat.TryGetCustomEnemyOverride(attacker, victim, out bool isEnemy))
             return true;
 
-        __result = true;
+        __result = isEnemy;
         return false;
     }
 }

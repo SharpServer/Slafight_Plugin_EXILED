@@ -25,7 +25,7 @@ public sealed class FifthistsBackupWaveSet : SpawnSet
 
     public override float RespawnRatio => 0.5f;
 
-    public override string Theme => "./WaveThemes/_w_fifthists.ogg";
+    public override string Theme => API.Constants.AudioPaths.WaveThemes.Fifthists;
 
     protected override bool TriggerCondition() => FifthistTeam.IsBlessed;
 

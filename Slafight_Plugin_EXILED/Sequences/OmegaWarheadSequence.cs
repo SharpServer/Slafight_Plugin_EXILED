@@ -1,6 +1,7 @@
 using Exiled.API.Enums;
 using Exiled.API.Features;
 using Exiled.API.Features.Doors;
+using Slafight_Plugin_EXILED.API.Constants;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.API.Structs;
@@ -54,9 +55,9 @@ public class OmegaWarheadSequence : SequenceBase
             }
         }
 
-        Playback = SpeakerApi.Play("./omega_v2.ogg", "OmegaWarhead", Vector3.zero, destroyOnEnd: true, maxDistance: 99999f);
+        Playback = SpeakerApi.Play(AudioPaths.Sequences.OmegaWarhead, "OmegaWarhead", Vector3.zero, destroyOnEnd: true, maxDistance: 99999f);
         if (!Playback.IsValid)
-            throw new System.InvalidOperationException("OMEGA WARHEAD could not start ./omega_v2.ogg.");
+            throw new System.InvalidOperationException($"OMEGA WARHEAD could not start {AudioPaths.Sequences.OmegaWarhead}.");
 
         var seconds = Mathf.CeilToInt(Playback.Speaker.ClipDuration);
         Log.Debug($"[Slafight] OMEGA WARHEAD audio started (controller {Playback.ControllerId}, countdown {seconds}s).");

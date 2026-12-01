@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Exiled.API.Features;
+using Slafight_Plugin_EXILED.API.Core.Enums;
 using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.API.Core.Structs;
@@ -39,6 +40,23 @@ public sealed class WearOptions
     /// 追従先に対する回転のずれです。
     /// </summary>
     public Quaternion? RotationOffset { get; init; }
+
+    /// <summary>
+    /// 待機・歩き・しゃがみ・首振り等のキャラクターアニメーションへ自動追従する基準部位です。
+    /// 既定は <see cref="WearAnchor.Auto"/>。
+    /// </summary>
+    public WearAnchor Anchor { get; init; } = WearAnchor.Auto;
+
+    /// <summary>
+    /// true のとき、アニメーションに伴う部位の回転（うなずき・首振り・体の傾き）にも追従します。
+    /// </summary>
+    public bool FollowAnimationRotation { get; init; } = true;
+
+    /// <summary>
+    /// true のとき、<see cref="Offset"/> を選択されたボーン原点からのローカルオフセットとして扱います。
+    /// false（既定）のときは従来通りプレイヤー本体原点からのオフセットを保ったまま、アニメーション変位だけを加算します。
+    /// </summary>
+    public bool OffsetIsBoneLocal { get; init; }
 
     /// <summary>
     /// オブジェクトの大きさです。null なら元のままです。

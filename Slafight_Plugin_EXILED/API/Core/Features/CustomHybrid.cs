@@ -66,6 +66,15 @@ public abstract class CustomHybrid : CustomItem
     protected override LightShadows PickupLightShadowType => CurrentMode()?.TargetItem.CallPickupLightShadowType() ?? base.PickupLightShadowType;
     protected override string PickupSchematicName => CurrentMode()?.TargetItem.CallPickupSchematicName() ?? base.PickupSchematicName;
     protected override Vector3 PickupSchematicScale => CurrentMode()?.TargetItem.CallPickupSchematicScale() ?? base.PickupSchematicScale;
+    protected override Vector3 PickupSchematicOffset => CurrentMode()?.TargetItem.CallPickupSchematicOffset() ?? base.PickupSchematicOffset;
+    protected override Quaternion PickupSchematicRotationOffset => CurrentMode()?.TargetItem.CallPickupSchematicRotationOffset() ?? base.PickupSchematicRotationOffset;
+    protected override bool UseSchematicPickupProxy => CurrentMode()?.TargetItem.CallUseSchematicPickupProxy() ?? base.UseSchematicPickupProxy;
+    protected override bool UseSchematicPickupInteractable => CurrentMode()?.TargetItem.CallUseSchematicPickupInteractable() ?? base.UseSchematicPickupInteractable;
+    protected override bool ForcePickupUprightOnLanding => CurrentMode()?.TargetItem.CallForcePickupUprightOnLanding() ?? base.ForcePickupUprightOnLanding;
+    protected override float? PickupDuration => CurrentMode()?.TargetItem.CallPickupDuration() ?? base.PickupDuration;
+    protected override Vector3? PickupInteractableSizeOverride => CurrentMode()?.TargetItem.CallPickupInteractableSizeOverride() ?? base.PickupInteractableSizeOverride;
+    protected override Vector3 PickupInteractableOffset => CurrentMode()?.TargetItem.CallPickupInteractableOffset() ?? base.PickupInteractableOffset;
+    protected override float PickupInteractablePadding => CurrentMode()?.TargetItem.CallPickupInteractablePadding() ?? base.PickupInteractablePadding;
 
     protected override string PickupHint
         => CurrentMode()?.TargetItem.CallPickupHint() ?? base.PickupHint;

@@ -155,7 +155,7 @@ public sealed class InputHandler : EventHandlerBase
             if (firearm.FirearmType is not (FirearmType.None or FirearmType.ParticleDisruptor))
             {
                 player.PlayGunSound(firearm.FirearmType);
-                SpeakerApi.Play("suicide_shot.ogg", $"{player.NetId}_suicideShotSound", player.Position, true);
+                SpeakerApi.Play(API.Constants.AudioPaths.System.SuicideShot, $"{player.NetId}_suicideShotSound", player.Position, true);
             }
         }
         catch (Exception exception)

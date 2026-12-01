@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Exiled.API.Features;
 using LabApi.Events.Arguments.PlayerEvents;
 using MEC;
+using Slafight_Plugin_EXILED.API.Constants;
 using Slafight_Plugin_EXILED.API.Features;
 using UnityEngine;
 
@@ -38,10 +39,13 @@ public sealed class MCB3 : DestructibleObjectPrefab
     public float AnimationTravelDistance { get; set; } = 0.65f;
 
     /// <summary>設置時にAudioReferencesから再生する音声ファイル。</summary>
-    public string PlacementSoundFile { get; set; } = "MCB3_Setup.ogg";
+    public string PlacementSoundFile { get; set; } = AudioPaths.Objects.Mcb3Setup;
 
     /// <summary>破壊時にAudioReferencesから再生する音声ファイル。</summary>
-    public string DestructionSoundFile { get; set; } = "MCB3_Setup.ogg";
+    public string DestructionSoundFile { get; set; } = AudioPaths.Objects.Mcb3Destroy;
+
+    /// <summary>インタラクトで解除・撤去した時にAudioReferencesから再生する音声ファイル。</summary>
+    public string DismantleSoundFile { get; set; } = AudioPaths.Objects.Mcb3Dismantle;
 
     protected override void OnCreate()
     {
@@ -77,7 +81,9 @@ public sealed class MCB3 : DestructibleObjectPrefab
         _destroyInteractable.Interacted += OnDestroyInteracted;
     }
 
-    public override void Destroy()
+    public override void Destroy() => BeginDestroy(DestructionSoundFile, "destroy");
+
+    private void BeginDestroy(string soundFile, string phase)
     {
         if (_isDestroying)
             return;
@@ -98,7 +104,7 @@ public sealed class MCB3 : DestructibleObjectPrefab
             Timing.KillCoroutines(_animationCoroutine);
 
         Schematic.SetCollidable(false);
-        PlaySound(DestructionSoundFile, "destroy");
+        PlaySound(soundFile, phase);
         _animationCoroutine = Timing.RunCoroutine(AnimateOut());
     }
 
@@ -199,7 +205,8 @@ public sealed class MCB3 : DestructibleObjectPrefab
         base.Destroy();
     }
 
-    private void OnDestroyInteracted(Player player, PlayerSearchedToyEventArgs ev) => Destroy();
+    private void OnDestroyInteracted(Player player, PlayerSearchedToyEventArgs ev) =>
+        BeginDestroy(DismantleSoundFile, "dismantle");
 
     private void UnsubscribeInteractable()
     {

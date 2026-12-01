@@ -30,7 +30,7 @@ public sealed class NtfBackupWaveSet : SpawnSet
 
     public override SpawnVehicle Vehicle => SpawnVehicle.NtfChopper;
 
-    public override string Theme => "./WaveThemes/_w_ntf.ogg";
+    public override string Theme => API.Constants.AudioPaths.WaveThemes.Ntf;
 
     protected override void BuildAnnouncement(SpawnAnnouncement a)
     {

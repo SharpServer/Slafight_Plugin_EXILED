@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Slafight_Plugin_EXILED.API.Constants;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Structs;
@@ -19,9 +20,9 @@ public class GunP90 : CustomFirearm
     protected override int? MagazineCapacity => 50;
     protected override IReadOnlyDictionary<GunSoundSelector, GunSoundOverride> GunSounds => new Dictionary<GunSoundSelector, GunSoundOverride>
     {
-        [GunSoundKind.Gunshot] = "GunP90Fire.ogg",
-        [GunSoundKind.DryFire] = "GunP90NoAmmo.ogg",
-        [GunSoundKind.Reload] = "GunP90Reloading.ogg",
-        [GunSoundClips.Crossvec.Silenced] = "GunP90Silence.ogg"
+        [GunSoundKind.Gunshot] = AudioPaths.Weapons.P90Fire,
+        [GunSoundKind.DryFire] = AudioPaths.Weapons.P90DryFire,
+        [GunSoundKind.Reload] = AudioPaths.Weapons.P90Reload,
+        [GunSoundClips.Crossvec.Silenced] = AudioPaths.Weapons.P90Silenced
     };
 }

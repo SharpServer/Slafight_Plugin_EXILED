@@ -5,6 +5,7 @@ using Exiled.API.Features;
 using Mirror;
 using PlayerRoles;
 using ProjectMER.Features.Objects;
+using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.Extensions;
@@ -25,6 +26,9 @@ public sealed class PlayerWear
     private Transform target;
     private Vector3 offset;
     private Quaternion? rotationOffset;
+    private WearAnchor anchor;
+    private bool followAnimationRotation;
+    private bool offsetIsBoneLocal;
     private Predicate<Player> visibility;
     private bool showToWearer;
     private bool ignoreInvisibility;
@@ -44,6 +48,11 @@ public sealed class PlayerWear
         target = options.Target != null ? options.Target : owner.Transform;
         offset = options.Offset;
         rotationOffset = options.RotationOffset;
+        anchor = options.Anchor == WearAnchor.Auto && (options.ReplaceBody || options.Target != null)
+            ? WearAnchor.None
+            : options.Anchor;
+        followAnimationRotation = options.FollowAnimationRotation;
+        offsetIsBoneLocal = options.OffsetIsBoneLocal;
         visibility = options.Visibility;
         showToWearer = options.ShowToWearer;
         ignoreInvisibility = options.IgnoreInvisibility || options.ReplaceBody;
@@ -136,6 +145,7 @@ public sealed class PlayerWear
             if (value)
                 ignoreInvisibility = true;
 
+            follower?.SetNetworkParentingAllowed(!replacesBody);
             WearManager.SyncBodyReplacement(this);
         }
     }
@@ -154,6 +164,16 @@ public sealed class PlayerWear
     /// 追従先です。
     /// </summary>
     public Transform Target => target;
+
+    /// <summary>
+    /// アニメーション追従の基準部位です。
+    /// </summary>
+    public WearAnchor Anchor => anchor;
+
+    /// <summary>
+    /// アニメーションに伴う部位の回転にも追従するかどうか。
+    /// </summary>
+    public bool FollowAnimationRotation => followAnimationRotation;
 
     /// <summary>
     /// オブジェクトの大きさです。
@@ -180,20 +200,37 @@ public sealed class PlayerWear
     private bool IsRemoved { get; set; }
 
     /// <summary>
-    /// 追従先やずれを変更します。省略した項目は今の値のままです。
+    /// 追従先やずれ、アニメーション追従設定を変更します。省略した項目は今の値のままです。
     /// </summary>
-    public void Follow(Transform newTarget = null, Vector3? newOffset = null, Quaternion? newRotationOffset = null)
+    public void Follow(
+        Transform newTarget = null,
+        Vector3? newOffset = null,
+        Quaternion? newRotationOffset = null,
+        WearAnchor? newAnchor = null,
+        bool? newFollowAnimationRotation = null,
+        bool? newOffsetIsBoneLocal = null)
     {
         if (newTarget != null) target = newTarget;
         if (newOffset is { } value) offset = value;
         if (newRotationOffset is not null) rotationOffset = newRotationOffset;
+        if (newAnchor is { } a) anchor = a;
+        if (newFollowAnimationRotation is { } followRot) followAnimationRotation = followRot;
+        if (newOffsetIsBoneLocal is { } boneLocal) offsetIsBoneLocal = boneLocal;
 
         if (!IsWorn) return;
 
         if (follower == null)
             follower = GameObject.AddComponent<WearFollower>();
 
-        follower.Initialize(target, offset, rotationOffset);
+        follower.InitializeForPlayer(
+            Owner,
+            target,
+            offset,
+            rotationOffset,
+            anchor,
+            followAnimationRotation,
+            offsetIsBoneLocal,
+            allowNetworkParenting: !replacesBody);
     }
 
     /// <summary>
@@ -309,7 +346,10 @@ public sealed class PlayerWear
         ClearHitboxes();
 
         if (follower != null)
+        {
+            follower.DetachParent();
             UnityEngine.Object.Destroy(follower);
+        }
 
         if (showState is not null)
             ResolveIdentities().RemoveShowState();

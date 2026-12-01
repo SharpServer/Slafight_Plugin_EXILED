@@ -41,7 +41,8 @@ public sealed class WearCommand : CommandBase
         "対象: me / ID / 名前 / * (全員)。1.2.3 で複数指定。\n" +
         "オプション (key=value):\n" +
         "  slot=名前  offset=x,y,z  rot=x,y,z  scale=n か x,y,z\n" +
-        "  follow=body|camera  show=all|self|others  invis=true (透明化でも隠さない)\n" +
+        "  follow=body|camera  anchor=auto|none|head|neck|chest|spine|hips|lhand|rhand  animrot=true|false\n" +
+        "  show=all|self|others  invis=true (透明化でも隠さない)\n" +
         "  body=true (素体を隠し名札 NPC を出す)\n" +
         "  hitbox=true  hitmul=倍率  hitpart=Body|Headshot|Limb  hitgroup=名前  hitblock=ブロック名の一部\n" +
         "  color=#RRGGBB  range=n  intensity=n (primitive / light)";
@@ -303,6 +304,7 @@ public sealed class WearCommand : CommandBase
             builder.AppendLine(
                 $"  [{wear.Slot}] {DisplayName(wear)} offset={Format(wear.Offset)} " +
                 $"rot={Format(wear.RotationOffset.eulerAngles)} scale={Format(wear.Scale)} follow={wear.Target.name} " +
+                $"anchor={wear.Anchor} animrot={wear.FollowAnimationRotation} " +
                 $"self={wear.ShowToWearer} invis={wear.IgnoreInvisibility} body={wear.ReplacesBody}");
 
             foreach (SchematicCustomHitbox hitbox in wear.Hitboxes)

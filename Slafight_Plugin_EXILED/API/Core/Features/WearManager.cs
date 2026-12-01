@@ -114,6 +114,7 @@ public sealed class WearManager : EventHandlerBase
 
         foreach (WearFollower stale in gameObject.GetComponents<WearFollower>())
         {
+            stale.DetachParent();
             UnityEngine.Object.Destroy(stale);
         }
 

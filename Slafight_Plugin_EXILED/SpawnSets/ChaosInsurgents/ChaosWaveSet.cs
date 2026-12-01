@@ -24,7 +24,7 @@ public sealed class ChaosWaveSet : SpawnSet
 
     public override SpawnVehicle Vehicle => SpawnVehicle.ChaosVan;
 
-    public override string Theme => "./WaveThemes/_w_chaos.ogg";
+    public override string Theme => API.Constants.AudioPaths.WaveThemes.Chaos;
 
     protected override void BuildAnnouncement(SpawnAnnouncement a)
     {

@@ -1,12 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using AdminToys;
+using InventorySystem;
+using InventorySystem.Configs;
+using InventorySystem.Items;
+using InventorySystem.Items.Armor;
+using InventorySystem.Items.Pickups;
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Events.Arguments.Scp914Events;
 using LabApi.Events.Arguments.ServerEvents;
 using LabApi.Events.Handlers;
 using MEC;
+using PlayerRoles;
 using ProjectMER.Features;
+using ProjectMER.Features.Enums;
 using ProjectMER.Features.Objects;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.Extensions;
@@ -19,6 +27,7 @@ using Item = LabApi.Features.Wrappers.Item;
 using Pickup = LabApi.Features.Wrappers.Pickup;
 using LabPlayer = LabApi.Features.Wrappers.Player;
 using LightSourceToy = LabApi.Features.Wrappers.LightSourceToy;
+using InteractableToy = LabApi.Features.Wrappers.InteractableToy;
 
 namespace Slafight_Plugin_EXILED.API.Core.Features;
 
@@ -29,6 +38,10 @@ namespace Slafight_Plugin_EXILED.API.Core.Features;
 public abstract class CustomItem
 {
     private static readonly Dictionary<ushort, CustomItem> BySerial = new Dictionary<ushort, CustomItem>();
+    private static readonly Dictionary<InvisibleInteractableToy, CustomItem> ByInteractable = new Dictionary<InvisibleInteractableToy, CustomItem>();
+
+    private const float MinimumInteractableExtent = 0.14f;
+    private const float MaximumInteractableExtent = 1.5f;
 
     private static bool globalEventsRegistered;
 
@@ -36,9 +49,15 @@ public abstract class CustomItem
 
     private SchematicObject? pickupSchematic;
 
+    private InteractableToy? pickupInteractable;
+    private CoroutineHandle pickupUprightCoroutine;
+
     private ushort trackedSerial;
     private bool eventsRegistered;
     private bool pickupStored;
+    private bool isCoinProxyPickup;
+    private bool pickingUpViaProxy;
+    private bool pendingThrowProxyReplacement;
 
     // CustomHybrid のモード定義が、実際に紐付いた物理アイテムを参照するための文脈。
     private ushort hybridContextSerial;
@@ -111,6 +130,50 @@ public abstract class CustomItem
 
     /// <summary>重ねるスキマティックの拡大率です。</summary>
     protected virtual Vector3 PickupSchematicScale => Vector3.one;
+
+    /// <summary>重ねるスキマティックの親ピックアップ基準のローカルオフセットです。</summary>
+    protected virtual Vector3 PickupSchematicOffset => Vector3.zero;
+
+    /// <summary>重ねるスキマティックの親ピックアップ基準のローカル回転オフセットです。</summary>
+    protected virtual Quaternion PickupSchematicRotationOffset => Quaternion.identity;
+
+    /// <summary>
+    /// true のとき、地面の Pickup 親を極小の Coin へ差し替えて元のアイテムモデルを隠します。
+    /// 既定では <see cref="PickupSchematicName"/> が指定されていれば有効です。
+    /// </summary>
+    protected virtual bool UseSchematicPickupProxy => !string.IsNullOrEmpty(PickupSchematicName);
+
+    /// <summary>
+    /// true のとき、<see cref="UseSchematicPickupProxy"/> 利用時にスキマティックの寸法に合わせた
+    /// InteractableToy を重ねて取得判定を行います。既定は false（親の Coin Pickup 自身の取得判定を使用）。
+    /// </summary>
+    protected virtual bool UseSchematicPickupInteractable => false;
+
+    /// <summary>
+    /// true のとき、地面に落とした / 投げたピックアップが着地して静止したタイミングで
+    /// 姿勢の上方向を強制的にワールド Y+ へ水平整列させます。既定は false。
+    /// </summary>
+    protected virtual bool ForcePickupUprightOnLanding => false;
+
+    /// <summary>
+    /// 地面からの取得所要時間 (秒) です。null のときは <see cref="BaseType"/> の標準重量（または <see cref="Customize(Pickup)"/> で変更した重量）に自動同期します。
+    /// </summary>
+    protected virtual float? PickupDuration => null;
+
+    /// <summary>
+    /// スキマティック取得用 InteractableToy のサイズ明示上書きです。null ならスキマティックの外接ボックスから自動算出します。
+    /// </summary>
+    protected virtual Vector3? PickupInteractableSizeOverride => null;
+
+    /// <summary>
+    /// スキマティック取得用 InteractableToy の中心オフセット補正です。
+    /// </summary>
+    protected virtual Vector3 PickupInteractableOffset => Vector3.zero;
+
+    /// <summary>
+    /// スキマティックの外接ボックスへ足す余白 (m) です。
+    /// </summary>
+    protected virtual float PickupInteractablePadding => 0.04f;
 
     /// <summary>
     /// アイテムのレアリティです。ライト未設定の時レアリティ標準ライトが使われます。
@@ -331,12 +394,17 @@ public abstract class CustomItem
     {
         if (trackedSerial == 0) return;
 
+        StopPickupUprightWatcher();
         DetachPickupLight();
+        DetachPickupInteractable();
         DetachPickupSchematic();
         BySerial.Remove(trackedSerial);
         Invoke(StopTracking, nameof(OnTrackingStopped));
         trackedSerial = 0;
         pickupStored = false;
+        isCoinProxyPickup = false;
+        pickingUpViaProxy = false;
+        pendingThrowProxyReplacement = false;
         hybridContextSerial = 0;
         hybridDestroyAction = null;
         hybridRefreshPickupSchematicAction = null;
@@ -670,8 +738,10 @@ public abstract class CustomItem
             return;
         }
 
+        DetachPickupInteractable();
         DetachPickupSchematic();
         AttachPickupSchematic();
+        AttachPickupInteractable();
     }
 
     private static CustomItem Give(CustomItem custom, Player player)
@@ -704,20 +774,21 @@ public abstract class CustomItem
         // networkSpawn: false で作る。
         // Mirror の SpawnMessage はスケールを含むので、Customize で見た目を決めてから Spawn する。
         // 先にネットワーク生成すると UnSpawn → 変更 → Spawn の焼き直しが要り、netId も変わる。
-        Pickup pickup = custom.CreatePickup(
-            position,
-            rotation ?? Quaternion.identity,
-            scale ?? Vector3.one);
+        bool useProxy = custom.UseSchematicPickupProxy;
+        Quaternion rot = rotation ?? Quaternion.identity;
+        Vector3 scl = scale ?? Vector3.one;
+        Pickup pickup = useProxy
+            ? CreateCoinProxyPickup(position, rot, scl)
+            : custom.CreatePickup(position, rot, scl);
 
         if (pickup is null) return null;
 
         custom.Attach(pickup.Serial);
-        custom.ApplyPickupCustomization(pickup);
+        custom.PreparePickup(pickup, useProxy);
 
         pickup.Spawn();
         custom.Invoke(() => custom.OnPickupSpawned(pickup), nameof(OnPickupSpawned));
-        custom.AttachPickupLight();
-        custom.AttachPickupSchematic();
+        custom.AttachPickupVisuals();
 
         return custom;
     }
@@ -734,9 +805,19 @@ public abstract class CustomItem
         }
         else if (custom.Pickup is { } pickup)
         {
-            custom.ApplyPickupCustomization(pickup);
-            custom.AttachPickupLight();
-            custom.AttachPickupSchematic();
+            bool useProxy = custom.UseSchematicPickupProxy;
+            if (useProxy && pickup.Type != ItemType.Coin)
+            {
+                if (custom.TryReplacePickupWithCoinProxy(pickup, out Pickup proxy))
+                {
+                    custom.ApplyPickupCustomization(proxy);
+                    custom.AttachPickupVisuals();
+                    return custom;
+                }
+            }
+
+            custom.PreparePickup(pickup, useProxy);
+            custom.AttachPickupVisuals();
         }
 
         return custom;
@@ -825,6 +906,201 @@ public abstract class CustomItem
         pickupLight = null;
     }
 
+    /// <summary>ライト・スキマティック・スキマティック取得用 Interactable をまとめて付与します。</summary>
+    private void AttachPickupVisuals()
+    {
+        AttachPickupLight();
+        AttachPickupSchematic();
+        AttachPickupInteractable();
+        StartPickupUprightWatcher();
+    }
+
+    private void StartPickupUprightWatcher()
+    {
+        StopPickupUprightWatcher();
+        if (!ForcePickupUprightOnLanding) return;
+        if (Pickup is not { } pickup) return;
+
+        pickupUprightCoroutine = Timing.RunCoroutine(WatchPickupLandingUpright(pickup, Serial));
+    }
+
+    private void StopPickupUprightWatcher()
+    {
+        if (pickupUprightCoroutine.IsRunning)
+            Timing.KillCoroutines(pickupUprightCoroutine);
+
+        pickupUprightCoroutine = default;
+    }
+
+    private IEnumerator<float> WatchPickupLandingUpright(Pickup pickup, ushort expectedSerial)
+    {
+        const float tick = 0.05f;
+        const float minWaitSeconds = 0.15f;
+        const float requiredSettledSeconds = 0.20f;
+        const float maxWaitSeconds = 3.0f;
+
+        float elapsed = 0f;
+        float settled = 0f;
+
+        while (elapsed < maxWaitSeconds)
+        {
+            yield return Timing.WaitForSeconds(tick);
+            elapsed += tick;
+
+            if (Serial != expectedSerial || pickup == null || !pickup.IsSpawned || pickup.Transform == null)
+                yield break;
+
+            if (elapsed < minWaitSeconds)
+                continue;
+
+            Rigidbody? rb = pickup.Rigidbody;
+            bool isSettled = rb == null ||
+                             rb.IsSleeping() ||
+                             (rb.linearVelocity.sqrMagnitude <= 0.04f && rb.angularVelocity.sqrMagnitude <= 0.36f);
+
+            if (isSettled)
+                settled += tick;
+            else
+                settled = 0f;
+
+            if (settled >= requiredSettledSeconds)
+                break;
+        }
+
+        if (Serial != expectedSerial || pickup == null || !pickup.IsSpawned || pickup.Transform == null)
+            yield break;
+
+        AlignPickupUpright(pickup, liftSlightly: pickup.Transform.up.y < 0.96f);
+
+        // 軽く持ち上げて水平化させた後、跳ね返りで再び傾いた場合のためにもう一度だけ確定補正する。
+        yield return Timing.WaitForSeconds(0.25f);
+
+        if (Serial != expectedSerial || pickup == null || !pickup.IsSpawned || pickup.Transform == null)
+            yield break;
+
+        if (pickup.Transform.up.y < 0.98f)
+            AlignPickupUpright(pickup, liftSlightly: false);
+    }
+
+    private static void AlignPickupUpright(Pickup pickup, bool liftSlightly)
+    {
+        Transform tf = pickup.Transform;
+        if (tf == null) return;
+
+        // 水平方向の向き（Yaw）は保ったまま、上方向（up）をワールド Y+ へ強制整列させる。
+        Vector3 horizontalForward = tf.forward;
+        horizontalForward.y = 0f;
+        if (horizontalForward.sqrMagnitude < 0.001f)
+        {
+            horizontalForward = Vector3.Cross(Vector3.up, tf.right);
+            horizontalForward.y = 0f;
+        }
+
+        Quaternion uprightRotation = horizontalForward.sqrMagnitude > 0.001f
+            ? Quaternion.LookRotation(horizontalForward.normalized, Vector3.up)
+            : Quaternion.identity;
+
+        Vector3 targetPos = liftSlightly ? tf.position + Vector3.up * 0.015f : tf.position;
+        tf.SetPositionAndRotation(targetPos, uprightRotation);
+
+        if (pickup.Rigidbody is { } rb)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.position = targetPos;
+            rb.rotation = uprightRotation;
+            // スリープ状態だと PickupStandardPhysics が姿勢更新を送信しないため一度起こす。
+            rb.WakeUp();
+        }
+    }
+
+    private static Pickup CreateCoinProxyPickup(Vector3 position, Quaternion rotation, Vector3 scale) =>
+        Pickup.Create(ItemType.Coin, position, rotation, scale, networkSpawn: false);
+
+    private void PreparePickup(Pickup pickup, bool useCoinProxy)
+    {
+        isCoinProxyPickup = useCoinProxy;
+
+        // IsLocked = true にすると PickupStandardPhysics が剛体を凍結して重力が失われるためロックしない。
+        ApplyPickupDurationToWeight(pickup, useCoinProxy);
+        ApplyPickupCustomization(pickup);
+    }
+
+    private void ApplyPickupDurationToWeight(Pickup pickup, bool useCoinProxy)
+    {
+        if (pickup is null) return;
+
+        if (PickupDuration is { } customDuration)
+        {
+            float clamped = Mathf.Max(0f, customDuration);
+            float weight = ItemPickupBase.WeightToTime > 0f
+                ? Mathf.Max(0f, (clamped - ItemPickupBase.MinimalPickupTime) / ItemPickupBase.WeightToTime)
+                : 0f;
+            pickup.Weight = weight;
+            return;
+        }
+
+        if (useCoinProxy)
+            pickup.Weight = GetBaseItemWeight(BaseType);
+    }
+
+    private float ResolvePickupDuration(Pickup pickup)
+    {
+        if (PickupDuration is { } customDuration)
+            return Mathf.Max(0f, customDuration);
+
+        float weight = pickup != null ? pickup.Weight : GetBaseItemWeight(BaseType);
+        return Mathf.Max(0f, ItemPickupBase.MinimalPickupTime + weight * ItemPickupBase.WeightToTime);
+    }
+
+    private static float GetBaseItemWeight(ItemType itemType) =>
+        InventoryItemLoader.TryGetItem(itemType, out ItemBase template) ? template.Weight : 0f;
+
+    /// <summary>
+    /// ドロップ・Adopt された元の Pickup を、位置・姿勢・物理速度を引き継いだ Coin 親 Pickup へ差し替えます。
+    /// </summary>
+    private bool TryReplacePickupWithCoinProxy(Pickup original, out Pickup coinPickup)
+    {
+        coinPickup = null;
+        if (original is null) return false;
+
+        Vector3 position = original.Position;
+        Quaternion rotation = original.Rotation;
+        Vector3 scale = original.Transform.localScale;
+        var previousOwner = original.Base.PreviousOwner;
+
+        bool hasVelocity = false;
+        Vector3 velocity = Vector3.zero;
+        Vector3 angularVelocity = Vector3.zero;
+        if (original.Rigidbody is { } origBody)
+        {
+            hasVelocity = true;
+            velocity = origBody.linearVelocity;
+            angularVelocity = origBody.angularVelocity;
+        }
+
+        coinPickup = CreateCoinProxyPickup(position, rotation, scale);
+        if (coinPickup is null) return false;
+
+        coinPickup.Base.PreviousOwner = previousOwner;
+        ApplyPickupDurationToWeight(coinPickup, useCoinProxy: true);
+
+        Rebind(coinPickup.Serial);
+        isCoinProxyPickup = true;
+
+        original.Destroy();
+        coinPickup.Spawn();
+
+        if (hasVelocity && coinPickup.Rigidbody is { } newBody)
+        {
+            newBody.linearVelocity = velocity;
+            newBody.angularVelocity = angularVelocity;
+            newBody.WakeUp();
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// 地面のピックアップへスキマティックを重ねます。既に重なっていれば何もしません。
     /// </summary>
@@ -834,17 +1110,27 @@ public abstract class CustomItem
         if (PickupSchematicName is not { Length: > 0 } model) return;
         if (Pickup is not { } pickup) return;
 
-        SchematicObject schematic = ObjectSpawner.SpawnSchematic(model, pickup.Position, pickup.Transform.rotation);
+        Transform parent = pickup.Transform;
+        Vector3 worldPos = parent.TransformPoint(PickupSchematicOffset);
+        Quaternion worldRot = parent.rotation * PickupSchematicRotationOffset;
 
-        if (schematic is null)
+        if (!SchematicSpawner.TrySpawnMovable(model, worldPos, worldRot.eulerAngles, out SchematicObject schematic) ||
+            schematic is null)
         {
             Log.Warn($"[Slafight] {GetType().Name} のスキマティック '{model}' を出せませんでした。");
 
             return;
         }
 
+        // 親の Rigidbody と衝突しないよう、スキマティック側の物理衝突はすべて切る。
+        foreach (PrimitiveObjectToy primitive in schematic.GetComponentsInChildren<PrimitiveObjectToy>(true))
+            primitive.NetworkPrimitiveFlags &= ~PrimitiveFlags.Collidable;
+
+        foreach (Collider collider in schematic.GetComponentsInChildren<Collider>(true))
+            collider.enabled = false;
+
         schematic.Scale = PickupSchematicScale;
-        schematic.transform.SetParent(pickup.Transform, true);
+        schematic.transform.SetParent(parent, true);
 
         pickupSchematic = schematic;
     }
@@ -858,6 +1144,288 @@ public abstract class CustomItem
         if (schematic == null) return;
 
         schematic.Destroy();
+    }
+
+    /// <summary>
+    /// Coin プロキシ利用時に、スキマティック全体を包む InteractableToy を親ピックアップ配下へ載せます。
+    /// 取得時間は <see cref="ResolvePickupDuration"/> と同期します。
+    /// </summary>
+    private void AttachPickupInteractable()
+    {
+        if (!isCoinProxyPickup || !UseSchematicPickupInteractable || pickupInteractable is not null) return;
+        if (Pickup is not { } pickup) return;
+
+        Bounds localBounds = ComputeSchematicLocalBounds(pickupSchematic, pickup.Transform);
+        float pad = Mathf.Max(0f, PickupInteractablePadding);
+        Vector3 localSize = PickupInteractableSizeOverride ?? new Vector3(
+            Mathf.Clamp(localBounds.size.x + pad, MinimumInteractableExtent, MaximumInteractableExtent),
+            Mathf.Clamp(localBounds.size.y + pad, MinimumInteractableExtent, MaximumInteractableExtent),
+            Mathf.Clamp(localBounds.size.z + pad, MinimumInteractableExtent, MaximumInteractableExtent));
+
+        Vector3 localCenter = localBounds.center + PickupInteractableOffset;
+
+        InteractableToy toy = InteractableToy.Create(
+            localCenter,
+            Quaternion.identity,
+            localSize,
+            pickup.Transform,
+            networkSpawn: false);
+
+        if (toy is null) return;
+
+        toy.Shape = InvisibleInteractableToy.ColliderShape.Box;
+        toy.InteractionDuration = ResolvePickupDuration(pickup);
+        toy.Base.NetworkIsStatic = false;
+        toy.Base.NetworkMovementSmoothing = 60;
+        toy.Spawn();
+        toy.Base.UpdatePositionServer();
+
+        if (!string.IsNullOrEmpty(Name))
+            InteractableHintMetadata.SetDisplayName(toy.Base, Name);
+
+        ByInteractable[toy.Base] = this;
+        pickupInteractable = toy;
+    }
+
+    /// <summary>取得用 InteractableToy を片付けます。二重に呼んでも安全です。</summary>
+    private void DetachPickupInteractable()
+    {
+        InteractableToy toy = pickupInteractable;
+        pickupInteractable = null;
+
+        if (toy is null) return;
+
+        if (toy.Base != null)
+            ByInteractable.Remove(toy.Base);
+
+        if (!toy.IsDestroyed)
+            toy.Destroy();
+    }
+
+    /// <summary>
+    /// 可視プリミティブのみ（Empty 等の不可視ノードを除外）の Transform から、
+    /// 親ピックアップローカル空間での外接ボックスを算出します。
+    /// </summary>
+    private static Bounds ComputeSchematicLocalBounds(SchematicObject schematic, Transform pickupTransform)
+    {
+        if (schematic == null || pickupTransform == null)
+            return new Bounds(Vector3.zero, Vector3.one * 0.25f);
+
+        bool initialized = false;
+        Bounds bounds = default;
+
+        foreach (SchematicBlock block in schematic.Blocks)
+        {
+            if (block == null || block.BlockType != BlockType.Primitive)
+                continue;
+
+            if (!block.TryGetComponent(out PrimitiveObjectToy primitive))
+                continue;
+
+            if ((primitive.NetworkPrimitiveFlags & PrimitiveFlags.Visible) == 0)
+                continue;
+
+            Vector3 half = primitive.PrimitiveType switch
+            {
+                PrimitiveType.Cylinder or PrimitiveType.Capsule => new Vector3(0.5f, 1.0f, 0.5f),
+                PrimitiveType.Plane => new Vector3(5.0f, 0.01f, 5.0f),
+                PrimitiveType.Quad => new Vector3(0.5f, 0.5f, 0.01f),
+                _ => new Vector3(0.5f, 0.5f, 0.5f),
+            };
+
+            Transform t = primitive.transform;
+            for (int sx = -1; sx <= 1; sx += 2)
+            for (int sy = -1; sy <= 1; sy += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                Vector3 localCorner = new Vector3(half.x * sx, half.y * sy, half.z * sz);
+                Vector3 pickupLocal = pickupTransform.InverseTransformPoint(t.TransformPoint(localCorner));
+                if (!initialized)
+                {
+                    bounds = new Bounds(pickupLocal, Vector3.zero);
+                    initialized = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(pickupLocal);
+                }
+            }
+        }
+
+        return initialized ? bounds : new Bounds(Vector3.zero, Vector3.one * 0.25f);
+    }
+
+    private bool TryValidateProxyPickup(LabPlayer labPlayer, out Player exiledPlayer, out Pickup pickup)
+    {
+        exiledPlayer = ToExiled(labPlayer);
+        pickup = Pickup;
+
+        if (pickingUpViaProxy || !isCoinProxyPickup || pickup is null || labPlayer?.ReferenceHub == null)
+            return false;
+
+        if (exiledPlayer == null || !exiledPlayer.IsSafePlayer() || !exiledPlayer.IsAlive || exiledPlayer.IsCuffed)
+            return false;
+
+        // SCP 役職はアイテムを拾えない。Tutorial 等の人間系・アイテム保持可能役職は許可する。
+        if (exiledPlayer.Role.Team == Team.SCPs)
+            return false;
+
+        if (!CanInventoryAcceptBaseType(exiledPlayer))
+            return false;
+
+        var startingArgs = new PlayerPickingUpItemEventArgs(labPlayer.ReferenceHub, pickup.Base);
+        Invoke(() => OnPickupStarting(startingArgs), nameof(OnPickupStarting));
+        if (!startingArgs.IsAllowed)
+            return false;
+
+        DispatchOwned(
+            labPlayer,
+            owned => owned.OnOwnerPickupStarting(startingArgs),
+            nameof(OnOwnerPickupStarting));
+
+        return startingArgs.IsAllowed;
+    }
+
+    private bool CanInventoryAcceptBaseType(Player player)
+    {
+        if (!InventoryItemLoader.TryGetItem(BaseType, out ItemBase template))
+            return !player.IsInventoryFull;
+
+        if (template.Category == ItemCategory.Armor)
+        {
+            foreach (ItemBase held in player.ReferenceHub.inventory.UserInventory.Items.Values)
+            {
+                if (held is BodyArmor)
+                    return false;
+            }
+
+            return true;
+        }
+
+        if (player.IsInventoryFull)
+            return false;
+
+        if (IgnoreCategoryLimits || template.Category == ItemCategory.None || !template.CountsTowardsCategoryLimit)
+            return true;
+
+        sbyte limit = InventoryLimits.GetCategoryLimit(template.Category, player.ReferenceHub);
+        int effectiveLimit = Math.Abs((int)limit);
+        if (effectiveLimit == 0)
+            return false;
+
+        int heldInCategory = 0;
+        foreach (ItemBase held in player.ReferenceHub.inventory.UserInventory.Items.Values)
+        {
+            if (held != null && held.Category == template.Category && held.CountsTowardsCategoryLimit)
+                heldInCategory++;
+        }
+
+        return heldInCategory < effectiveLimit;
+    }
+
+    private void CompleteProxyPickup(LabPlayer labPlayer)
+    {
+        if (!TryValidateProxyPickup(labPlayer, out Player exiledPlayer, out Pickup proxyPickup))
+            return;
+
+        pickingUpViaProxy = true;
+        try
+        {
+            if (exiledPlayer.AddItem(BaseType) is not { } addedItem)
+                return;
+
+            if (Item.Get(addedItem.Base) is not { } wrapper)
+            {
+                exiledPlayer.RemoveItem(addedItem);
+                return;
+            }
+
+            StopPickupUprightWatcher();
+            DetachPickupLight();
+            DetachPickupInteractable();
+            DetachPickupSchematic();
+
+            Rebind(wrapper.Serial);
+            proxyPickup.Destroy();
+
+            ApplyItemCustomization(wrapper, initialize: false);
+            if (wrapper.Base is BodyArmor armor)
+            {
+                var armorArgs = new PlayerPickedUpArmorEventArgs(labPlayer.ReferenceHub, armor);
+                Invoke(() => OnArmorPickupCompleted(armorArgs), nameof(OnArmorPickupCompleted));
+            }
+            else
+            {
+                var pickedArgs = new PlayerPickedUpItemEventArgs(labPlayer.ReferenceHub, wrapper.Base);
+                Invoke(() => OnPickupCompleted(pickedArgs), nameof(OnPickupCompleted));
+            }
+
+            ShowItemHint(labPlayer, PickupHint, PickupHintDuration);
+        }
+        finally
+        {
+            pickingUpViaProxy = false;
+        }
+    }
+
+    /// <summary>
+    /// 万一プレイヤーがスキマティック越しに親の Coin を直接拾った場合も、
+    /// インベントリ内の Coin を本来の <see cref="BaseType"/> へ無縫に差し替えて通常取得へ合流させます。
+    /// </summary>
+    private void ConvertPickedUpCoinProxy(Item coinItem, LabPlayer labPlayer)
+    {
+        if (pickingUpViaProxy) return;
+
+        pickingUpViaProxy = true;
+        try
+        {
+            StopPickupUprightWatcher();
+            DetachPickupLight();
+            DetachPickupInteractable();
+            DetachPickupSchematic();
+            isCoinProxyPickup = false;
+
+            Player exiledPlayer = ToExiled(labPlayer);
+            if (exiledPlayer == null || !exiledPlayer.IsSafePlayer())
+                return;
+
+            ushort coinSerial = coinItem.Serial;
+            if (ExiledItem.Get(coinSerial) is { } heldCoin)
+                exiledPlayer.RemoveItem(heldCoin);
+
+            if (exiledPlayer.AddItem(BaseType) is not { } addedItem)
+            {
+                Release();
+                return;
+            }
+
+            if (Item.Get(addedItem.Base) is not { } wrapper)
+            {
+                exiledPlayer.RemoveItem(addedItem);
+                Release();
+                return;
+            }
+
+            Rebind(wrapper.Serial);
+            ApplyItemCustomization(wrapper, initialize: false);
+
+            if (wrapper.Base is BodyArmor armor)
+            {
+                var armorArgs = new PlayerPickedUpArmorEventArgs(labPlayer.ReferenceHub, armor);
+                Invoke(() => OnArmorPickupCompleted(armorArgs), nameof(OnArmorPickupCompleted));
+            }
+            else
+            {
+                var pickedArgs = new PlayerPickedUpItemEventArgs(labPlayer.ReferenceHub, wrapper.Base);
+                Invoke(() => OnPickupCompleted(pickedArgs), nameof(OnPickupCompleted));
+            }
+
+            ShowItemHint(labPlayer, PickupHint, PickupHintDuration);
+        }
+        finally
+        {
+            pickingUpViaProxy = false;
+        }
     }
 
     /// <summary>拾得・選択のヒントを出します。文言が空なら何もしません。</summary>
@@ -886,10 +1454,13 @@ public abstract class CustomItem
 
         if (trackedSerial != 0)
         {
+            StopPickupUprightWatcher();
             DetachPickupLight();
+            DetachPickupInteractable();
             DetachPickupSchematic();
             BySerial.Remove(trackedSerial);
             trackedSerial = 0;
+            isCoinProxyPickup = false;
         }
 
         Attach(serial);
@@ -950,6 +1521,15 @@ public abstract class CustomItem
     internal LightShadows CallPickupLightShadowType() => PickupLightShadowType;
     internal string CallPickupSchematicName() => PickupSchematicName;
     internal Vector3 CallPickupSchematicScale() => PickupSchematicScale;
+    internal Vector3 CallPickupSchematicOffset() => PickupSchematicOffset;
+    internal Quaternion CallPickupSchematicRotationOffset() => PickupSchematicRotationOffset;
+    internal bool CallUseSchematicPickupProxy() => UseSchematicPickupProxy;
+    internal bool CallUseSchematicPickupInteractable() => UseSchematicPickupInteractable;
+    internal bool CallForcePickupUprightOnLanding() => ForcePickupUprightOnLanding;
+    internal float? CallPickupDuration() => PickupDuration;
+    internal Vector3? CallPickupInteractableSizeOverride() => PickupInteractableSizeOverride;
+    internal Vector3 CallPickupInteractableOffset() => PickupInteractableOffset;
+    internal float CallPickupInteractablePadding() => PickupInteractablePadding;
 
     private void Attach(ushort serial)
     {
@@ -1048,8 +1628,11 @@ public abstract class CustomItem
 
     private void HandlePickedUp(Item item, LabPlayer player, Action completed, string callbackName)
     {
+        StopPickupUprightWatcher();
         DetachPickupLight();
+        DetachPickupInteractable();
         DetachPickupSchematic();
+        isCoinProxyPickup = false;
         ApplyItemCustomization(item, initialize: false);
         Invoke(completed, callbackName);
         ShowItemHint(player, PickupHint, PickupHintDuration);
@@ -1070,6 +1653,7 @@ public abstract class CustomItem
         PlayerEvents.PickedUpScp330 += OnAnyPickedUpScp330;
         PlayerEvents.DroppingItem += OnAnyDropping;
         PlayerEvents.DroppedItem += OnAnyDropped;
+        PlayerEvents.ThrewItem += OnAnyThrewItem;
         PlayerEvents.ChangedItem += OnAnyChangedItem;
         PlayerEvents.UsingItem += OnAnyUsingItem;
         PlayerEvents.ItemUsageEffectsApplying += OnAnyUsageEffectsApplying;
@@ -1092,6 +1676,9 @@ public abstract class CustomItem
         PlayerEvents.InspectedKeycard += OnAnyInspectedKeycard;
         Scp914Events.ProcessingPickup += OnAnyScp914ProcessingPickup;
         Scp914Events.ProcessingInventoryItem += OnAnyScp914ProcessingInventoryItem;
+        PlayerEvents.SearchingToy += OnAnySearchingToy;
+        PlayerEvents.SearchedToy += OnAnySearchedToy;
+        PlayerEvents.InteractedToy += OnAnyInteractedToy;
         ServerEvents.PickupDestroyed += OnAnyPickupDestroyed;
         ServerEvents.RoundRestarted += OnRoundRestarted;
     }
@@ -1108,6 +1695,7 @@ public abstract class CustomItem
         PlayerEvents.PickingUpScp330 -= OnAnyPickingUpScp330;
         PlayerEvents.DroppingItem -= OnAnyDropping;
         PlayerEvents.DroppedItem -= OnAnyDropped;
+        PlayerEvents.ThrewItem -= OnAnyThrewItem;
         PlayerEvents.ChangedItem -= OnAnyChangedItem;
         PlayerEvents.UsingItem -= OnAnyUsingItem;
         PlayerEvents.ItemUsageEffectsApplying -= OnAnyUsageEffectsApplying;
@@ -1130,6 +1718,9 @@ public abstract class CustomItem
         PlayerEvents.InspectedKeycard -= OnAnyInspectedKeycard;
         Scp914Events.ProcessingPickup -= OnAnyScp914ProcessingPickup;
         Scp914Events.ProcessingInventoryItem -= OnAnyScp914ProcessingInventoryItem;
+        PlayerEvents.SearchingToy -= OnAnySearchingToy;
+        PlayerEvents.SearchedToy -= OnAnySearchedToy;
+        PlayerEvents.InteractedToy -= OnAnyInteractedToy;
         ServerEvents.PickupDestroyed -= OnAnyPickupDestroyed;
         ServerEvents.RoundRestarted -= OnRoundRestarted;
         globalEventsRegistered = false;
@@ -1138,7 +1729,19 @@ public abstract class CustomItem
     private static void OnAnyPickingUp(PlayerPickingUpItemEventArgs ev)
     {
         if (Of(ev.Pickup) is { } custom)
+        {
+            if (custom.isCoinProxyPickup)
+            {
+                Player exiledPlayer = ToExiled(ev.Player);
+                if (exiledPlayer == null || !custom.CanInventoryAcceptBaseType(exiledPlayer))
+                {
+                    ev.IsAllowed = false;
+                    return;
+                }
+            }
+
             custom.Invoke(() => custom.OnPickupStarting(ev), nameof(OnPickupStarting));
+        }
 
         DispatchOwned(ev.Player,
             item => item.OnOwnerPickupStarting(ev),
@@ -1159,8 +1762,16 @@ public abstract class CustomItem
 
     private static void OnAnyPickedUp(PlayerPickedUpItemEventArgs ev)
     {
-        if (Of(ev.Item) is { } custom)
-            custom.HandlePickedUp(ev.Item, ev.Player, () => custom.OnPickupCompleted(ev), nameof(OnPickupCompleted));
+        if (Of(ev.Item) is not { } custom)
+            return;
+
+        if (custom.isCoinProxyPickup && ev.Item.Type == ItemType.Coin && custom.BaseType != ItemType.Coin)
+        {
+            custom.ConvertPickedUpCoinProxy(ev.Item, ev.Player);
+            return;
+        }
+
+        custom.HandlePickedUp(ev.Item, ev.Player, () => custom.OnPickupCompleted(ev), nameof(OnPickupCompleted));
     }
 
     // アーマーは PickedUpItem を通らず、専用イベントで来る。
@@ -1187,13 +1798,66 @@ public abstract class CustomItem
 
     private static void OnAnyDropped(PlayerDroppedItemEventArgs ev)
     {
-        if (Of(ev.Pickup) is { } custom)
+        if (Of(ev.Pickup) is not { } custom)
+            return;
+
+        if (custom.UseSchematicPickupProxy && ev.Pickup.Type != ItemType.Coin)
         {
-            custom.ApplyPickupCustomization(ev.Pickup);
-            custom.Invoke(() => custom.OnDropCompleted(ev), nameof(OnDropCompleted));
-            custom.AttachPickupLight();
-            custom.AttachPickupSchematic();
+            // UserCode_CmdDropItem は DroppedItem の後に投擲速度を付与するため、
+            // ev.Throw == true のときは ThrewItem 直後に差し替えて投擲初速・回転を丸ごと引き継ぐ。
+            if (ev.Throw)
+            {
+                custom.pendingThrowProxyReplacement = true;
+                ushort serial = ev.Pickup.Serial;
+                ReferenceHub hub = ev.Player.ReferenceHub;
+                Timing.CallDelayed(0f, () =>
+                {
+                    if (!custom.pendingThrowProxyReplacement || custom.Serial != serial)
+                        return;
+
+                    custom.pendingThrowProxyReplacement = false;
+                    if (custom.Pickup is { } stillThere && stillThere.Type != ItemType.Coin)
+                        custom.FinishDroppedCoinProxyReplacement(hub, stillThere, thrown: false);
+                });
+                return;
+            }
+
+            custom.FinishDroppedCoinProxyReplacement(ev.Player.ReferenceHub, ev.Pickup, thrown: false);
+            return;
         }
+
+        custom.PreparePickup(ev.Pickup, custom.UseSchematicPickupProxy);
+        custom.Invoke(() => custom.OnDropCompleted(ev), nameof(OnDropCompleted));
+        custom.AttachPickupVisuals();
+    }
+
+    private static void OnAnyThrewItem(PlayerThrewItemEventArgs ev)
+    {
+        if (Of(ev.Pickup) is not { } custom || !custom.pendingThrowProxyReplacement)
+            return;
+
+        custom.pendingThrowProxyReplacement = false;
+        if (ev.Pickup.Type == ItemType.Coin)
+            return;
+
+        custom.FinishDroppedCoinProxyReplacement(ev.Player.ReferenceHub, ev.Pickup, thrown: true);
+    }
+
+    private void FinishDroppedCoinProxyReplacement(ReferenceHub dropperHub, Pickup originalPickup, bool thrown)
+    {
+        if (TryReplacePickupWithCoinProxy(originalPickup, out Pickup coinPickup))
+        {
+            var proxyEv = new PlayerDroppedItemEventArgs(dropperHub, coinPickup.Base, thrown);
+            ApplyPickupCustomization(coinPickup);
+            Invoke(() => OnDropCompleted(proxyEv), nameof(OnDropCompleted));
+            AttachPickupVisuals();
+            return;
+        }
+
+        PreparePickup(originalPickup, UseSchematicPickupProxy);
+        var fallbackEv = new PlayerDroppedItemEventArgs(dropperHub, originalPickup.Base, thrown);
+        Invoke(() => OnDropCompleted(fallbackEv), nameof(OnDropCompleted));
+        AttachPickupVisuals();
     }
 
     private static void OnAnyChangedItem(PlayerChangedItemEventArgs ev)
@@ -1344,14 +2008,42 @@ public abstract class CustomItem
             custom.Invoke(() => custom.OnScp914ProcessingInventoryItem(ev), nameof(OnScp914ProcessingInventoryItem));
     }
 
+    private static void OnAnySearchingToy(PlayerSearchingToyEventArgs ev)
+    {
+        if (ev.Interactable?.Base is not { } toyBase || !ByInteractable.TryGetValue(toyBase, out CustomItem custom))
+            return;
+
+        if (!custom.TryValidateProxyPickup(ev.Player, out _, out _))
+            ev.IsAllowed = false;
+    }
+
+    private static void OnAnySearchedToy(PlayerSearchedToyEventArgs ev)
+    {
+        if (ev.Interactable?.Base is not { } toyBase || !ByInteractable.TryGetValue(toyBase, out CustomItem custom))
+            return;
+
+        custom.CompleteProxyPickup(ev.Player);
+    }
+
+    private static void OnAnyInteractedToy(PlayerInteractedToyEventArgs ev)
+    {
+        if (ev.Interactable?.Base is not { } toyBase || !ByInteractable.TryGetValue(toyBase, out CustomItem custom))
+            return;
+
+        custom.CompleteProxyPickup(ev.Player);
+    }
+
     private static void OnAnyPickupDestroyed(PickupDestroyedEventArgs ev)
     {
         if (Of(ev.Pickup) is not { } custom)
             return;
 
         ushort serial = custom.Serial;
+        custom.StopPickupUprightWatcher();
         custom.DetachPickupLight();
+        custom.DetachPickupInteractable();
         custom.DetachPickupSchematic();
+        custom.isCoinProxyPickup = false;
         custom.Invoke(() => custom.OnPickupDestroyed(ev), nameof(OnPickupDestroyed));
 
         if (custom.pickupStored)
@@ -1390,5 +2082,6 @@ public abstract class CustomItem
         }
 
         BySerial.Clear();
+        ByInteractable.Clear();
     }
 }

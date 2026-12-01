@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using Exiled.API.Features;
 using PlayerStatsSystem;
+using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using UnityEngine;
@@ -19,6 +20,8 @@ internal sealed class WearCommandSpec
     private Vector3? rotation;
     private Vector3? scale;
     private string follow;
+    private WearAnchor? anchor;
+    private bool? followAnimationRotation;
     private string show;
     private bool? ignoreInvisibility;
     private bool? replaceBody;
@@ -69,6 +72,8 @@ internal sealed class WearCommandSpec
         Target = ResolveFollow(player),
         Offset = offset ?? Vector3.zero,
         RotationOffset = rotation is { } euler ? Quaternion.Euler(euler) : null,
+        Anchor = anchor ?? WearAnchor.Auto,
+        FollowAnimationRotation = followAnimationRotation ?? true,
         Scale = scale,
         ShowToWearer = show != "others",
         Visibility = ResolveVisibility(player),
@@ -81,7 +86,7 @@ internal sealed class WearCommandSpec
     {
         Quaternion? rotationOffset = rotation is { } euler ? Quaternion.Euler(euler) : null;
 
-        wear.Follow(ResolveFollow(player), offset, rotationOffset);
+        wear.Follow(ResolveFollow(player), offset, rotationOffset, anchor, followAnimationRotation);
 
         if (scale is { } value) wear.Scale = value;
         if (ignoreInvisibility is { } ignore) wear.IgnoreInvisibility = ignore;
@@ -143,6 +148,10 @@ internal sealed class WearCommandSpec
                 follow = raw.ToLowerInvariant();
 
                 return follow is "body" or "camera";
+            case "anchor" or "bone":
+                return TryParseAnchor(raw, out WearAnchor parsedAnchor) && (anchor = parsedAnchor) is not null;
+            case "animrot":
+                return TryAssign<bool>(raw, bool.TryParse, parsed => followAnimationRotation = parsed);
             case "show":
                 show = raw.ToLowerInvariant();
 
@@ -203,6 +212,21 @@ internal sealed class WearCommandSpec
         "body" => player.Transform,
         _ => null,
     };
+
+    private static bool TryParseAnchor(string raw, out WearAnchor parsed)
+    {
+        switch (raw.ToLowerInvariant())
+        {
+            case "lhand":
+                parsed = WearAnchor.LeftHand;
+                return true;
+            case "rhand":
+                parsed = WearAnchor.RightHand;
+                return true;
+            default:
+                return Enum.TryParse(raw, true, out parsed);
+        }
+    }
 
     private Predicate<Player> ResolveVisibility(Player player) =>
         show == "self" ? viewer => viewer.Id == player.Id : null;
