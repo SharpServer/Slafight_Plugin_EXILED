@@ -2,6 +2,7 @@ using CustomPlayerEffects;
 using CustomRendering;
 using Exiled.API.Enums;
 using Exiled.API.Features;
+using InventorySystem.Items;
 using LabApi.Events.Arguments.PlayerEvents;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using UnityEngine;

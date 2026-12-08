@@ -9,6 +9,7 @@ using HintServiceMeow.Core.Enum;
 using HintServiceMeow.Core.Utilities;
 using InventorySystem;
 using InventorySystem.Items;
+using InventorySystem.Items.Identifiers;
 using InventorySystem.Items.Usables.Scp330;
 using MEC;
 using Mirror;

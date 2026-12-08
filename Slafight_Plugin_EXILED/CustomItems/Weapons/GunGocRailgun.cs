@@ -1,4 +1,5 @@
 using Exiled.Events.EventArgs.Player;
+using InventorySystem.Items;
 using UnityEngine;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Enums;

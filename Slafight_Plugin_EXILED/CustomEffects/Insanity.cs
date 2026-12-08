@@ -1,5 +1,6 @@
 #nullable enable
 
+using InventorySystem.Items;
 using Slafight_Plugin_EXILED.API.Structs;
 using System;
 using System.Collections.Generic;

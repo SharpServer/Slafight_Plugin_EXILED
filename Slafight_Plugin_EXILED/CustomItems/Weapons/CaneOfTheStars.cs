@@ -1,5 +1,6 @@
 using Exiled.API.Features.Items;
 using Exiled.Events.EventArgs.Player;
+using InventorySystem.Items;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.CustomRoles.Fifthists;
 using PlayerRoles;

@@ -1,3 +1,4 @@
+using InventorySystem.Items;
 using System.Collections.Generic;
 using LabApi.Events.Arguments.PlayerEvents;
 using MEC;

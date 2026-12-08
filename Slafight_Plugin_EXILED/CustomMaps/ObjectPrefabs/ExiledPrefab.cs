@@ -46,7 +46,7 @@ public sealed class ExiledPrefab : ObjectPrefab, IObjectPrefabMarkerReceiver
         // Parenting a native object to a networked schematic sends incorrect local spawn TRS.
         instance = Object.Instantiate(source, Position, Rotation);
         instance.transform.localScale = Scale;
-        if (instance.TryGetComponent(out StructurePositionSync structure))
+        if (instance.TryGetComponent(out SpawnableStructure structure))
             StructureTransformSync.Attach(structure);
         if (known && (type == PrefabType.HCZBreakableDoor || type == PrefabType.HCZOneSided || type == PrefabType.HCZTwoSided) &&
             instance.TryGetComponent(out WallableSmallNodeRoomConnector connector))
@@ -72,7 +72,7 @@ public sealed class ExiledPrefab : ObjectPrefab, IObjectPrefabMarkerReceiver
         if (instance == null) return;
         instance.transform.SetPositionAndRotation(Position, Rotation);
         instance.transform.localScale = Scale;
-        if (instance.TryGetComponent(out StructurePositionSync structure))
+        if (instance.TryGetComponent(out SpawnableStructure structure))
             StructureTransformSync.Attach(structure);
         if (instance.TryGetComponent(out NetworkIdentity identity) && identity.netId != 0 && NetworkServer.active)
         {

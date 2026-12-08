@@ -17,7 +17,7 @@ public class DAISUKE : CustomRole
     {
         _playback = MediaProcessingApi.PlayAudioFromUrl("https://www.youtube.com/watch?v=T9rMDOkPiRY", $"DAISUKE_{Player.NetId}",
             Player.Position, Player.Transform, isSpatial: true, loop: true);
-        var light = Light.Create(Player.Position);
+        var light = Light.Create(position: Player.Position);
         light.Transform.SetParent(Player.Transform);
         light.Color = Color.blue;
         light.Intensity = 999;

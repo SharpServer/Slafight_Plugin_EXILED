@@ -30,7 +30,7 @@ public class Plugin : Plugin<Config>
 
     public List<string> SpecificVersionTags => ["261121a"];
 
-    public override Version RequiredExiledVersion { get; } = new(9, 15, 2);
+    public override Version RequiredExiledVersion { get; } = new(10, 0, 0);
 
     public Harmony HarmonyInstance { get; private set; }
 

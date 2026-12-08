@@ -2,6 +2,7 @@ using HarmonyLib;
 using Exiled.Events.EventArgs.Player;
 using Exiled.Events.Handlers;
 using InventorySystem.Items.Pickups;
+using InventorySystem.Items;
 using InventorySystem.Searching;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Log = Exiled.API.Features.Log;

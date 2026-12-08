@@ -1,3 +1,4 @@
+using InventorySystem.Items;
 using System;
 using Exiled.API.Features.Items;
 using Exiled.API.Features.Pickups;

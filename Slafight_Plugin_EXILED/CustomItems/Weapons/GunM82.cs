@@ -1,3 +1,4 @@
+using InventorySystem.Items;
 using System.Collections.Generic;
 using InventorySystem.Items.Firearms.Attachments;
 using LabApi.Events.Arguments.PlayerEvents;

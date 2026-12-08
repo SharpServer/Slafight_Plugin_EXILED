@@ -1,3 +1,4 @@
+using InventorySystem.Items;
 using System;
 using HarmonyLib;
 using InventorySystem.Configs;

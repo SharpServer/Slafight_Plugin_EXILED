@@ -21,7 +21,7 @@ public sealed partial class FilmmakerCutscene
     /// <remarks>部屋の照明が点いたままだと弱いライトは見えません。<see cref="SetRoomLights"/> で落としてから使うと効きます。</remarks>
     public Light SpawnLight(Vector3 position, Color color, float intensity, float range, LightShadows shadows = LightShadows.Soft)
     {
-        Light light = Light.Create(position, null, null, false, color);
+        Light light = Light.Create(position: position, color: color, spawn: false);
         light.Intensity = intensity;
         light.Range = range;
         light.ShadowType = shadows;

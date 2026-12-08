@@ -112,12 +112,12 @@ internal static class VanSweepDebugDraw
         while (Lines.Count < count)
         {
             Primitive primitive = Primitive.Create(
-                PrimitiveType.Cube,
-                Vector3.zero,
-                Vector3.zero,
-                Vector3.zero,
-                true,
-                Color.yellow);
+                position: Vector3.zero,
+                rotation: Quaternion.identity,
+                scale: Vector3.zero,
+                type: AdminToys.PrimitiveToyType.Cube,
+                color: Color.yellow,
+                spawn: true);
 
             primitive.Collidable = false;
             Lines.Add(primitive);

@@ -1,3 +1,4 @@
+using InventorySystem.Items;
 using System.Collections.Generic;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;

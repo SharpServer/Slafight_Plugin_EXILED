@@ -1,3 +1,4 @@
+using InventorySystem.Items;
 using System.Collections.Generic;
 using Exiled.API.Features;
 using Slafight_Plugin_EXILED.API.Core.Features;

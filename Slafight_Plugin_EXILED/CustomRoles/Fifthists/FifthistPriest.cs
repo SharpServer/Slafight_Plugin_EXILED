@@ -1,3 +1,4 @@
+using InventorySystem.Items;
 using System;
 using System.Collections.Generic;
 using Exiled.API.Enums;
@@ -54,7 +55,7 @@ public sealed class FifthistPriest : FifthistRole
 
     protected override void OnSpawned()
     {
-        Light light = Light.Create(Player.Position, null, null, true, Color.magenta);
+        Light light = Light.Create(position: Player.Position, color: Color.magenta, spawn: true);
         light.Range = 10f;
         light.Intensity = 1.25f;
         Player.Wear(light, new WearOptions

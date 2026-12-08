@@ -1,5 +1,6 @@
 #nullable enable
 using Exiled.API.Enums;
+using InventorySystem.Items;
 
 namespace Slafight_Plugin_EXILED.API.Features;
 

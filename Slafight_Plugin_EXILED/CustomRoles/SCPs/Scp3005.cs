@@ -96,7 +96,7 @@ public sealed class Scp3005 : CustomRole
             IgnoreInvisibility = true,
         });
 
-        Light light = Light.Create(Player.Position, null, null, true, Color.magenta);
+        Light light = Light.Create(position: Player.Position, color: Color.magenta, spawn: true);
         light.Range = 10f;
         light.Intensity = 1.25f;
         Player.Wear(light, new WearOptions

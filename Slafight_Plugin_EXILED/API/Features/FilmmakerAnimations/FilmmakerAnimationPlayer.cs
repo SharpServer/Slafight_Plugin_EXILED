@@ -403,6 +403,7 @@ public static class FilmmakerAnimationPlayer
     {
         public CursorOverrideMode CursorOverride => CursorOverrideMode.NoOverride;
         public bool LockMovement => true;
+        public bool LockCameraMovement => true;
     }
 }
 

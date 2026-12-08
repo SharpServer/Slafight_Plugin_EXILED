@@ -1,3 +1,4 @@
+using InventorySystem.Items;
 using System;
 using System.Reflection;
 using Exiled.API.Features.Items;

@@ -124,8 +124,8 @@ public sealed class RoundHazardController : EventHandlerBase
         {
             CaptureDecontaminationSnapshot(controller);
 
-            controller.DecontaminationOverride = DecontaminationController.DecontaminationStatus.Disabled;
-            controller.TimeOffset = int.MinValue;
+            controller.DecontaminationOverride = DecontaminationStatus.Disabled;
+            DecontaminationController.ElapsedTime = 0f;
             DecontaminationController.DeconBroadcastDeconMessage = _lightDecontaminationCancelMessage;
         }
         catch (Exception ex)
@@ -148,7 +148,7 @@ public sealed class RoundHazardController : EventHandlerBase
 
         try
         {
-            controller.TimeOffset = snapshot.TimeOffset;
+            DecontaminationController.ElapsedTime = snapshot.ElapsedTime;
             controller.DecontaminationOverride = snapshot.Status;
             DecontaminationController.DeconBroadcastDeconMessage = snapshot.BroadcastMessage;
         }
@@ -165,25 +165,25 @@ public sealed class RoundHazardController : EventHandlerBase
 
         _decontaminationSnapshot = new DecontaminationSnapshot(
             controller.DecontaminationOverride,
-            controller.TimeOffset,
+            DecontaminationController.ElapsedTime,
             DecontaminationController.DeconBroadcastDeconMessage);
     }
 
     private readonly struct DecontaminationSnapshot
     {
         public DecontaminationSnapshot(
-            DecontaminationController.DecontaminationStatus status,
-            float timeOffset,
+            DecontaminationStatus status,
+            float elapsedTime,
             string broadcastMessage)
         {
             Status = status;
-            TimeOffset = timeOffset;
+            ElapsedTime = elapsedTime;
             BroadcastMessage = broadcastMessage;
         }
 
-        public DecontaminationController.DecontaminationStatus Status { get; }
+        public DecontaminationStatus Status { get; }
 
-        public float TimeOffset { get; }
+        public float ElapsedTime { get; }
 
         public string BroadcastMessage { get; }
     }

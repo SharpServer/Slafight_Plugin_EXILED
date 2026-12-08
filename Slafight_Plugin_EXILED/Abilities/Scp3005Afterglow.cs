@@ -105,7 +105,7 @@ public sealed class Scp3005Afterglow : AbilityBase
                 return;
 
             model.SetCollidable(false);
-            light = Light.Create(destination, null, null, false, Color.magenta);
+            light = Light.Create(position: destination, color: Color.magenta, spawn: false);
             light.Range = 4f;
             light.Intensity = 0.3f;
             light.Spawn();
@@ -117,7 +117,7 @@ public sealed class Scp3005Afterglow : AbilityBase
 
             anchor = new Npc(hub);
             InternalNpcRegistry.Register(anchor, InternalNpcCategory.Generic);
-            Round.IgnoredPlayers.Add(hub);
+            Round.IgnoredPlayers.Add(anchor);
             Player.Dictionary[anchor.GameObject] = anchor;
             anchor.Role.Set(RoleTypeId.Scp0492, SpawnReason.ForceClass, RoleSpawnFlags.None);
             anchor.EnableEffect<Fade>(byte.MaxValue);
@@ -239,10 +239,10 @@ public sealed class Scp3005Afterglow : AbilityBase
         ClearAnchorVisuals();
 
         // PlayShieldBreakSound と同じメッセージを、受信可能な実クライアントに送る。
-        SendToReadyClients(new ShieldBreakMessage { Target = point.ReferenceHub });
+        SendToReadyClients(new ShieldBreakMessage { TargetNetId = point.ReferenceHub.netId });
         if (Player.IsSafePlayer() && Player.IsAlive)
         {
-            SendToReadyClients(new ShieldBreakMessage { Target = Player.ReferenceHub });
+            SendToReadyClients(new ShieldBreakMessage { TargetNetId = Player.ReferenceHub.netId });
             Player.ShowHint("残光が破壊されました。再設置まで150秒。", 4f);
         }
     }
@@ -282,7 +282,7 @@ public sealed class Scp3005Afterglow : AbilityBase
                     point.Destroy();
                 }
                 else
-                    Round.IgnoredPlayers.Remove(point.ReferenceHub);
+                    Round.IgnoredPlayers.Remove(point);
             }
         }
         finally

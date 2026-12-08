@@ -1227,9 +1227,9 @@ public abstract class CustomItem
 
             Vector3 half = primitive.PrimitiveType switch
             {
-                PrimitiveType.Cylinder or PrimitiveType.Capsule => new Vector3(0.5f, 1.0f, 0.5f),
-                PrimitiveType.Plane => new Vector3(5.0f, 0.01f, 5.0f),
-                PrimitiveType.Quad => new Vector3(0.5f, 0.5f, 0.01f),
+                PrimitiveToyType.Cylinder or PrimitiveToyType.Capsule => new Vector3(0.5f, 1.0f, 0.5f),
+                PrimitiveToyType.Plane => new Vector3(5.0f, 0.01f, 5.0f),
+                PrimitiveToyType.Quad => new Vector3(0.5f, 0.5f, 0.01f),
                 _ => new Vector3(0.5f, 0.5f, 0.5f),
             };
 

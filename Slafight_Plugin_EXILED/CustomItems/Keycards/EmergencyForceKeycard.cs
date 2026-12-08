@@ -1,5 +1,6 @@
 using Exiled.API.Enums;
 using Exiled.API.Features.Items.Keycards;
+using InventorySystem.Items;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Item = LabApi.Features.Wrappers.Item;
 

@@ -600,14 +600,13 @@ public class WearFollower : MonoBehaviour
             return;
 
         _cachedAnimatedModel = animatedModel;
-        if (animatedModel._subcontrollers != null)
+        if (animatedModel.AllSubcontrollers != null)
         {
-            foreach (IAnimatedModelSubcontroller sub in animatedModel._subcontrollers)
+            foreach (IModelSubcontroller sub in animatedModel.AllSubcontrollers)
             {
                 if (sub is CullingSubcontroller culling)
                 {
                     _cachedCulling = culling;
-                    _cachedCulling.OnAnimatorUpdated += OnBoneAnimatorUpdated;
                     break;
                 }
             }
@@ -653,9 +652,6 @@ public class WearFollower : MonoBehaviour
 
     private void ClearBoneCache()
     {
-        if (_cachedCulling != null)
-            _cachedCulling.OnAnimatorUpdated -= OnBoneAnimatorUpdated;
-
         _cachedModel = null;
         _cachedAnimatedModel = null;
         _cachedCulling = null;
