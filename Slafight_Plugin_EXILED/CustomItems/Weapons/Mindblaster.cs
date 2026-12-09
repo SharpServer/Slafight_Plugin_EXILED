@@ -33,6 +33,22 @@ public sealed class Mindblaster : CustomHybrid
     private bool isCharging;
     private float chargeStartedAt;
     private CoroutineHandle chargeHandle;
+    private int? remainingUses;
+    private float chargeSeconds = ChargeSeconds;
+
+    /// <summary>残り発射回数。null の場合は無限です。</summary>
+    public int? RemainingUses => remainingUses;
+
+    /// <summary>
+    /// このインスタンスの発射回数上限とチャージ秒数を設定します。
+    /// <paramref name="maxUses"/> が 0 以下の場合は無限になります。
+    /// </summary>
+    public void ConfigureUses(int maxUses, float? chargeSecondsOverride = null)
+    {
+        remainingUses = maxUses <= 0 ? null : maxUses;
+        if (chargeSecondsOverride.HasValue)
+            chargeSeconds = Mathf.Max(0f, chargeSecondsOverride.Value);
+    }
 
     public Mindblaster()
     {
@@ -95,6 +111,24 @@ public sealed class Mindblaster : CustomHybrid
             return;
         }
 
+        if (remainingUses.HasValue)
+        {
+            remainingUses = remainingUses.Value - 1;
+            if (remainingUses.Value <= 0)
+            {
+                player.ShowHint("<size=23>第五思壊線のエネルギーが尽きた。</size>", 3f);
+                Destroy();
+                return;
+            }
+        }
+
+        if (chargeSeconds <= 0f)
+        {
+            string usesText = remainingUses.HasValue ? remainingUses.Value.ToString() : "∞";
+            player.ShowHint($"<size=23>第五思壊線を発射した。\n残り発射回数: {usesText}</size>", 3f);
+            return;
+        }
+
         isCharging = true;
         chargeStartedAt = Time.time;
         SwitchMode(ev.Item.Serial, player);
@@ -109,7 +143,7 @@ public sealed class Mindblaster : CustomHybrid
         }
 
         chargeHandle = RoundScope.Current.Track(Timing.RunCoroutine(Charge()));
-        player.ShowHint($"<size=23>第五思壊線をチャージ中です（{ChargeSeconds:0.#}秒）。</size>", 3f);
+        player.ShowHint($"<size=23>第五思壊線をチャージ中です（{chargeSeconds:0.#}秒）。</size>", 3f);
     }
 
     private void BlockChargingThrow(PlayerDroppingItemEventArgs ev)
@@ -118,13 +152,13 @@ public sealed class Mindblaster : CustomHybrid
 
         ev.IsAllowed = false;
 
-        float remaining = Mathf.Max(0f, ChargeSeconds - (Time.time - chargeStartedAt));
+        float remaining = Mathf.Max(0f, chargeSeconds - (Time.time - chargeStartedAt));
         Player.Get(ev.Player.ReferenceHub)?.ShowHint($"<size=23>チャージ中です（残り {remaining:0.#}秒）。</size>", 2f);
     }
 
     private IEnumerator<float> Charge()
     {
-        while (Time.time - chargeStartedAt < ChargeSeconds)
+        while (Time.time - chargeStartedAt < chargeSeconds)
             yield return Timing.WaitForSeconds(0.1f);
 
         // 死亡で床に落ちた直後などは、次の tick で拾い直す。
@@ -153,7 +187,8 @@ public sealed class Mindblaster : CustomHybrid
 
             isCharging = false;
             chargeHandle = default;
-            owner.ShowHint("<size=23>第五思壊線のチャージが完了しました。\n残り発射回数: ∞</size>", 3f);
+            string usesText = remainingUses.HasValue ? remainingUses.Value.ToString() : "∞";
+            owner.ShowHint($"<size=23>第五思壊線のチャージが完了しました。\n残り発射回数: {usesText}</size>", 3f);
 
             return true;
         }
@@ -163,10 +198,13 @@ public sealed class Mindblaster : CustomHybrid
             // 床のカードは持ち替えられないので、発射可能な新品に置き換える。
             Vector3 position = pickup.Position;
             Quaternion rotation = pickup.Rotation;
+            int? savedUses = remainingUses;
+            float savedChargeSeconds = chargeSeconds;
 
             chargeHandle = default;
             Destroy();
-            Spawn<Mindblaster>(position, rotation);
+            if (Spawn<Mindblaster>(position, rotation) is { } respawned)
+                respawned.ConfigureUses(savedUses ?? 0, savedChargeSeconds);
 
             return true;
         }

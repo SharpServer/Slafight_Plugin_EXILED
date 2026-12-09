@@ -34,6 +34,17 @@ public static class AudioPaths
 
         public const string TrainEnter = "Objects/Train/enter.ogg";
         public const string TrainLeave = "Objects/Train/leave.ogg";
+
+        public const string TrashboxEgg0 = "Objects/Trashbox/5egg_0.ogg";
+        public const string TrashboxEgg1 = "Objects/Trashbox/5egg_1.ogg";
+        public const string TrashboxEgg2 = "Objects/Trashbox/5egg_2.ogg";
+        public const string TrashboxEgg3 = "Objects/Trashbox/5egg_3.ogg";
+        public const string TrashboxEgg4 = "Objects/Trashbox/5egg_4.ogg";
+    }
+
+    public static class Items
+    {
+        public const string Pickup = "Items/Legacy/pickup.ogg";
     }
 
     public static class Weapons
