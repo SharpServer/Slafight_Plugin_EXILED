@@ -4,6 +4,7 @@ using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
+using Slafight_Plugin_EXILED.CustomRoles.ChaosInsurgents;
 
 namespace Slafight_Plugin_EXILED.SpawnSets.ChaosInsurgents;
 
@@ -47,7 +48,11 @@ public sealed class ChaosBackupWaveSet : SpawnSet
 
     public override IReadOnlyList<SpawnSetRoleDefinition> SpawnRoles =>
     [
+        SpawnSetRoleDefinition.Custom<ChaosSniper>(1, false, 1.0f),
+        SpawnSetRoleDefinition.Custom<ChaosTacticalUnit>(1, false, 1.4f),
+        SpawnSetRoleDefinition.Custom<ChaosSignal>(1, false, 1.1f),
         SpawnSetRoleDefinition.Vanilla(RoleTypeId.ChaosMarauder, count: 2, weight: 1.5f),
-        SpawnSetRoleDefinition.Vanilla(RoleTypeId.ChaosRifleman, count: 99, weight: 4f),
+        SpawnSetRoleDefinition.Custom<ChaosPenal>(2, false, 1.2f),
+        SpawnSetRoleDefinition.Vanilla(RoleTypeId.ChaosRifleman, count: 99, weight: 3.5f),
     ];
 }

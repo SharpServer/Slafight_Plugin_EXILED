@@ -41,9 +41,13 @@ public class NtfGeneral : CustomRole
 
     protected override void OnSpawned()
     {
-        Player.GetCustomItems<MediHolder>().FirstOrDefault()?.AddStartingContents(
-            ItemType.Adrenaline,
-            ItemType.Medkit);
+        if (Player.GetCustomItems<MediHolder>().FirstOrDefault() is { } holder)
+        {
+            holder.AddStartingContents(ItemType.Medkit);
+            holder.AddStartingCustomContents(
+                typeof(SerumC),
+                typeof(SerumD));
+        }
         base.OnSpawned();
     }
 }

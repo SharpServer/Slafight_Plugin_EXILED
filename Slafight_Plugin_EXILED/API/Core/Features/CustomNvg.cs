@@ -228,6 +228,7 @@ public abstract class CustomNvg : CustomItem
         nvgLight = CreateNvgLight(player);
         ApplyVisionAndLight(player);
         UpdateHud(player);
+        OnActivated(player);
 
         batteryLoop = RoundScope.Current.Track(Timing.RunCoroutine(BatteryTickLoop()));
     }
@@ -245,8 +246,10 @@ public abstract class CustomNvg : CustomItem
             nvgLight = null;
         }
 
+        Player deactivatedOwner = null;
         if (isActive && TryGetActiveOwner(out Player owner))
         {
+            deactivatedOwner = owner;
             owner.DisableEffect<NightVision>();
             owner.DisableEffect<Blindness>();
             owner.DisableEffect<CustomPlayerEffects.Scp1344>();
@@ -258,10 +261,20 @@ public abstract class CustomNvg : CustomItem
                 EffectedInfoTextProvider.Clear(owner);
         }
 
+        bool wasActive = isActive;
         isActive = false;
         activeOwnerNetId = 0;
         lastHudText = string.Empty;
+
+        if (wasActive)
+            OnDeactivated(deactivatedOwner);
     }
+
+    /// <summary>ゴーグル装着完了時に呼ばれます。</summary>
+    protected virtual void OnActivated(Player owner) { }
+
+    /// <summary>ゴーグル解除時に呼ばれます。</summary>
+    protected virtual void OnDeactivated(Player? owner) { }
 
     private IEnumerator<float> BatteryTickLoop()
     {

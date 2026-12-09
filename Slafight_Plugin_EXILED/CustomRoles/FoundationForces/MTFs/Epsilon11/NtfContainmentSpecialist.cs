@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.CustomItems.Utils;
 using Slafight_Plugin_EXILED.CustomItems.Weapons;
 using Slafight_Plugin_EXILED.CustomTeams;
 
@@ -28,7 +29,8 @@ public class NtfContainmentSpecialist : CustomRole
     public override IReadOnlyList<Type> CustomItems =>
     [
         typeof(GunAnomalyDetainer),
-        typeof(GunM82)
+        typeof(GunM82),
+        typeof(SerumD)
     ];
     public override IReadOnlyDictionary<ItemType, ushort> Ammo =>
         new Dictionary<ItemType, ushort>

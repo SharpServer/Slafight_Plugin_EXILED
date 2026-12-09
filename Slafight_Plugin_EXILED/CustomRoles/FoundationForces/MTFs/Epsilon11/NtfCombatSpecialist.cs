@@ -22,14 +22,14 @@ public class NtfCombatSpecialist : CustomRole
         ItemType.KeycardMTFOperative,
         ItemType.GunE11SR,
         ItemType.Adrenaline,
-        ItemType.Adrenaline,
         ItemType.Radio,
         ItemType.ArmorCombat
     ];
     public override IReadOnlyList<Type> CustomItems =>
     [
         typeof(MCB3),
-        typeof(MCB3)
+        typeof(MCB3),
+        typeof(SerumC)
     ];
     public override IReadOnlyDictionary<ItemType, ushort> Ammo =>
         new Dictionary<ItemType, ushort>

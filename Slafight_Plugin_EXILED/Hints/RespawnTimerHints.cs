@@ -136,6 +136,9 @@ public sealed class RespawnTimerHints : EventHandlerBase
 
     private static bool ShouldShow(Player player)
     {
+        if (Round.IsLobby || !Round.IsStarted)
+            return false;
+
         return player.Role.Type is RoleTypeId.Spectator or RoleTypeId.Overwatch;
     }
 

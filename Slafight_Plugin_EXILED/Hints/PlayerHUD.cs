@@ -200,7 +200,7 @@ public class PlayerHUD : EventHandlerBase
         EnsureServerInfoHint(display);
 
         // ラウンド中に途中参加した場合は HUD も作る + ロール同期
-        if (!Round.IsLobby)
+        if (!Round.IsLobby && Round.IsStarted)
         {
             PlayerHUDSetup(ev.Player);
             ApplyRoleInfo(ev.Player, ev.Player);
@@ -210,7 +210,7 @@ public class PlayerHUD : EventHandlerBase
     private void PlayerHUDSetup(Player player)
     {
         if (!IsPlayerValid(player)) return; // FIX: nullガード
-        if (Round.IsLobby) return; // Waiting中(Tutorial含む)はRoundStartまで通常HUD群を作らない
+        if (Round.IsLobby || !Round.IsStarted) return; // Waiting中(Tutorial含む)はRoundStartまで通常HUD群を作らない
 
         var display = TryGetDisplay(player);
         if (display == null) return;
@@ -350,7 +350,7 @@ public class PlayerHUD : EventHandlerBase
 
             EnsureServerInfoHint(display);
 
-            if (!Round.IsLobby)
+            if (!Round.IsLobby && Round.IsStarted)
             {
                 // 旧 PlayerHUDMain と同じく観戦者も含めて反映する。
                 // 観戦中の表示は ChangingSpectatedPlayer 側で対象の情報に差し替わる。
@@ -511,7 +511,7 @@ public class PlayerHUD : EventHandlerBase
 
         Timing.CallDelayed(0.5f, () =>
         {
-            if (Round.IsLobby) return; // RoundStartまでは通常HUD群を同期しない
+            if (Round.IsLobby || !Round.IsStarted) return; // RoundStartまでは通常HUD群を同期しない
             var player = Player.List.FirstOrDefault(p => p?.Id == playerId);
             if (player == null || !IsPlayerValid(player)) return; // FIX: 遅延後の生存確認
             if (player.Role?.Team == Team.Dead) return;
@@ -528,6 +528,7 @@ public class PlayerHUD : EventHandlerBase
 
     public void ForceAbilityHudSync(Player player)
     {
+        if (Round.IsLobby || !Round.IsStarted) return;
         if (!IsPlayerValid(player)) return;
 
         var display = TryGetDisplay(player);
@@ -599,6 +600,7 @@ public class PlayerHUD : EventHandlerBase
 
     public void Spectate(ChangingSpectatedPlayerEventArgs? ev)
     {
+        if (Round.IsLobby || !Round.IsStarted) return;
         // FIX: ev・spectator の nullガード
         if (ev?.Player == null) return;
         var spectator = ev.Player;
@@ -849,7 +851,7 @@ public class PlayerHUD : EventHandlerBase
 
         for (;;)
         {
-            if (Round.IsLobby)
+            if (Round.IsLobby || !Round.IsStarted)
             {
                 yield return Timing.WaitForSeconds(1f);
                 continue;
@@ -866,7 +868,7 @@ public class PlayerHUD : EventHandlerBase
 
         for (;;)
         {
-            if (Round.IsLobby)
+            if (Round.IsLobby || !Round.IsStarted)
             {
                 yield return Timing.WaitForSeconds(0.5f);
                 continue;
@@ -918,7 +920,7 @@ public class PlayerHUD : EventHandlerBase
 
         for (;;)
         {
-            if (Round.IsLobby)
+            if (Round.IsLobby || !Round.IsStarted)
             {
                 yield return Timing.WaitForSeconds(1f);
                 continue;
@@ -993,7 +995,7 @@ public class PlayerHUD : EventHandlerBase
 
         for (;;)
         {
-            if (Round.IsLobby)
+            if (Round.IsLobby || !Round.IsStarted)
             {
                 yield return Timing.WaitForSeconds(1f);
                 continue;

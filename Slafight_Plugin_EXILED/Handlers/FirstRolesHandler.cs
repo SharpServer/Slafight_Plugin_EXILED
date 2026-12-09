@@ -49,7 +49,15 @@ public sealed class FirstRolesHandler : EventHandlerBase
     /// </summary>
     private static void AssignFirstRoles()
     {
-        new FirstRolesSCPsSet().Spawn();
-        new FirstRolesHumanSet().Spawn();
+        WaitingForPlayersLobbyHandler.ReleaseForRoundStart();
+        try
+        {
+            new FirstRolesSCPsSet().Spawn();
+            new FirstRolesHumanSet().Spawn();
+        }
+        finally
+        {
+            WaitingForPlayersLobbyHandler.ClearPendingRoundStart();
+        }
     }
 }

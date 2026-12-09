@@ -39,12 +39,16 @@ public class NtfMedicalSpecialist : CustomRole
     
     protected override void OnSpawned()
     {
-        Player.GetCustomItems<MediHolder>().FirstOrDefault()?.AddStartingContents(
-            ItemType.Medkit,
-            ItemType.Medkit,
-            ItemType.Painkillers,
-            ItemType.Painkillers,
-            ItemType.Painkillers);
+        if (Player.GetCustomItems<MediHolder>().FirstOrDefault() is { } holder)
+        {
+            holder.AddStartingContents(
+                ItemType.Medkit,
+                ItemType.Painkillers,
+                ItemType.Painkillers);
+            holder.AddStartingCustomContents(
+                typeof(AdvancedMedkit),
+                typeof(SerumD));
+        }
         base.OnSpawned();
     }
 }

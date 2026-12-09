@@ -49,6 +49,10 @@ public sealed class NtfBackupWaveSet : SpawnSet
     [
         SpawnSetRoleDefinition.Custom<NtfSergeant>(1, true),
         SpawnSetRoleDefinition.Custom<NtfGenericSpecialist>(1, false, 1.5f),
-        SpawnSetRoleDefinition.Custom<NtfPrivate>(99, false, 4f),
+        SpawnSetRoleDefinition.Custom<NtfRecon>(1, false, 1.1f),
+        SpawnSetRoleDefinition.Custom<NtfBreacher>(1, false, 1.1f),
+        SpawnSetRoleDefinition.Custom<NtfMarksman>(1, false, 1.2f),
+        SpawnSetRoleDefinition.Custom<NtfPointman>(1, false, 1.2f),
+        SpawnSetRoleDefinition.Custom<NtfPrivate>(99, false, 3.2f),
     ];
 }

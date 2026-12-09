@@ -53,6 +53,7 @@ public static class AudioPaths
         public const string P90DryFire = "Weapons/P90/dry_fire.ogg";
         public const string P90Reload = "Weapons/P90/reload.ogg";
         public const string P90Silenced = "Weapons/P90/silenced.ogg";
+        public const string Suppressiver = "Weapons/Legacy/suppressiver.ogg";
     }
 
     public static class Sequences
@@ -63,6 +64,8 @@ public static class AudioPaths
         public const string DeltaWarheadLegacy = "Sequences/Warhead/delta.ogg";
         public const string AlphaWarhead079 = "Sequences/Warhead/alpha_079.ogg";
         public const string AlphaWarheadDrama = "Sequences/Warhead/alpha_drama.ogg";
+        public const string WaitingLobbyBgm = "Sequences/Events/finalflash.ogg";
+        public const string WaitingLobbyOutro = "Sequences/Events/finalflash_outro.ogg";
     }
 
     public static class WaveThemes

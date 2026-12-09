@@ -27,11 +27,17 @@ public class MediHolder : CustomUsableItem
     private readonly List<StoredMedicine> _contents = [];
     private Player _ammoOwner;
 
-    private sealed class StoredMedicine(ItemType type, CustomItem custom = null, UsablePickup pickup = null)
+    private sealed class StoredMedicine(
+        ItemType type,
+        CustomItem custom = null,
+        UsablePickup pickup = null,
+        Type startingCustomType = null,
+        string displayName = null)
     {
         public ItemType Type { get; } = type;
         public CustomItem Custom { get; } = custom;
-        public string Name => Custom?.Name ?? Type.ToString();
+        public Type StartingCustomType { get; } = startingCustomType;
+        public string Name => displayName ?? Custom?.Name ?? Type.ToString();
         public float? UseTime { get; } = pickup?.UseTime;
         public float? MaxCancellableTime { get; } = pickup?.MaxCancellableTime;
         public float? Weight { get; } = pickup?.Weight;
@@ -111,6 +117,21 @@ public class MediHolder : CustomUsableItem
             AddMedicine(new StoredMedicine(type));
     }
 
+    internal void AddStartingCustomContents(params Type[] customItemTypes)
+    {
+        SetAmmoOwner(Owner);
+        foreach (Type customType in customItemTypes)
+        {
+            if (customType == null || !typeof(CustomItem).IsAssignableFrom(customType) || customType.IsAbstract)
+                continue;
+
+            if (Activator.CreateInstance(customType) is not CustomItem template)
+                continue;
+
+            AddMedicine(new StoredMedicine(template.BaseType, startingCustomType: customType, displayName: template.Name));
+        }
+    }
+
     protected override void RegisterEvents()
     {
         InventoryExtensions.OnItemRemoved += OnItemRemoved;
@@ -156,6 +177,32 @@ public class MediHolder : CustomUsableItem
         }
 
         StoredMedicine medicine = _contents[_selected];
+        if (medicine.StartingCustomType is { } startingCustomType)
+        {
+            if (player.IsInventoryFull)
+            {
+                player.ShowHint("<size=26>インベントリに空きが必要です。</size>");
+                return;
+            }
+
+            CustomItem given = Give(startingCustomType, player);
+            if (given?.Item?.Base is not UsableItem customUsable)
+            {
+                player.ShowHint("<size=26>インベントリに空きが必要です。</size>");
+                return;
+            }
+
+            RemoveSelectedMedicine();
+            player.Inventory.ServerSelectItem(customUsable.ItemSerial);
+            PlayerScope.Of(player).Delay(1f, p =>
+            {
+                if (p.IsAlive && NetGuards.IsReadyClient(p) &&
+                    ReferenceEquals(p.Inventory.CurInstance, customUsable) && !customUsable.IsUsing)
+                    UsableItemsController.ServerEmulateMessage(customUsable.ItemSerial, StatusMessage.StatusType.Start);
+            });
+            return;
+        }
+
         CustomItem custom = medicine.Custom;
         if (custom != null && !custom.HasStoredPickup)
         {

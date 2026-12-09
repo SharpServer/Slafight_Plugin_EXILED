@@ -117,7 +117,7 @@ public static class Handler
             var listText = string.Join(", ", CanUsePlayers.Where(IsValid).Select(p => $"{p.Nickname}({p.Id})"));
             Log.Debug($"[ProximityChat] CanUsePlayers Updated. List: {listText}");
 
-            if (!CanReceiveHint(player))
+            if (Round.IsLobby || !CanReceiveHint(player))
                 return;
 
             var keybindHint = BuildAvailableHintContent(player);

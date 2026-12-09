@@ -2,9 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Exiled.API.Features;
+using InventorySystem.Items;
+using MEC;
+using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.API.Features.FilmmakerAnimations;
+using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.API.Core.Commands;
 
@@ -13,6 +17,8 @@ namespace Slafight_Plugin_EXILED.API.Core.Commands;
 /// </summary>
 public sealed class CutsceneCommand : CommandBase
 {
+    private static readonly List<Npc> SpawnedDummies = [];
+
     public override Type Parent => typeof(RootCommand);
 
     public override string Command => "cutscene";
@@ -20,8 +26,11 @@ public sealed class CutsceneCommand : CommandBase
     public override string[] Aliases { get; } = ["cs"];
 
     public override string Usage =>
-        "cutscene <rec <名前> [間隔] [対象]|save|cancel|filmmaker <名前>|play <名前> [対象|all] [速度]|preview <名前> [速度]|path <名前> [対象]" +
-        "|act <名前> <ダミー> [rel] [loop] [速度]|actions <ダミー> [絞込]|do <ダミー> <Module/Action>|stop|list [絞込]|info <名前>>";
+        "cutscene <rec <名前> [間隔] [対象]|save|cancel|filmmaker <名前>|concat <出力名> <クリップ1> <クリップ2>...|" +
+        "play <名前> [対象|all] [速度]|preview <名前> [速度]|path <名前> [対象]|" +
+        "dummy <spawn <名前> <役職> [アイテム...]|remove <対象|all>|list>|" +
+        "act <名前> <ダミー> [rel] [loop] [速度]|actions <ダミー> [絞込]|do <ダミー> <Module/Action>|" +
+        "lobby [名前]|stop|list [絞込]|info <名前>>";
 
     public override string Description => "動きの記録と、役職を一時的に差し替える演出再生。";
 
@@ -78,11 +87,231 @@ public sealed class CutsceneCommand : CommandBase
             case "info":
                 return Info(out response);
 
+            case "lobby":
+                return Lobby(out response);
+
+            case "concat":
+            case "join":
+                return Concat(out response);
+
+            case "dummy":
+            case "npc":
+                return Dummy(out response);
+
             default:
                 response = $"不明な操作です: {action}\n使い方: {Command} {Usage}";
 
                 return false;
         }
+    }
+
+    private bool Lobby(out string response)
+    {
+        if (!TryGetArgument(1, out string name))
+        {
+            response = $"現在の待機アニメーション: {Handlers.WaitingForPlayersLobbyHandler.ActiveAnimationName}\n" +
+                       $"変更: {Command} lobby <名前>";
+            return true;
+        }
+
+        return Handlers.WaitingForPlayersLobbyHandler.TrySwitchAnimation(name, out response);
+    }
+
+    /// <summary>
+    /// 複数クリップをカット切り替え (瞬間移動) で順番に繋いで 1 本の JSON クリップとして保存します。
+    /// </summary>
+    private bool Concat(out string response)
+    {
+        if (!TryGetArgument(1, out string outputRaw) || !TryGetArgument(2, out _) || !TryGetArgument(3, out _))
+        {
+            response = $"使い方: {Command} concat <出力名> <クリップ1> <クリップ2> [クリップ3...]";
+            return false;
+        }
+
+        if (!FilmmakerAnimationStorage.TryNormalizeName(outputRaw, out string outputName, out response))
+            return false;
+
+        var builder = new FilmmakerAnimationBuilder(outputName)
+        {
+            AvoidWalls = false,
+        };
+
+        List<string> sources = [];
+        for (int i = 2; TryGetArgument(i, out string clipName); i++)
+        {
+            if (!FilmmakerAnimation.TryResolve(clipName, out FilmmakerAnimationClip source, out string error))
+            {
+                response = $"クリップ '{clipName}' を読み込めませんでした: {error}";
+                return false;
+            }
+
+            builder.Append(source);
+            sources.Add(source.Name);
+        }
+
+        FilmmakerAnimationClip merged = builder.Build();
+        merged.CreatedBy = Sender is null ? "Server" : $"{Sender.Nickname} ({Sender.UserId})";
+        merged.Source = $"Concat({string.Join(" -> ", sources)})";
+
+        if (!SaveClip(merged, out response))
+            return false;
+
+        response = $"{sources.Count} 本のシーン ({string.Join(" → ", sources)}) をカット連結しました。\n{response}";
+        return true;
+    }
+
+    /// <summary>
+    /// アニメーション用の役者ダミーをコマンドでスポーン・一覧確認・削除します。
+    /// </summary>
+    private bool Dummy(out string response)
+    {
+        PruneDeadDummies();
+
+        if (!TryGetArgument(1, out string sub))
+        {
+            response = $"使い方: {Command} dummy <spawn <名前> <役職> [アイテム...]|remove <対象|all>|list>";
+            return false;
+        }
+
+        switch (sub.ToLowerInvariant())
+        {
+            case "spawn":
+            case "add":
+                return DummySpawn(out response);
+
+            case "remove":
+            case "del":
+            case "despawn":
+                return DummyRemove(out response);
+
+            case "list":
+            case "ls":
+                return DummyList(out response);
+
+            default:
+                response = $"不明な dummy 操作です: {sub}\n使い方: {Command} dummy <spawn <名前> <役職> [アイテム...]|remove <対象|all>|list>";
+                return false;
+        }
+    }
+
+    private bool DummySpawn(out string response)
+    {
+        if (!TryGetSenderPlayer(out response)) return false;
+
+        if (!TryGetArgument(2, out string dummyName) || !TryGetArgument(3, out string roleRaw))
+        {
+            response = $"使い方: {Command} dummy spawn <名前> <RoleTypeId> [ItemType...]";
+            return false;
+        }
+
+        if (!Enum.TryParse(roleRaw, ignoreCase: true, out RoleTypeId role) || role == RoleTypeId.None)
+        {
+            response = $"不明な役職です: {roleRaw} (例: ClassD, Scientist, FacilityGuard, NtfPrivate, Scp049)";
+            return false;
+        }
+
+        List<ItemType> itemsToGive = [];
+        for (int i = 4; TryGetArgument(i, out string itemRaw); i++)
+        {
+            if (!Enum.TryParse(itemRaw, ignoreCase: true, out ItemType itemType) || itemType == ItemType.None)
+            {
+                response = $"不明なアイテムです: {itemRaw}";
+                return false;
+            }
+
+            itemsToGive.Add(itemType);
+        }
+
+        Vector3 spawnPos = Sender.Position;
+        Quaternion spawnRot = Quaternion.Euler(0f, Sender.Rotation.eulerAngles.y, 0f);
+
+        Npc npc = Npc.Spawn(dummyName, role, true, spawnPos);
+        InternalNpcRegistry.Register(npc, InternalNpcCategory.Generic);
+        SpawnedDummies.Add(npc);
+
+        RoundScope.Current.OnEnd(() => DespawnDummy(npc));
+        RoundScope.Current.Track(Timing.CallDelayed(Npc.SpawnSetRoleDelay + 0.1f, () =>
+        {
+            if (npc == null || !npc.IsConnected)
+                return;
+
+            npc.IsGodModeEnabled = true;
+            npc.Position = spawnPos;
+            npc.Rotation = spawnRot;
+
+            foreach (ItemType item in itemsToGive)
+                npc.AddItem(item);
+        }));
+
+        string itemNote = itemsToGive.Count > 0 ? $" / 所持品: {string.Join(", ", itemsToGive)}" : string.Empty;
+        response =
+            $"ダミー '{npc.Nickname}' (ID: {npc.Id}, 役職: {role}{itemNote}) を現在地へ召喚しました。\n" +
+            $"アクション一覧: {Command} actions {npc.Id}\n" +
+            $"アクション実行: {Command} do {npc.Id} <Module/Action>\n" +
+            $"演技再生: {Command} act <クリップ名> {npc.Id} [rel] [loop]";
+        return true;
+    }
+
+    private bool DummyRemove(out string response)
+    {
+        if (!TryGetArgument(2, out string targetRaw))
+        {
+            response = $"使い方: {Command} dummy remove <ダミーID/名前|all>";
+            return false;
+        }
+
+        if (string.Equals(targetRaw, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            int count = SpawnedDummies.Count;
+            foreach (Npc npc in SpawnedDummies.ToArray())
+                DespawnDummy(npc);
+
+            SpawnedDummies.Clear();
+            response = $"コマンドで召喚したダミー {count} 体を削除しました。";
+            return true;
+        }
+
+        if (!TryGetDummy(2, out Npc dummy, out response))
+            return false;
+
+        string name = dummy.Nickname;
+        int id = dummy.Id;
+        DespawnDummy(dummy);
+        SpawnedDummies.Remove(dummy);
+
+        response = $"ダミー '{name}' (ID: {id}) を削除しました。";
+        return true;
+    }
+
+    private bool DummyList(out string response)
+    {
+        List<Npc> allDummies = [.. Npc.List.Where(n => n != null && n.IsConnected)];
+        if (allDummies.Count == 0)
+        {
+            response = "現在アクティブなダミーはいません。";
+            return true;
+        }
+
+        response = "アクティブなダミー一覧:\n  " + string.Join(
+            "\n  ",
+            allDummies.Select(n => $"ID:{n.Id}  {n.Nickname}  Role={n.Role.Type}  Pos=({n.Position.x:0.1}, {n.Position.y:0.1}, {n.Position.z:0.1})"));
+        return true;
+    }
+
+    private static void PruneDeadDummies()
+    {
+        SpawnedDummies.RemoveAll(npc => npc == null || !npc.IsConnected);
+    }
+
+    private static void DespawnDummy(Npc npc)
+    {
+        if (npc == null)
+            return;
+
+        FilmmakerAnimationPlayer.Stop(npc);
+        InternalNpcRegistry.Unregister(npc.Id);
+        if (npc.IsConnected)
+            npc.Destroy();
     }
 
     private bool Record(out string response)
