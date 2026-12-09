@@ -9,7 +9,9 @@ using HintServiceMeow.Core.Enum;
 using HintServiceMeow.Core.Utilities;
 using InventorySystem;
 using InventorySystem.Items;
+#if SCPSL_15
 using InventorySystem.Items.Identifiers;
+#endif
 using InventorySystem.Items.Usables.Scp330;
 using MEC;
 using Mirror;

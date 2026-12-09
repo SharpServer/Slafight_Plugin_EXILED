@@ -105,7 +105,11 @@ public sealed class Scp3005Afterglow : AbilityBase
                 return;
 
             model.SetCollidable(false);
+#if SCPSL_15
             light = Light.Create(position: destination, color: Color.magenta, spawn: false);
+#else
+            light = Light.Create(destination, null, null, false, Color.magenta);
+#endif
             light.Range = 4f;
             light.Intensity = 0.3f;
             light.Spawn();
@@ -117,7 +121,11 @@ public sealed class Scp3005Afterglow : AbilityBase
 
             anchor = new Npc(hub);
             InternalNpcRegistry.Register(anchor, InternalNpcCategory.Generic);
+#if SCPSL_15
             Round.IgnoredPlayers.Add(anchor);
+#else
+            Round.IgnoredPlayers.Add(hub);
+#endif
             Player.Dictionary[anchor.GameObject] = anchor;
             anchor.Role.Set(RoleTypeId.Scp0492, SpawnReason.ForceClass, RoleSpawnFlags.None);
             anchor.EnableEffect<Fade>(byte.MaxValue);
@@ -239,10 +247,17 @@ public sealed class Scp3005Afterglow : AbilityBase
         ClearAnchorVisuals();
 
         // PlayShieldBreakSound と同じメッセージを、受信可能な実クライアントに送る。
+#if SCPSL_15
         SendToReadyClients(new ShieldBreakMessage { TargetNetId = point.ReferenceHub.netId });
         if (Player.IsSafePlayer() && Player.IsAlive)
         {
             SendToReadyClients(new ShieldBreakMessage { TargetNetId = Player.ReferenceHub.netId });
+#else
+        SendToReadyClients(new ShieldBreakMessage { Target = point.ReferenceHub });
+        if (Player.IsSafePlayer() && Player.IsAlive)
+        {
+            SendToReadyClients(new ShieldBreakMessage { Target = Player.ReferenceHub });
+#endif
             Player.ShowHint("残光が破壊されました。再設置まで150秒。", 4f);
         }
     }
@@ -282,7 +297,11 @@ public sealed class Scp3005Afterglow : AbilityBase
                     point.Destroy();
                 }
                 else
+#if SCPSL_15
                     Round.IgnoredPlayers.Remove(point);
+#else
+                    Round.IgnoredPlayers.Remove(point.ReferenceHub);
+#endif
             }
         }
         finally

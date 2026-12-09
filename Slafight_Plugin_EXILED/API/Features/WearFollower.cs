@@ -600,6 +600,7 @@ public class WearFollower : MonoBehaviour
             return;
 
         _cachedAnimatedModel = animatedModel;
+#if SCPSL_15
         if (animatedModel.AllSubcontrollers != null)
         {
             foreach (IModelSubcontroller sub in animatedModel.AllSubcontrollers)
@@ -611,6 +612,20 @@ public class WearFollower : MonoBehaviour
                 }
             }
         }
+#else
+        if (animatedModel._subcontrollers != null)
+        {
+            foreach (IAnimatedModelSubcontroller sub in animatedModel._subcontrollers)
+            {
+                if (sub is CullingSubcontroller culling)
+                {
+                    _cachedCulling = culling;
+                    _cachedCulling.OnAnimatorUpdated += OnBoneAnimatorUpdated;
+                    break;
+                }
+            }
+        }
+#endif
 
         _cachedBone = ResolveBoneTransform(animatedModel, _resolvedAnchor);
         if (_cachedBone != null && _resolvedAnchor is not (WearAnchor.LeftHand or WearAnchor.RightHand))
@@ -652,6 +667,10 @@ public class WearFollower : MonoBehaviour
 
     private void ClearBoneCache()
     {
+#if !SCPSL_15
+        if (_cachedCulling != null)
+            _cachedCulling.OnAnimatorUpdated -= OnBoneAnimatorUpdated;
+#endif
         _cachedModel = null;
         _cachedAnimatedModel = null;
         _cachedCulling = null;

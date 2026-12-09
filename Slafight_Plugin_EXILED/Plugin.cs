@@ -30,7 +30,11 @@ public class Plugin : Plugin<Config>
 
     public List<string> SpecificVersionTags => ["261121a"];
 
+#if SCPSL_15
     public override Version RequiredExiledVersion { get; } = new(10, 0, 0);
+#else
+    public override Version RequiredExiledVersion { get; } = new(9, 15, 2);
+#endif
 
     public Harmony HarmonyInstance { get; private set; }
 

@@ -115,6 +115,7 @@ public sealed class WearCommand : CommandBase
 
     private bool WearPrimitive(out string response)
     {
+#if SCPSL_15
         if (!TryGetArgument(2, out string raw) || !Enum.TryParse(raw, true, out PrimitiveToyType type))
         {
             string names = string.Join("|", Enum.GetNames(typeof(PrimitiveToyType)));
@@ -125,6 +126,17 @@ public sealed class WearCommand : CommandBase
 
         return WearToy(3, out response, (_, position, spec) =>
             Primitive.Create(position: position, type: type, flags: PrimitiveFlags.Visible, color: spec.Color ?? Color.white, spawn: true));
+#else
+        if (!TryGetArgument(2, out string raw) || !Enum.TryParse(raw, true, out PrimitiveType type))
+        {
+            response = "使い方: slc wear primitive <対象> <Cube|Sphere|Capsule|Cylinder|Plane|Quad> [オプション]";
+
+            return false;
+        }
+
+        return WearToy(3, out response, (_, position, spec) =>
+            Primitive.Create(type, PrimitiveFlags.Visible, position, null, null, true, spec.Color ?? Color.white));
+#endif
     }
 
     private bool WearText(out string response)
@@ -165,7 +177,11 @@ public sealed class WearCommand : CommandBase
 
     private static AdminToy CreateLight(Vector3 position, WearCommandSpec spec)
     {
+#if SCPSL_15
         Light light = Light.Create(position: position, color: spec.Color ?? Color.white, spawn: true);
+#else
+        Light light = Light.Create(position, null, null, true, spec.Color ?? Color.white);
+#endif
 
         if (spec.Range is { } range) light.Range = range;
         if (spec.Intensity is { } intensity) light.Intensity = intensity;

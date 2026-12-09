@@ -811,12 +811,21 @@ public static class NetworkVisibilityManager
         try
         {
             var blackout = Primitive.Create(
+#if SCPSL_15
                 position: position,
                 rotation: owner.Rotation,
                 scale: scale ?? Vector3.one * 1.8f,
                 type: AdminToys.PrimitiveToyType.Cube,
                 color: Color.black,
                 spawn: true);
+#else
+                PrimitiveType.Cube,
+                position,
+                owner.Rotation.eulerAngles,
+                scale ?? Vector3.one * 1.8f,
+                true,
+                Color.black);
+#endif
 
             if (blackout?.Base == null) return null;
             blackout.Collidable = false;

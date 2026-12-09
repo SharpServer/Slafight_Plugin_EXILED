@@ -1205,12 +1205,21 @@ public sealed class HitboxCommand : CommandBase
         while (session.PrimitiveLines.Count < count)
         {
             Primitive primitive = Primitive.Create(
+#if SCPSL_15
                 position: Vector3.zero,
                 rotation: Quaternion.identity,
                 scale: Vector3.zero,
                 type: AdminToys.PrimitiveToyType.Cube,
                 color: session.Color,
                 spawn: true);
+#else
+                PrimitiveType.Cube,
+                Vector3.zero,
+                Vector3.zero,
+                Vector3.zero,
+                true,
+                session.Color);
+#endif
 
             primitive.Collidable = false;
             if (!session.VisibleToAll && session.SelfViewer != null)

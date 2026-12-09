@@ -819,7 +819,11 @@ public partial class Insanity
                 MessageColorRunLength = 40,
                 MessageWander = 40f,
                 MessageStyleChance = 0.10f,
+#if SCPSL_15
                 FogIntensity = (byte)(FogType.Hexed + 1),
+#else
+                FogIntensity = (byte)(FogType.Amnesia + 1),
+#endif
                 FogFlickerChance = 0.02f,
                 Messages = WhisperMessages,
             },
@@ -964,7 +968,11 @@ public partial class Insanity
                 MessageStyleChance = 0.12f,
                 BurstChance = 0.02f,
                 BurstPool = [BurstKind.Blackout],
+#if SCPSL_15
                 FogIntensity = (byte)(FogType.Hexed + 1),
+#else
+                FogIntensity = (byte)(FogType.Amnesia + 1),
+#endif
                 Messages = WhisperMessages,
             },
 
@@ -1044,7 +1052,11 @@ public partial class Insanity
                 MessageColor = "#8f8f8f",
                 MessageWander = 60f,
                 BlindOnEnter = true,
+#if SCPSL_15
                 FogIntensity = (byte)(FogType.Hexed + 1),
+#else
+                FogIntensity = (byte)(FogType.Amnesia + 1),
+#endif
                 Messages = SilenceMessages,
             },
         ])
@@ -1303,7 +1315,11 @@ public partial class Insanity
                 MessageColor = "#7d7d7d",
                 MessageWander = 50f,
                 BlindOnEnter = true,
+#if SCPSL_15
                 FogIntensity = (byte)(FogType.Hexed + 1),
+#else
+                FogIntensity = (byte)(FogType.Amnesia + 1),
+#endif
                 Messages = SilenceMessages,
             },
         ]);
@@ -1456,7 +1472,11 @@ public partial class Insanity
                 RoamerFontSize = 26,
                 RoamerColorRunLength = 12,
                 RoamerMessages = WhisperMessages,
+#if SCPSL_15
                 FogIntensity = (byte)(FogType.Hexed + 1),
+#else
+                FogIntensity = (byte)(FogType.Amnesia + 1),
+#endif
                 FogFlickerChance = 0.04f,
                 Messages = WhisperMessages,
             },
@@ -1544,7 +1564,11 @@ public partial class Insanity
                 MessageWander = 40f,
                 Deafen = true,
                 BlindOnEnter = true,
+#if SCPSL_15
                 FogIntensity = (byte)(FogType.Hexed + 1),
+#else
+                FogIntensity = (byte)(FogType.Amnesia + 1),
+#endif
                 Messages = SilenceMessages,
             },
         ])

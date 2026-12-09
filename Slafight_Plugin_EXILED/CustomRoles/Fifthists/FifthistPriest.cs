@@ -55,7 +55,11 @@ public sealed class FifthistPriest : FifthistRole
 
     protected override void OnSpawned()
     {
+#if SCPSL_15
         Light light = Light.Create(position: Player.Position, color: Color.magenta, spawn: true);
+#else
+        Light light = Light.Create(Player.Position, null, null, true, Color.magenta);
+#endif
         light.Range = 10f;
         light.Intensity = 1.25f;
         Player.Wear(light, new WearOptions

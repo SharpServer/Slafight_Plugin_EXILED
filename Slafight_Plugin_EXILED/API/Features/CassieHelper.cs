@@ -197,7 +197,11 @@ public static class CassieHelper
 
     private static bool IsHidTurretKill(DyingEventArgs ev)
     {
+#if SCPSL_15
         if (ev.DamageHandler?.Type is not (DamageType.MicroHidPrimaryFire or DamageType.MicroHidChargeFire or DamageType.MicroHidBrokenFire))
+#else
+        if (ev.DamageHandler?.Type is not DamageType.MicroHid)
+#endif
             return false;
         return ev.Attacker != null && InternalNpcRegistry.IsCategory(ev.Attacker.Id, InternalNpcCategory.HidTurret);
     }

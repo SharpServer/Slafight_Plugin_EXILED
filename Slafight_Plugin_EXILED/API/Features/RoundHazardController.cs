@@ -124,8 +124,13 @@ public sealed class RoundHazardController : EventHandlerBase
         {
             CaptureDecontaminationSnapshot(controller);
 
+#if SCPSL_15
             controller.DecontaminationOverride = DecontaminationStatus.Disabled;
             DecontaminationController.ElapsedTime = 0f;
+#else
+            controller.DecontaminationOverride = DecontaminationController.DecontaminationStatus.Disabled;
+            controller.TimeOffset = int.MinValue;
+#endif
             DecontaminationController.DeconBroadcastDeconMessage = _lightDecontaminationCancelMessage;
         }
         catch (Exception ex)
@@ -148,7 +153,11 @@ public sealed class RoundHazardController : EventHandlerBase
 
         try
         {
+#if SCPSL_15
             DecontaminationController.ElapsedTime = snapshot.ElapsedTime;
+#else
+            controller.TimeOffset = snapshot.TimeOffset;
+#endif
             controller.DecontaminationOverride = snapshot.Status;
             DecontaminationController.DeconBroadcastDeconMessage = snapshot.BroadcastMessage;
         }
@@ -165,25 +174,44 @@ public sealed class RoundHazardController : EventHandlerBase
 
         _decontaminationSnapshot = new DecontaminationSnapshot(
             controller.DecontaminationOverride,
+#if SCPSL_15
             DecontaminationController.ElapsedTime,
+#else
+            controller.TimeOffset,
+#endif
             DecontaminationController.DeconBroadcastDeconMessage);
     }
 
     private readonly struct DecontaminationSnapshot
     {
         public DecontaminationSnapshot(
+#if SCPSL_15
             DecontaminationStatus status,
             float elapsedTime,
+#else
+            DecontaminationController.DecontaminationStatus status,
+            float timeOffset,
+#endif
             string broadcastMessage)
         {
             Status = status;
+#if SCPSL_15
             ElapsedTime = elapsedTime;
+#else
+            TimeOffset = timeOffset;
+#endif
             BroadcastMessage = broadcastMessage;
         }
 
+#if SCPSL_15
         public DecontaminationStatus Status { get; }
 
         public float ElapsedTime { get; }
+#else
+        public DecontaminationController.DecontaminationStatus Status { get; }
+
+        public float TimeOffset { get; }
+#endif
 
         public string BroadcastMessage { get; }
     }

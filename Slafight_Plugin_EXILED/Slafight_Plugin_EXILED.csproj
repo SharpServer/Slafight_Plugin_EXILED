@@ -14,6 +14,13 @@
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
         <Deterministic>false</Deterministic>
     </PropertyGroup>
+    <PropertyGroup>
+        <ScpSlVersionFile>$(MSBuildProjectDirectory)/../.scpsl-version</ScpSlVersionFile>
+        <ScpSlVersion Condition="'$(ScpSlVersion)' == '' And Exists('$(ScpSlVersionFile)')">$([System.IO.File]::ReadAllText('$(ScpSlVersionFile)').Trim())</ScpSlVersion>
+        <ScpSlVersion Condition="'$(ScpSlVersion)' == ''">14</ScpSlVersion>
+        <IsScpSl15 Condition="'$(ScpSlVersion)' == '15' Or '$(ScpSlVersion)' == '15.0'">true</IsScpSl15>
+        <IsScpSl15 Condition="'$(IsScpSl15)' == ''">false</IsScpSl15>
+    </PropertyGroup>
     <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
         <PlatformTarget>x64</PlatformTarget>
         <Prefer32Bit>false</Prefer32Bit>
@@ -35,14 +42,21 @@
         <ErrorReport>prompt</ErrorReport>
         <WarningLevel>4</WarningLevel>
     </PropertyGroup>
+    <PropertyGroup Condition="'$(IsScpSl15)' == 'true'">
+        <DefineConstants>$(DefineConstants);SCPSL_15</DefineConstants>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(IsScpSl15)' != 'true'">
+        <DefineConstants>$(DefineConstants);SCPSL_14</DefineConstants>
+    </PropertyGroup>
 
     <!--
         SL_References は通常環境変数で与えられるが、未設定の環境でも解決できるようにする。
-        Linux は環境変数の大文字小文字を区別するため SL_REFERENCES も見る
-        （Windows はどちらの綴りでも同じ変数として解決される）。
-        それでも見つからなければ、上位ディレクトリを辿って SL_References を探す。
-        Rider(snap) などの IDE はシェルの ~/.bashrc を経由せず起動するので環境変数が渡らない。
+        14.2.7 ビルド時は兄弟の SL_References-14.2.7 ワークツリーがあればそちらを優先する。
     -->
+    <PropertyGroup Condition=" '$(SL_References)' == '' And '$(IsScpSl15)' != 'true' ">
+        <SLRefs14Root>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'SL_References-14.2.7/mscorlib.dll'))</SLRefs14Root>
+        <SL_References Condition="'$(SLRefs14Root)' != ''">$(SLRefs14Root)/SL_References-14.2.7</SL_References>
+    </PropertyGroup>
     <PropertyGroup Condition=" '$(SL_References)' == '' ">
         <SL_References Condition="'$(SL_REFERENCES)' != ''">$(SL_REFERENCES)</SL_References>
         <SLRefsRoot Condition="'$(SL_References)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'SL_References/mscorlib.dll'))</SLRefsRoot>
@@ -54,9 +68,17 @@
         <Error Text="SL_References が見つかりません。環境変数 SL_REFERENCES を設定するか、プロジェクトの上位ディレクトリに SL_References を置いてください。" />
     </Target>
 
-    <ItemGroup>
+    <ItemGroup Condition="'$(IsScpSl15)' == 'true'">
         <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" ExcludeAssets="runtime" ReferenceOutputAssembly="false" Private="true" />
         <PackageReference Include="Lib.Harmony" Version="2.4.3" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(IsScpSl15)' != 'true'">
+        <PackageReference Include="ExMod.Exiled" Version="9.15.3" />
+        <PackageReference Include="Lib.Harmony" Version="3.0.0-rc.7" />
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.0" />
         <PackageReference Include="System.Buffers" Version="4.6.1" />
         <PackageReference Include="System.IO.Pipelines" Version="11.0.0" />
@@ -69,18 +91,7 @@
         <PackageReference Include="System.ValueTuple" Version="4.6.2" />
     </ItemGroup>
 
-    <ItemGroup>
-        <Reference Include="System.IO.Compression" />
-        <Reference Include="ProjectMER">
-            <HintPath>$(SL_References)\ProjectMER.dll</HintPath>
-        </Reference>
-        <Reference Include="HintServiceMeow-Exiled">
-            <HintPath>$(SL_References)\HintServiceMeow-Exiled.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="SNAPI">
-            <HintPath>$(SL_References)\SNAPI-HSM.dll</HintPath>
-        </Reference>
+    <ItemGroup Condition="'$(IsScpSl15)' == 'true'">
         <Reference Include="Northwood.SCPSL">
             <HintPath>$(SL_References)\Northwood.SCPSL-Publicized.dll</HintPath>
             <Private>False</Private>
@@ -160,6 +171,36 @@
         <Reference Include="Mirror.Components" Publicize="true">
             <HintPath>$(SL_References)\Mirror.Components.dll</HintPath>
             <Private>False</Private>
+        </Reference>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(IsScpSl15)' != 'true'">
+        <Reference Include="Snake">
+            <HintPath>$(SL_References)\Snake.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Assembly-CSharp-firstpass">
+            <HintPath>$(SL_References)\Assembly-CSharp-firstpass.dll</HintPath>
+        </Reference>
+        <Reference Include="Mirror">
+            <HintPath>$(SL_References)\Mirror_publicized.dll</HintPath>
+        </Reference>
+        <Reference Include="Mirror.Components">
+            <HintPath>$(SL_References)\Mirror.Components_publicized.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Reference Include="System.IO.Compression" />
+        <Reference Include="ProjectMER">
+            <HintPath>$(SL_References)\ProjectMER.dll</HintPath>
+        </Reference>
+        <Reference Include="HintServiceMeow-Exiled">
+            <HintPath>$(SL_References)\HintServiceMeow-Exiled.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="SNAPI">
+            <HintPath>$(SL_References)\SNAPI-HSM.dll</HintPath>
         </Reference>
         <Reference Include="mscorlib">
             <HintPath>$(SL_References)\mscorlib.dll</HintPath>
