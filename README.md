@@ -31,7 +31,7 @@ Slafightの現行構成は、以下のSharp Server管理リポジトリで構成
 | [Slafight_Plugin_EXILED](https://github.com/SharpServer/Slafight_Plugin_EXILED) | メインEXILEDプラグイン |
 | [ProjectMER](https://github.com/SharpServer/ProjectMER) | LabAPIベースのSchematic／マップランタイム |
 | [HintServiceMeow](https://github.com/SharpServer/HintServiceMeow) | HUD・Hint合成とEXILED出力 |
-| [SL-CustomObjects-dev](https://github.com/SharpServer/SL-CustomObjects-dev) | Unity 2021.3.17f1製Schematic／AssetBundleソース |
+| [SL-CustomObjects-dev](https://github.com/SharpServer/SL-CustomObjects-dev) | Unity 6000.3.29f1製Schematic／AssetBundleソース |
 | [ProjectMER-MapWorks](https://github.com/SharpServer/ProjectMER-MapWorks) | 運用中のMaps、Schematics、AssetBundle |
 | [SL_References](https://github.com/SharpServer/SL_References) | 開発・ビルド・逆コンパイル用の共有参照アセンブリ |
 

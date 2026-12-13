@@ -53,7 +53,7 @@ workspace or ask for their locations when they are required.
 | Slafight | `https://github.com/SharpServer/Slafight_Plugin_EXILED` | Main EXILED plugin, roles, items, events, HUD, maps, and server behavior |
 | ProjectMER | `https://github.com/SharpServer/ProjectMER` | LabAPI schematic loader, map objects, markers, animation, and spawn/update/despawn behavior |
 | HintServiceMeow | `https://github.com/SharpServer/HintServiceMeow` | Shared hint compositor and the EXILED output plugin |
-| Unity assets | `https://github.com/SharpServer/SL-CustomObjects-dev` | Unity 2021.3.17f1 source for ProjectMER schematics and asset bundles |
+| Unity assets | `https://github.com/SharpServer/SL-CustomObjects-dev` | Unity 6000.3.29f1 source for ProjectMER schematics and asset bundles |
 | MapWorks | `https://github.com/SharpServer/ProjectMER-MapWorks` | Live `Maps`, `Schematics`, and exported asset bundles; the configured export directory may itself be this Git working tree |
 | SL references | `https://github.com/SharpServer/SL_References` | Exact local compile/decompilation assemblies shared by the family projects |
 
@@ -110,7 +110,7 @@ post-build deployment target, so copy that exact file manually to:
 
 ### Unity schematics
 
-- Required editor: Unity `2021.3.17f1`.
+- Required editor: Unity `6000.3.29f1`.
 - Project: the contributor's `SL-CustomObjects-dev` checkout.
 - Export destination:
   `%APPDATA%\SCP Secret Laboratory\LabAPI\configs\ProjectMER\Schematics`.
