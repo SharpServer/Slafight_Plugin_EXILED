@@ -9,7 +9,7 @@ namespace Slafight_Plugin_EXILED.Animations.Lobby;
 /// </summary>
 /// <remarks>
 /// 差し替えたい場合は <see cref="FilmmakerAnimation"/> を継承した別クラスを作るか、
-/// JSON クリップを <c>Configs/Slafight_Plugin_Exiled/animations/</c> に置いて
+/// JSON クリップを <c>Configs/Slafight_Plugin_EXILED/animations/</c> に置いて
 /// <see cref="Handlers.WaitingForPlayersLobbyHandler.ActiveAnimationName"/> を変更してください。
 /// </remarks>
 public sealed class WaitingLobbyAnimation : FilmmakerAnimation

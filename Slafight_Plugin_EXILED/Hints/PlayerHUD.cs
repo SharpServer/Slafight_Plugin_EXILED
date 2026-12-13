@@ -1356,7 +1356,7 @@ public class PlayerHUD : EventHandlerBase
         }
 
         // ────────────────────────────────────────────────────────────
-        // ★ 新しい項目は DebugHudSection と ServerSpecifics の表示切替を足してからここに追加する
+        // ★ 新しい項目は DebugHudSection と DebugHudCommand の表示切替を足してからここに追加する
         // ────────────────────────────────────────────────────────────
 
         sb.Append("</size>");

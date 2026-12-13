@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Exiled.API.Features;
 using Newtonsoft.Json;
 
 namespace Slafight_Plugin_EXILED.API.Features.FilmmakerAnimations;
@@ -18,7 +17,7 @@ public static class FilmmakerAnimationStorage
     };
 
     public static string DirectoryPath =>
-        Path.Combine(Paths.Configs, "Slafight_Plugin_Exiled", "animations");
+        Path.Combine(Plugin.ConfigDirectory, "animations");
 
     public static string GetFilePath(string name)
         => Path.Combine(DirectoryPath, $"{name}.json");

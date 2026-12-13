@@ -6,6 +6,7 @@ using Exiled.API.Features;
 using HarmonyLib;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.Hints;
 using UserSettings.ServerSpecific;
 
 namespace Slafight_Plugin_EXILED;
@@ -17,6 +18,7 @@ namespace Slafight_Plugin_EXILED;
 public class Plugin : Plugin<Config>
 {
     public const string ServerName = "シャープ鯖";
+    internal static string ConfigDirectory => System.IO.Path.Combine(Paths.Configs, nameof(Slafight_Plugin_EXILED));
 
     public static Plugin Singleton { get; set; } = null!;
 
@@ -42,6 +44,7 @@ public class Plugin : Plugin<Config>
     {
         Singleton = this;
 
+        DebugHudPreferences.Load();
         InitializeMediaTools();
 
         SequenceManager.Initialize();
@@ -53,11 +56,11 @@ public class Plugin : Plugin<Config>
         // それはローダーの実行順に依存しているため名指しでも登録しておく。二重検出はしない。
         EventHandlerRegistry.RegisterAssembly(Assembly.GetExecutingAssembly());
 
-        // 参加時の一括送信は止め、ServerSpecificsPageSync が人ごとのページを送る。
-        ServerSpecificSettingsSync.DefinedSettings = [.. ServerSpecifics.Settings()];
+        // 管理者用スイッチの有無を ServerSpecificsSync で判定して一度だけ送る。
+        ServerSpecificSettingsSync.DefinedSettings = ServerSpecifics.Settings();
         ServerSpecificSettingsSync.SendOnJoinFilter = _ => false;
         foreach (Player player in Player.List)
-            ServerSpecifics.SendAll(player);
+            ServerSpecifics.Send(player);
 
         // 再読込で id が衝突しないよう毎回変える。
         HarmonyInstance = new Harmony($"{Name}.{DateTime.UtcNow.Ticks}");
@@ -82,10 +85,11 @@ public class Plugin : Plugin<Config>
         RoundScope.Shutdown();
 
         InternalNpcRegistry.Clear();
+        DebugHudPreferences.Clear();
 
         ServerSpecificSettingsSync.SendOnJoinFilter = null;
         ServerSpecificSettingsSync.DefinedSettings = [];
-        ServerSpecificSettingsSync.SendToAll();
+        ServerSpecificSettingsSync.SendToPlayersConditionally(NetGuards.IsReadyClient);
 
         Singleton = null!;
 
