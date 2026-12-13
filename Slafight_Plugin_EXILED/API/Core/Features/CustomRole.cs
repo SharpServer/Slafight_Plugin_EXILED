@@ -437,7 +437,7 @@ public abstract class CustomRole : IPlayerOwn
         bool skipPositionOverride = ridingVanillaIntro &&
                                     (attachedToHelicopter ||
                                      waveCtx.IsHelicopterIntro ||
-                                     PlayerRolesUtils.GetTeam(BaseRole) is PlayerRoles.Team.FoundationForces or PlayerRoles.Team.ChaosInsurgency);
+                                     IsWaveSpawnRole(BaseRole));
 
         Apply(assignInventory, retainedPosition, skipPositionOverride);
 
@@ -583,6 +583,14 @@ public abstract class CustomRole : IPlayerOwn
         ownsHumeShieldSettings = true;
         Player.CustomHumeShieldStat.ShieldRegenerationMultiplier *= multiplier;
     }
+
+    /// <summary>
+    /// バニラのスポーン地点がウェーブの出現地点と一致する役職 (NTF・Chaos の各兵科) か。
+    /// FacilityGuard もチームは FoundationForces だが、スポーン地点は施設内なので含めない。
+    /// </summary>
+    private static bool IsWaveSpawnRole(RoleTypeId role) =>
+        role != RoleTypeId.FacilityGuard &&
+        PlayerRolesUtils.GetTeam(role) is PlayerRoles.Team.FoundationForces or PlayerRoles.Team.ChaosInsurgency;
 
     /// <summary>
     /// スポーン記述を実際に反映します。

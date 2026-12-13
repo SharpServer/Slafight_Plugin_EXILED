@@ -1,12 +1,24 @@
+using PlayerRoles;
+using PlayerRoles.FirstPersonControl.Spawnpoints;
 using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.API.Features;
 
 public static class PositionProvider
 {
-    // In 15.0, spawning position is unified.
+    // 15.0 で NTF・Chaos の主力ウェーブは地上の同じ地点に出る。座標を決め打ちせず、
+    // ゲーム本体の NTF スポーン地点を使う (地上レイアウトの変更に追従させるため)。
+    private static readonly Vector3 FallbackForcesSpawnPosition = new(-18.56f, 295f, -60.50f);
+
     public static Vector3 GetForcesSpawnPosition()
     {
-        return new Vector3(-18.56f, 295f, -60.50f);
+        if (RoleSpawnpointManager.TryGetSpawnpointForRole(RoleTypeId.NtfPrivate, out ISpawnpointHandler handler) &&
+            handler != null &&
+            handler.TryGetSpawnpoint(out Vector3 position, out _))
+        {
+            return position;
+        }
+
+        return FallbackForcesSpawnPosition;
     }
 }
