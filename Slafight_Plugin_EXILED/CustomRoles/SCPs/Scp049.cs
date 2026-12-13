@@ -35,6 +35,8 @@ public class Scp049 : CustomRole
         menuMode: CommunicationMenuMode.Text,
         menu: DoctorMenu);
 
+    public void ShowSedation(string text) => ShowStatus(text, 1.5f);
+
     public override string Name => "SCP-049";
     public override string Description => "悪疫を信じ人々を救済する医師。";
     public override string Objective => "全ての人々に悪疫からの救済を与えよ！";

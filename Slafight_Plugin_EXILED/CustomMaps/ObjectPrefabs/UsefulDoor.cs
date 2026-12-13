@@ -35,6 +35,7 @@ public abstract class UsefulDoorObject : ObjectPrefab, IObjectPrefabMarkerReceiv
     protected override float SetupDelay => 0f;
 
     public void BindMarker(SchematicObjectPrefabObject marker) => Marker = marker;
+    public Transform? MarkerTransform => Marker != null ? Marker.transform : null;
     internal bool IsInSchematic(SchematicObject? schematic)
         => Marker != null && schematic != null && ReferenceEquals(Marker.Schematic, schematic);
     public override bool FollowMarkerTransform => false;
@@ -144,6 +145,7 @@ public sealed class UsefulDoor : UsefulDoorObject
 {
     private CoroutineHandle animation;
     private Vector3 closedPosition;
+    private float currentProgress;
     private AdminToyBase[] movingToys = [];
     private Animator? overrideAnimator;
     private bool overrideAnimatorWasEnabled;
@@ -220,6 +222,62 @@ public sealed class UsefulDoor : UsefulDoorObject
         return UDoorInteractionResult.Success;
     }
 
+    /// <summary>ロック状態や開閉中にかかわらず扉を強制的に閉じます。</summary>
+    public void ForceClose()
+    {
+        if (Marker == null)
+            return;
+
+        if (animation.IsRunning)
+        {
+            Timing.KillCoroutines(animation);
+            animation = default;
+        }
+
+        if (!IsOpen && !IsTransitioning && currentProgress <= 0.0001f)
+            return;
+
+        if (OverrideAnimatorId != 0 && (!overrideReady || overrideAnimator == null))
+        {
+            IsTransitioning = false;
+            IsOpen = false;
+            return;
+        }
+
+        IsTransitioning = true;
+        animation = Timing.RunCoroutine(AnimateForceClose(Mathf.Clamp01(currentProgress)));
+    }
+
+    private IEnumerator<float> AnimateForceClose(float startProgress)
+    {
+        float duration = Mathf.Max(0f, AnimationDuration) * (OverrideAnimatorId == 0 ? startProgress : 1f);
+        float start = Time.time;
+        while (Marker != null && duration > 0f && Time.time - start < duration)
+        {
+            float t = Mathf.Clamp01((Time.time - start) / duration);
+            if (OverrideAnimatorId == 0)
+            {
+                float eased = Mathf.SmoothStep(0f, 1f, t);
+                SetProgress(Mathf.Lerp(startProgress, 0f, eased));
+            }
+            else
+            {
+                SetAnimationProgress(false, t);
+            }
+
+            yield return Timing.WaitForOneFrame;
+        }
+
+        if (Marker != null)
+        {
+            IsOpen = false;
+            SetAnimationProgress(false, 1f);
+        }
+
+        IsTransitioning = false;
+        animation = default;
+    }
+
     private IEnumerator<float> Animate(bool open)
     {
         float duration = Mathf.Max(0f, AnimationDuration);
@@ -241,9 +299,10 @@ public sealed class UsefulDoor : UsefulDoorObject
     private void SetProgress(float progress)
     {
         if (Marker == null) return;
+        currentProgress = Mathf.Clamp01(progress);
         // SlideOffset is in the door's own axes, including authored scale/rotation.
         Marker.transform.localPosition = closedPosition +
-            Marker.transform.localRotation * Vector3.Scale(Marker.transform.localScale, SlideOffset) * progress;
+            Marker.transform.localRotation * Vector3.Scale(Marker.transform.localScale, SlideOffset) * currentProgress;
         SyncAnimationObjects();
     }
 
@@ -256,6 +315,7 @@ public sealed class UsefulDoor : UsefulDoorObject
             return;
         }
         if (overrideAnimator == null || !overrideReady) return;
+        currentProgress = open ? Mathf.Clamp01(progress) : 1f - Mathf.Clamp01(progress);
         string state = open ? OpenAnimationState : CloseAnimationState;
         // Keep looping states just below the next cycle at the final pose.
         overrideAnimator.Play(Animator.StringToHash(state), AnimationLayer, Mathf.Min(Mathf.Clamp01(progress), 0.999999f));

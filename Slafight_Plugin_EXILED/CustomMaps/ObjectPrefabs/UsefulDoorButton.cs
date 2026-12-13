@@ -22,6 +22,21 @@ public sealed class UsefulDoorButton : UsefulDoorObject
 
     public UDoorInteractionResult Press() => Press(null, out _);
 
+    /// <summary>このボタンが指定した AuthoringId の UDoor を操作対象に含むかを返します。</summary>
+    public bool TargetsAuthoringId(int authoringId)
+    {
+        if (authoringId == 0 || string.IsNullOrWhiteSpace(TargetIds))
+            return false;
+
+        foreach (string token in TargetIds.Split(','))
+        {
+            if (int.TryParse(token, out int id) && id == authoringId)
+                return true;
+        }
+
+        return false;
+    }
+
     private UDoorInteractionResult Press(Player? player, out (UsefulDoor Door, DoorAccessDenialReason Reason)? denied)
     {
         denied = null;
