@@ -58,7 +58,10 @@ public class Scp173 : CustomRole
     protected override void OnSpawned()
     {
         AbilityBase.Give<PlaceTantrumAbility>(Player);
+        AbilityBase.Give<TeleportRandomAbility>(Player);
     }
+
+    protected override void OnRemoved() => AbilityBase.Revoke<TeleportRandomAbility>(Player);
 
     private void OnBlinking(BlinkingEventArgs ev)
     {
