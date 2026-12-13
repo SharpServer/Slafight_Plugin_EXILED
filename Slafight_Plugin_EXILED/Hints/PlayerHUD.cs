@@ -412,6 +412,10 @@ public class PlayerHUD : EventHandlerBase
                     var effected = display.GetHint(HudConstId.PlayerHUD_EffectedInfo);
                     SetTextIfChanged(effected, hintText);
                     break;
+                case SyncType.PHUD_Forces:
+                    // 部隊表示は 1 行 = 1 Hint。改行区切りの本文を行ごとに配る。
+                    ApplyForceRows(display, string.IsNullOrEmpty(hintText) ? [] : hintText.Split('\n'));
+                    break;
                 case SyncType.PHUD_Debug:
                     var db = display.GetHint(HudConstId.PlayerHUD_Debug);
                     SetTextIfChanged(db, hintText);
@@ -937,12 +941,9 @@ public class PlayerHUD : EventHandlerBase
                     IsPlayerValid(spectated) && spectated.IsAlive)
                     hudTarget = spectated;
 
-                var display = TryGetDisplay(player);
-                if (display == null) continue;
-
                 try
                 {
-                    ApplyForceRows(display, ForceHud.Rows(hudTarget));
+                    HintSync(SyncType.PHUD_Forces, string.Join("\n", ForceHud.Rows(hudTarget)), player);
                 }
                 catch (Exception e)
                 {
