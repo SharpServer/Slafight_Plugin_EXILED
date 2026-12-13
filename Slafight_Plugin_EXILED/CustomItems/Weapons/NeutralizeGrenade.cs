@@ -74,11 +74,7 @@ public sealed class NeutralizeGrenade : CustomItem
         foreach (var player in fifthists)
         {
             player.EnableEffect(EffectType.SinkHole, 55, 20f);
-#if SCPSL_15
             DamageType explosionType = DamageType.ExplosionGrenade;
-#else
-            DamageType explosionType = DamageType.Explosion;
-#endif
             if (player.IsInTeam<FifthistTeam>())
                 player.Hurt(25f, explosionType);
             else

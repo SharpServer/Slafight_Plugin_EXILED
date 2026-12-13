@@ -46,15 +46,17 @@ public sealed class ExiledPrefab : ObjectPrefab, IObjectPrefabMarkerReceiver
         // Parenting a native object to a networked schematic sends incorrect local spawn TRS.
         instance = Object.Instantiate(source, Position, Rotation);
         instance.transform.localScale = Scale;
-#if SCPSL_15
         if (instance.TryGetComponent(out SpawnableStructure structure))
-#else
-        if (instance.TryGetComponent(out StructurePositionSync structure))
-#endif
             StructureTransformSync.Attach(structure);
-        if (known && (type == PrefabType.HCZBreakableDoor || type == PrefabType.HCZOneSided || type == PrefabType.HCZTwoSided) &&
-            instance.TryGetComponent(out WallableSmallNodeRoomConnector connector))
-            connector.Network_syncBitmask = type == PrefabType.HCZBreakableDoor ? (byte)3 : type == PrefabType.HCZOneSided ? (byte)1 : (byte)0;
+        if (instance.TryGetComponent(out WallableSmallNodeRoomConnector connector))
+        {
+            if (known && type == PrefabType.HCZBreakableDoor)
+                connector.Network_syncBitmask = 3;
+            else if (string.Equals(NativeType, "HCZOneSided", StringComparison.OrdinalIgnoreCase))
+                connector.Network_syncBitmask = 1;
+            else if (string.Equals(NativeType, "HCZTwoSided", StringComparison.OrdinalIgnoreCase))
+                connector.Network_syncBitmask = 0;
+        }
         try
         {
             NetworkServer.Spawn(instance);
@@ -76,11 +78,7 @@ public sealed class ExiledPrefab : ObjectPrefab, IObjectPrefabMarkerReceiver
         if (instance == null) return;
         instance.transform.SetPositionAndRotation(Position, Rotation);
         instance.transform.localScale = Scale;
-#if SCPSL_15
         if (instance.TryGetComponent(out SpawnableStructure structure))
-#else
-        if (instance.TryGetComponent(out StructurePositionSync structure))
-#endif
             StructureTransformSync.Attach(structure);
         if (instance.TryGetComponent(out NetworkIdentity identity) && identity.netId != 0 && NetworkServer.active)
         {

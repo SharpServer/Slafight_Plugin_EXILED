@@ -921,11 +921,7 @@ public sealed class FilmmakerScenePlayer : IDisposable
                 range = r;
             }
 
-#if SCPSL_15
             Light created = Light.Create(position: pos, color: color, spawn: false);
-#else
-            Light created = Light.Create(pos, null, null, false, color);
-#endif
             created.Intensity = intensity;
             created.Range = range;
             created.ShadowType = track.Shadows ? LightShadows.Soft : LightShadows.None;

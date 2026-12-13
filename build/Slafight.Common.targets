@@ -1,14 +1,8 @@
 <Project>
     <!--
-        Slafight.Common.props と対になる設定です。Debug/Release の DefineConstants を上書きされないよう、
+        Slafight.Common.props と対になる設定です。
         プロジェクト本体の評価後に取り込みます。
     -->
-    <PropertyGroup Condition="'$(IsScpSl15)' == 'true'">
-        <DefineConstants>$(DefineConstants);SCPSL_15</DefineConstants>
-    </PropertyGroup>
-    <PropertyGroup Condition="'$(IsScpSl15)' != 'true'">
-        <DefineConstants>$(DefineConstants);SCPSL_14</DefineConstants>
-    </PropertyGroup>
 
     <!-- 参照が解決できないまま中身の欠けた DLL が出来るより、はっきり落とす -->
     <Target Name="ValidateSLRefs" BeforeTargets="ResolveAssemblyReferences" Condition="'$(SL_References)' == ''">

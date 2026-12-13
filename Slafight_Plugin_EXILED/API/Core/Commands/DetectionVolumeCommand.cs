@@ -114,11 +114,15 @@ public sealed class DetectionVolumeCommand : CommandBase
 
     private static Primitive CreatePrimitive(PrimitiveType shape, Vector3 position, Vector3 scale, Color color)
     {
-#if SCPSL_15
-        Primitive primitive = Primitive.Create(position, Quaternion.identity, scale, shape == PrimitiveType.Cube ? PrimitiveToyType.Cube : PrimitiveToyType.Sphere, color, spawn: true);
-#else
-        Primitive primitive = Primitive.Create(shape, position, Vector3.zero, scale, true, color);
-#endif
+        Primitive primitive = Primitive.Create(
+            parent: null,
+            position: position,
+            rotation: Quaternion.identity,
+            scale: scale,
+            type: shape == PrimitiveType.Cube ? PrimitiveToyType.Cube : PrimitiveToyType.Sphere,
+            flags: PrimitiveFlags.Visible,
+            color: color,
+            spawn: true);
         primitive.Collidable = false;
         return primitive;
     }

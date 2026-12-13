@@ -147,7 +147,10 @@ public static class LockerExtensions
     /// まだ抽選前（スポーン直後など）なら中身が湧かなくなる。
     /// </summary>
     public static void ClearNativeLoot(this Locker locker)
-        => locker.Base.Loot = [];
+    {
+        if (locker.Base is MapGeneration.Distributors.Locker nativeLocker)
+            nativeLocker.Loot = [];
+    }
 
     /// <summary>インデックスでチャンバーを取得する（範囲外は null）。</summary>
     public static Chamber? GetChamber(this Locker locker, int index)

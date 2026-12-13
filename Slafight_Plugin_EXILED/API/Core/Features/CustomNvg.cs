@@ -306,11 +306,7 @@ public abstract class CustomNvg : CustomItem
     {
         try
         {
-#if SCPSL_15
             ExiledLight light = ExiledLight.Create(position: player.CameraTransform.position, color: LightColor, spawn: false);
-#else
-            ExiledLight light = ExiledLight.Create(player.CameraTransform.position, null, null, false, LightColor);
-#endif
             if (light?.Base == null)
                 return null;
 

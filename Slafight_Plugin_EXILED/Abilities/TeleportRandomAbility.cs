@@ -15,7 +15,9 @@ public sealed class TeleportRandomAbility : AbilityBase
 {
     private static readonly HashSet<RoomType> ExcludedRooms =
     [
-        RoomType.Lcz173, RoomType.LczClassDSpawn, RoomType.Surface, RoomType.EzCollapsedTunnel,
+        RoomType.Lcz173, RoomType.LczClassDSpawn,
+        RoomType.SurfaceExterior, RoomType.SurfaceCassie, RoomType.SurfaceGateA, RoomType.SurfaceGateB, RoomType.SurfaceGarage,
+        RoomType.EzCollapsedTunnel,
         RoomType.Lcz330, RoomType.LczArmory, RoomType.HczArmory, RoomType.LczCheckpointA,
         RoomType.LczCheckpointB, RoomType.LczToilets, RoomType.Hcz049, RoomType.Hcz939,
         RoomType.HczCrossRoomWater, RoomType.HczEzCheckpointA, RoomType.HczEzCheckpointB,

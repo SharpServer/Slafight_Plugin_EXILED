@@ -71,11 +71,7 @@ internal static class FilmmakerRoomResolver
 
     private static SceneRoomCoords Coords(Room room)
     {
-#if SCPSL_15
         Vector3Int coords = room.Identifier.MainCoords ?? default;
-#else
-        Vector3Int coords = room.Identifier.MainCoords;
-#endif
         return new SceneRoomCoords { X = coords.x, Y = coords.y, Z = coords.z };
     }
 

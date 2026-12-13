@@ -45,11 +45,7 @@ public class DecontaminationChanges : EventHandlerBase
 
         // タイマーを shift 秒進めると、最終フェーズ (finalTrigger 秒) が target 秒に来る。
         var shift = finalTrigger - minutes * 60f;
-#if SCPSL_15
         DecontaminationController.ElapsedTime += shift;
-#else
-        controller.TimeOffset += shift;
-#endif
         Log.Debug($"[DecontaminationChanges] LCZ decontamination: vanilla {finalTrigger:0}s -> {minutes * 60f:0}s (shift {shift:+0;-0}s).");
     }
 
@@ -57,11 +53,7 @@ public class DecontaminationChanges : EventHandlerBase
     {
         foreach (var phase in controller.DecontaminationPhases)
         {
-#if SCPSL_15
             if (phase.Function != PhaseFunction.Final)
-#else
-            if (phase.Function != DecontaminationController.DecontaminationPhase.PhaseFunction.Final)
-#endif
                 continue;
 
             trigger = phase.TimeTrigger;

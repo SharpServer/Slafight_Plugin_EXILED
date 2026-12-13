@@ -10,6 +10,7 @@ using Slafight_Plugin_EXILED.CustomTeams;
 using UnityEngine;
 
 using PlayerHandlers = Exiled.Events.Handlers.Player;
+using Ragdoll = Exiled.API.Features.Ragdoll.Ragdoll;
 using Scp3114Handlers = Exiled.Events.Handlers.Scp3114;
 
 namespace Slafight_Plugin_EXILED.CustomRoles.SCPs;

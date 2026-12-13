@@ -37,7 +37,7 @@ public sealed class Scp106TargetTeleportAbility : AbilityBase
     {
         destination = Vector3.zero;
         var room = target.CurrentRoom ?? Room.Get(target.Position);
-        if (room == null || room.Type is RoomType.Surface or RoomType.Pocket or RoomType.Unknown ||
+        if (room == null || room.Type is RoomType.SurfaceExterior or RoomType.SurfaceCassie or RoomType.SurfaceGateA or RoomType.SurfaceGateB or RoomType.SurfaceGarage or RoomType.Pocket or RoomType.Unknown ||
             room.Zone is ZoneType.Surface or ZoneType.Pocket or ZoneType.Unspecified or ZoneType.Other) return false;
         destination = target.Position;
         return true;

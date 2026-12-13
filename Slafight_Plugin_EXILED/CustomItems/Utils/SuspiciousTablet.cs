@@ -15,6 +15,7 @@ using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using PlayerHandlers = Exiled.Events.Handlers.Player;
+using Ragdoll = Exiled.API.Features.Ragdoll.Ragdoll;
 
 namespace Slafight_Plugin_EXILED.CustomItems.Utils;
 

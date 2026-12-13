@@ -10,7 +10,7 @@ public static class CassieExtensions
     {
         foreach (Player player in Player.List)
         {
-            player.MessageTranslated(words,String.Empty,translated,isBell,false);
+            player.MessageTranslated(words, translated, makeHold: false, makeNoise: isBell);
         }
     }
 }

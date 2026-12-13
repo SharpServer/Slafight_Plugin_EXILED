@@ -89,14 +89,11 @@ Slafightの設定は通常、次に生成されます。
 
 ## ビルド
 
-[14.2.7 の再ビルド・15.0 移行手順](docs/internal/scpsl-build-and-migration.md) に、4 プラグインのビルド順、隔離方法、配置確認、切り戻しをまとめています。
-**15 系の試作も通常ビルドでは 7777 番を上書きします。**
-
-14.2.7 用の参照ミラーを隣に置き、Slafight だけをローカルに再配置する場合は次を実行します。
+[SCP:SL 15.0 ビルド・配置手順](docs/internal/scpsl-build-and-migration.md) に、4 プラグインのビルド順、参照ミラー構成、配置確認をまとめています。
+現在は SCP:SL `15.0`（Public Beta / LabAPI `2.0.0` / 公式 EXILED `10.0.0-beta1`）単一系統で開発します。
 
 ```powershell
-$refs = (Resolve-Path ..\SL_References-14.2.7 -ErrorAction Stop).Path
-dotnet build .\Slafight_Plugin_EXILED.sln --configuration Release --no-incremental -p:ScpSlVersion=14 "-p:SL_References=$refs"
+dotnet build .\Slafight_Plugin_EXILED.sln --configuration Release
 ```
 
 Releaseビルド後、`Slafight_Plugin_EXILED.dll`は
