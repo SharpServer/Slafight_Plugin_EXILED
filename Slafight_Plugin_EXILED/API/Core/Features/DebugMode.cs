@@ -6,14 +6,12 @@ using Slafight_Plugin_EXILED.Extensions;
 namespace Slafight_Plugin_EXILED.API.Core.Features;
 
 /// <summary>
-/// プレイヤーごとのデバッグ表示の状態です。寿命は <see cref="PlayerScope"/> に従います。
+/// プレイヤーごとのデバッグ表示の状態です。退出とラウンド再開で消えます。
+/// <see cref="PlayerScope"/> は役職が外れるたびに閉じるため、ここの寿命には使いません。
 /// </summary>
 public static class DebugMode
 {
     private static readonly HashSet<uint> Enabled = [];
-
-    /// <summary>後始末を仕掛け済みの netId です。同じ人へ二重に仕掛けないために持ちます。</summary>
-    private static readonly HashSet<uint> Hooked = [];
 
     /// <summary>
     /// このプレイヤーがデバッグ表示を出しているか。
@@ -42,21 +40,9 @@ public static class DebugMode
         bool was = Enabled.Contains(netId);
 
         if (enabled)
-        {
             Enabled.Add(netId);
-
-            // 後始末は 1 人につき 1 回だけ仕掛ける。ON/OFF のたびに積むと閉じ手が溜まる。
-            if (Hooked.Add(netId))
-                PlayerScope.Of(player).OnDispose(_ =>
-                {
-                    Enabled.Remove(netId);
-                    Hooked.Remove(netId);
-                });
-        }
         else
-        {
             Enabled.Remove(netId);
-        }
 
         // 設定画面の表示もこちらへ合わせる。コマンドで切り替えたときに
         // 画面が ON のままだと、同じ値を押しても設定は飛ばず切り替えられなくなる。
@@ -67,11 +53,12 @@ public static class DebugMode
     }
 
     /// <summary>
+    /// 退出したプレイヤーの状態を消します。設定画面への書き戻しはしません。
+    /// </summary>
+    public static void Remove(Player player) => Enabled.Remove(player.GetNetId());
+
+    /// <summary>
     /// 全員ぶん消します。
     /// </summary>
-    public static void ClearAll()
-    {
-        Enabled.Clear();
-        Hooked.Clear();
-    }
+    public static void ClearAll() => Enabled.Clear();
 }

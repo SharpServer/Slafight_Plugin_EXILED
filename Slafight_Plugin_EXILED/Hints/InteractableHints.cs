@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using AdminToys;
-using Exiled.API.Enums;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
 using HintServiceMeow.Core.Enum;
@@ -10,14 +9,12 @@ using Interactables;
 using Interactables.Verification;
 using LabApi.Events.Arguments.ServerEvents;
 using MEC;
-using ProjectMER.Features.Extensions;
 using ProjectMER.Features.Objects;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using Hint = HintServiceMeow.Core.Models.Hints.Hint;
-using LabRoom = LabApi.Features.Wrappers.Room;
 
 namespace Slafight_Plugin_EXILED.Hints;
 
@@ -138,24 +135,8 @@ public sealed class InteractableHints : EventHandlerBase
             ? target : null;
     }
 
-    private static string GetDisplayName(InvisibleInteractableToy toy)
-    {
-        if (toy.TryGetComponent(out InteractableHintMetadata metadata) && metadata.DisplayName.Length != 0)
-            return metadata.DisplayName;
-
-        SchematicObject? schematic = toy.TryGetComponent(out SchematicBlock block)
-            ? block.Schematic
-            : toy.GetComponentInParent<SchematicObject>();
-        if (schematic == null && ObjectPrefabInteractionRouter.TryRouteToy(toy, out var handle))
-            schematic = handle.Owner.Schematic;
-        if (schematic != null)
-            return $"{schematic.Name} Interactable";
-
-        RoomType roomType = LabRoom.GetRoomAtPosition(toy.transform.position) is { } room
-            ? room.FindRoomType()
-            : RoomType.Unknown;
-        return $"{roomType} Interactable";
-    }
+    private static string GetDisplayName(InvisibleInteractableToy toy) =>
+        toy.TryGetComponent(out InteractableHintMetadata metadata) ? metadata.DisplayName : string.Empty;
 
     private void ShowHint(Player player, string name)
     {
@@ -165,8 +146,16 @@ public sealed class InteractableHints : EventHandlerBase
             _visibleHints.Add(player.Id, display);
         }
 
-        string label = name.Replace('\r', ' ').Replace('\n', ' ').Replace('<', '＜').Replace('>', '＞');
-        string text = $"<color=#C8C8C8>{label}\nインタラクト可能</color>";
+        string text;
+        if (name.Length == 0)
+        {
+            text = "<color=#C8C8C8>インタラクト可能</color>";
+        }
+        else
+        {
+            string label = name.Replace('\r', ' ').Replace('\n', ' ').Replace('<', '＜').Replace('>', '＞');
+            text = $"<color=#C8C8C8>{label}\nインタラクト可能</color>";
+        }
         if (display.GetHint(HintId) is { } hint)
         {
             if (!string.Equals(hint.Text, text, StringComparison.Ordinal))

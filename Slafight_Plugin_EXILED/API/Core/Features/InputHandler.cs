@@ -2,6 +2,7 @@ using System;
 using Exiled.API.Enums;
 using Exiled.API.Features;
 using Exiled.API.Features.Items;
+using Exiled.Events.EventArgs.Player;
 using Exiled.Permissions.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Commands;
 using Slafight_Plugin_EXILED.API.Core.Enums;
@@ -11,6 +12,7 @@ using Slafight_Plugin_EXILED.Extensions;
 using Slafight_Plugin_EXILED.ProximityChat;
 using UserSettings.ServerSpecific;
 
+using PlayerHandlers = Exiled.Events.Handlers.Player;
 using ServerHandlers = Exiled.Events.Handlers.Server;
 
 namespace Slafight_Plugin_EXILED.API.Core.Features;
@@ -25,6 +27,8 @@ public sealed class InputHandler : EventHandlerBase
     {
         ServerSpecificSettingsSync.ServerOnSettingValueReceived += OnSettingValueReceived;
         ServerHandlers.WaitingForPlayers += RestoreDebugMode;
+        ServerHandlers.RestartingRound += DebugMode.ClearAll;
+        PlayerHandlers.Left += OnLeft;
 
         base.RegisterEvents();
     }
@@ -34,9 +38,14 @@ public sealed class InputHandler : EventHandlerBase
     {
         ServerSpecificSettingsSync.ServerOnSettingValueReceived -= OnSettingValueReceived;
         ServerHandlers.WaitingForPlayers -= RestoreDebugMode;
+        ServerHandlers.RestartingRound -= DebugMode.ClearAll;
+        PlayerHandlers.Left -= OnLeft;
+        DebugMode.ClearAll();
 
         base.UnregisterEvents();
     }
+
+    private static void OnLeft(LeftEventArgs ev) => DebugMode.Remove(ev.Player);
 
     /// <summary>
     /// ラウンド再開後、設定画面の値からデバッグ表示を入れ直します。

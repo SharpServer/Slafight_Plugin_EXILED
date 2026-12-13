@@ -44,10 +44,7 @@ public abstract class UsefulDoorObject : ObjectPrefab, IObjectPrefabMarkerReceiv
         if (Marker == null || !InteractionEnabled)
             return;
         interaction = AddInteractable(duration: InteractionDuration, offset: InteractionCenter, scale: InteractionSize);
-        string displayName = HintDisplayName;
-        if (string.IsNullOrWhiteSpace(displayName) && Marker.Schematic is { } schematic)
-            displayName = $"{schematic.Name} Interactable";
-        InteractableHintMetadata.SetDisplayName(interaction.Toy.Base, displayName);
+        InteractableHintMetadata.SetDisplayName(interaction.Toy.Base, HintDisplayName);
         interaction.Interacting += OnInteracting;
         interaction.Interacted += OnInteracted;
         SyncManagedObjects();
