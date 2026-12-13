@@ -3,7 +3,7 @@ using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Enums;
 
-namespace Slafight_Plugin_EXILED.API.Core.Samples;
+namespace Slafight.Samples;
 
 /// <summary>
 /// 陣営の書き方の見本です。<see cref="IncludesVanilla"/> はカスタム役職を持たないプレイヤーだけを判定します。

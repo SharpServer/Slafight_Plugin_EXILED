@@ -6,7 +6,7 @@ using Slafight_Plugin_EXILED.API.Core.Features;
 
 using PlayerHandlers = Exiled.Events.Handlers.Player;
 
-namespace Slafight_Plugin_EXILED.API.Core.Samples;
+namespace Slafight.Samples;
 
 /// <summary>
 /// イベントハンドラの書き方の見本です。継承するだけで自動登録され、ラウンドごとに作り直されます。

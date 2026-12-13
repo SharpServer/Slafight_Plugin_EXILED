@@ -1,7 +1,7 @@
 using Exiled.API.Features;
 using Slafight_Plugin_EXILED.API.Core.Features;
 
-namespace Slafight_Plugin_EXILED.API.Core.Samples;
+namespace Slafight.Samples;
 
 /// <summary>
 /// ゲームモードの書き方の見本です。

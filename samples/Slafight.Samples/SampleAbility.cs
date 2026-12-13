@@ -1,6 +1,6 @@
 using Slafight_Plugin_EXILED.API.Core.Features;
 
-namespace Slafight_Plugin_EXILED.API.Core.Samples;
+namespace Slafight.Samples;
 
 /// <summary>
 /// 能力の書き方の見本です。入力は <see cref="InputHandler"/> が扱います。

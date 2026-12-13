@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        Slafight の Core API の使い方を示す見本プラグインです。
+        本体の DLL には含めず、本番の 7777 へも自動配置しません。動作確認するときだけ手動で置いてください。
+    -->
+    <Import Project="..\..\build\Slafight.Common.props" />
+
+    <PropertyGroup>
+        <OutputType>Library</OutputType>
+        <TargetFramework>net48</TargetFramework>
+        <RootNamespace>Slafight.Samples</RootNamespace>
+        <AssemblyName>Slafight.Samples</AssemblyName>
+        <LangVersion>default</LangVersion>
+        <Nullable>annotations</Nullable>
+        <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+        <PlatformTarget>x64</PlatformTarget>
+        <OutputPath>bin\$(Configuration)\</OutputPath>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Slafight_Plugin_EXILED\Slafight_Plugin_EXILED.csproj" Private="false" />
+    </ItemGroup>
+
+    <Import Project="..\..\build\Slafight.Common.targets" />
+</Project>

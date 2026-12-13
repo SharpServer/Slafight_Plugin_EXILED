@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Exiled.API.Features;
 using Slafight_Plugin_EXILED.API.Core.Features;
 
-namespace Slafight_Plugin_EXILED.API.Core.Samples;
+namespace Slafight.Samples;
 
 /// <summary>
 /// 選択肢を持つ能力の書き方の見本です。処理は選択肢自身が持ちます。

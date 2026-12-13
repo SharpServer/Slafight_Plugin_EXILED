@@ -6,7 +6,7 @@ using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.Seasons;
 
-namespace Slafight_Plugin_EXILED.API.Core.Samples;
+namespace Slafight.Samples;
 
 /// <summary>
 /// リスポーンウェーブの書き方の見本です。重み 0 なので抽選には出ません (<c>slc wave SampleWave</c> で手動実行)。

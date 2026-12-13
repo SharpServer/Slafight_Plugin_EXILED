@@ -6,7 +6,7 @@ using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using VoiceChat;
 
-namespace Slafight_Plugin_EXILED.API.Core.Samples;
+namespace Slafight.Samples;
 
 /// <summary>
 /// カスタム役職の書き方の見本です。装備などは宣言で書き、per-player 状態はフィールドに持ちます。

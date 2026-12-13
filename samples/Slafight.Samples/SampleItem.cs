@@ -3,7 +3,7 @@ using InventorySystem.Items;
 using LabApi.Events.Arguments.PlayerEvents;
 using Slafight_Plugin_EXILED.API.Core.Features;
 
-namespace Slafight_Plugin_EXILED.API.Core.Samples;
+namespace Slafight.Samples;
 
 /// <summary>
 /// カスタムアイテムの書き方の見本です。per-item 状態 (<see cref="charges"/>) はフィールドに持ちます。

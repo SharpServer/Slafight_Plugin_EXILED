@@ -1,0 +1,193 @@
+<Project>
+    <!--
+        Slafight 本体と、本体を参照する外部プラグイン (samples など) で共有する設定です。
+        SCP:SL のバージョン選択、SL_References の解決、ゲーム・EXILED・LabAPI などの参照をまとめます。
+        DefineConstants と参照解決後の補正は Slafight.Common.targets 側にあります。
+    -->
+    <PropertyGroup>
+        <ScpSlVersionFile>$(MSBuildThisFileDirectory)../.scpsl-version</ScpSlVersionFile>
+        <ScpSlVersion Condition="'$(ScpSlVersion)' == '' And Exists('$(ScpSlVersionFile)')">$([System.IO.File]::ReadAllText('$(ScpSlVersionFile)').Trim())</ScpSlVersion>
+        <ScpSlVersion Condition="'$(ScpSlVersion)' == ''">14</ScpSlVersion>
+        <IsScpSl15 Condition="'$(ScpSlVersion)' == '15' Or '$(ScpSlVersion)' == '15.0'">true</IsScpSl15>
+        <IsScpSl15 Condition="'$(IsScpSl15)' == ''">false</IsScpSl15>
+    </PropertyGroup>
+    <!--
+        SL_References は通常環境変数で与えられるが、未設定の環境でも解決できるようにする。
+        14.2.7 ビルド時は兄弟の SL_References-14.2.7 ワークツリーがあればそちらを優先する。
+    -->
+    <PropertyGroup Condition=" '$(SL_References)' == '' And '$(IsScpSl15)' != 'true' ">
+        <SLRefs14Root>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'SL_References-14.2.7/mscorlib.dll'))</SLRefs14Root>
+        <SL_References Condition="'$(SLRefs14Root)' != ''">$(SLRefs14Root)/SL_References-14.2.7</SL_References>
+    </PropertyGroup>
+    <PropertyGroup Condition=" '$(SL_References)' == '' ">
+        <SL_References Condition="'$(SL_REFERENCES)' != ''">$(SL_REFERENCES)</SL_References>
+        <SLRefsRoot Condition="'$(SL_References)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'SL_References/mscorlib.dll'))</SLRefsRoot>
+        <SL_References Condition="'$(SL_References)' == '' And '$(SLRefsRoot)' != ''">$(SLRefsRoot)/SL_References</SL_References>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(IsScpSl15)' == 'true'">
+        <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" ExcludeAssets="runtime" ReferenceOutputAssembly="false" Private="true" />
+        <PackageReference Include="Lib.Harmony" Version="2.4.3" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(IsScpSl15)' != 'true'">
+        <PackageReference Include="ExMod.Exiled" Version="9.15.3" />
+        <PackageReference Include="Lib.Harmony" Version="3.0.0-rc.7" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(IsScpSl15)' == 'true'">
+        <Reference Include="Northwood.SCPSL">
+            <HintPath>$(SL_References)\Northwood.SCPSL-Publicized.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Assembly-CSharp">
+            <HintPath>$(SL_References)\Assembly-CSharp.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Assembly-CSharp-firstpass">
+            <HintPath>$(SL_References)\Assembly-CSharp-firstpass.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="DigitalDust">
+            <HintPath>$(SL_References)\DigitalDust.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="LiteNetLib4Mirror">
+            <HintPath>$(SL_References)\LiteNetLib4Mirror.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Northwood.Versioning">
+            <HintPath>$(SL_References)\Northwood.Versioning.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Northwood.Snake">
+            <HintPath>$(SL_References)\Northwood.Snake.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="NorthwoodLib">
+            <HintPath>$(SL_References)\NorthwoodLib.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="CommandSystem.Core">
+            <HintPath>$(SL_References)\CommandSystem.Core.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="LabApi">
+            <HintPath>$(SL_References)\LabApi.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="YamlDotNet">
+            <HintPath>$(SL_References)\YamlDotNet.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Utf8Json">
+            <HintPath>$(SL_References)\Utf8Json.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Exiled.API">
+            <HintPath>$(SL_References)\Exiled.API.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Exiled.Events">
+            <HintPath>$(SL_References)\Exiled.Events.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Exiled.CustomItems">
+            <HintPath>$(SL_References)\Exiled.CustomItems.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Exiled.CustomRoles">
+            <HintPath>$(SL_References)\Exiled.CustomRoles.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Exiled.Permissions">
+            <HintPath>$(SL_References)\Exiled.Permissions.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Exiled.CreditTags">
+            <HintPath>$(SL_References)\Exiled.CreditTags.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Mirror" Publicize="true">
+            <HintPath>$(SL_References)\Mirror.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Mirror.Components" Publicize="true">
+            <HintPath>$(SL_References)\Mirror.Components.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+    </ItemGroup>
+    <ItemGroup Condition="'$(IsScpSl15)' != 'true'">
+        <Reference Include="Snake">
+            <HintPath>$(SL_References)\Snake.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Assembly-CSharp-firstpass">
+            <HintPath>$(SL_References)\Assembly-CSharp-firstpass.dll</HintPath>
+        </Reference>
+        <Reference Include="Mirror">
+            <HintPath>$(SL_References)\Mirror_publicized.dll</HintPath>
+        </Reference>
+        <Reference Include="Mirror.Components">
+            <HintPath>$(SL_References)\Mirror.Components_publicized.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+    <ItemGroup>
+        <Reference Include="System.IO.Compression" />
+        <Reference Include="ProjectMER">
+            <HintPath>$(SL_References)\ProjectMER.dll</HintPath>
+        </Reference>
+        <Reference Include="HintServiceMeow-Exiled">
+            <HintPath>$(SL_References)\HintServiceMeow-Exiled.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="SNAPI">
+            <HintPath>$(SL_References)\SNAPI-HSM.dll</HintPath>
+        </Reference>
+        <Reference Include="mscorlib">
+            <HintPath>$(SL_References)\mscorlib.dll</HintPath>
+        </Reference>
+        <!--
+            UnityEngine.AudioModule 等の Unity アセンブリは netstandard 2.1 を参照するため、
+            net48 標準の netstandard 2.0 ファサードのままだと CS1705 になる
+            （AudioClip.SetData/GetData の Span オーバーロード解決時に発生）。
+            サーバー実体と同じ Mono 版 netstandard 2.1 を明示参照して合わせる。
+        -->
+        <Reference Include="netstandard">
+            <HintPath>$(SL_References)\netstandard.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="Newtonsoft.Json">
+            <HintPath>$(SL_References)\Newtonsoft.Json.dll</HintPath>
+        </Reference>
+        <Reference Include="Pooling">
+            <HintPath>$(SL_References)\Pooling.dll</HintPath>
+        </Reference>
+        <Reference Include="Unity.TextMeshPro">
+            <HintPath>$(SL_References)\Unity.TextMeshPro.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine">
+            <HintPath>$(SL_References)\UnityEngine.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine.CoreModule">
+            <HintPath>$(SL_References)\UnityEngine.CoreModule.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine.PhysicsModule">
+            <HintPath>$(SL_References)\UnityEngine.PhysicsModule.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine.AnimationModule">
+            <HintPath>$(SL_References)\UnityEngine.AnimationModule.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine.AudioModule">
+            <HintPath>$(SL_References)\UnityEngine.AudioModule.dll</HintPath>
+        </Reference>
+        <Reference Include="System" />
+        <Reference Include="System.Core" />
+        <Reference Include="System.Data" />
+        <Reference Include="System.Net" />
+        <Reference Include="System.Net.Http" />
+        <Reference Include="System.Net.Http.WebRequest" />
+        <Reference Include="System.Numerics" />
+        <Reference Include="System.Xml" />
+    </ItemGroup>
+</Project>
