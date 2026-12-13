@@ -27,7 +27,7 @@ public sealed class Scp3125 : CustomRole
     public override string CustomInfo => $"<color={ServerColors.Magenta}>SCP-3125</color>";
     public override CustomTeam Team => CustomTeam.Get<FifthistTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.Scp106;
-    public override Vector3? SpawnPosition => PositionProvider.GetNtfSpawnPosition();
+    public override Vector3? SpawnPosition => PositionProvider.GetForcesSpawnPosition();
     public override float? MaxHealth => 55555f;
     public override RoleVoiceSettings Voice => RoleVoiceSettings.WithProximity();
     public override IReadOnlyList<RoleEffect> Effects => [RoleEffect.Of<Slowness>(30)];

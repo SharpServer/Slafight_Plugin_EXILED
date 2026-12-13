@@ -26,10 +26,7 @@ public sealed class SupplyManager : CustomRole
     public override float? MaxHealth => 110f;
     public override int ForceRolePower => 2;
 
-    public override Vector3? SpawnPosition =>
-        UnityEngine.Random.value < 0.5f
-            ? PositionProvider.GetNtfSpawnPosition()
-            : PositionProvider.GetChaosSpawnPosition();
+    public override Vector3? SpawnPosition => PositionProvider.GetForcesSpawnPosition();
 
     public override IReadOnlyList<ItemType> Items =>
     [

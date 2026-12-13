@@ -12,7 +12,7 @@ public abstract class FifthistRole : CustomRole
 {
     public override CustomTeam Team => CustomTeam.Get<FifthistTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
-    public override Vector3? SpawnPosition => PositionProvider.GetExitBPosition(0f);
+    public override Vector3? SpawnPosition => PositionProvider.GetForcesSpawnPosition();
 
     /// <summary>ネームプレートに出す英名です。</summary>
     protected abstract string InfoName { get; }

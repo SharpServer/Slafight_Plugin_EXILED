@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Exiled.API.Features;
 using PlayerRoles;
+using Respawning;
+using Respawning.Waves;
 using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Structs;
@@ -141,6 +143,12 @@ public abstract class SpawnSet
     /// 1 人以上割り当てたときに再生する車両演出です。既定は車両なし。
     /// </summary>
     public virtual SpawnVehicle Vehicle => SpawnVehicle.None;
+
+    /// <summary>
+    /// バニラ 15.0 のウェーブ入場演出 (NTF ヘリ降下・カオス車両・ミニウェーブ搬入) に乗せるかどうか。
+    /// 車両指定が無い波や <see cref="OverridePosition"/> で別地点へ飛ばす波は既定で false です。
+    /// </summary>
+    public virtual bool UsesVanillaIntro => Vehicle != SpawnVehicle.None && !OverridePosition.HasValue;
 
     /// <summary>
     /// 出撃放送を組み立てます。何も積まなければ無音です。
@@ -359,6 +367,14 @@ public abstract class SpawnSet
 
     private void PlayVehicle()
     {
+        // バニラの入場演出経由で既に再生済みなら重複発火しない。
+        if (WaveSpawnContext.Current is not null)
+            return;
+
+        // 15.0 のミニウェーブはヘリ・カオス車両を使わない (搬入 EV/バルクヘッドを使用)。
+        if (IsMiniWave)
+            return;
+
         // 演出の失敗で割り当て済みプレイヤーや Spawned 通知を失わないようにする。
         try
         {
@@ -367,10 +383,12 @@ public abstract class SpawnSet
                 case SpawnVehicle.None:
                     break;
                 case SpawnVehicle.NtfChopper:
-                    Respawn.SummonNtfChopper();
+                    if (WaveManager.TryGet<NtfSpawnWave>(out NtfSpawnWave ntfWave))
+                        WaveManager.ServerPlayAnimation(ntfWave);
                     break;
                 case SpawnVehicle.ChaosVan:
-                    Respawn.SummonChaosInsurgencyVan();
+                    if (WaveManager.TryGet<ChaosSpawnWave>(out ChaosSpawnWave chaosWave))
+                        WaveManager.ServerPlayAnimation(chaosWave);
                     break;
                 default:
                     Log.Warn($"[Slafight] SpawnSet '{Name}' の車両指定が不正です: {Vehicle}");

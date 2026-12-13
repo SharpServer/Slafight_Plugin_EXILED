@@ -22,7 +22,6 @@ public sealed class ChaosSniper : CustomRole
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<ChaosTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.ChaosMarauder;
-    public override Vector3? SpawnPosition => PositionProvider.GetChaosSpawnPosition();
     public override float? MaxHealth => 100f;
     public override int ForceRolePower => 3;
 

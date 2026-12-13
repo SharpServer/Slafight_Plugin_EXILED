@@ -61,7 +61,7 @@ public sealed class PandrasBoxTriggerHandler : EventHandlerBase
                 return;
 
             triggeredThisRound = true;
-            SpawnSystem.ForceSpawn(new PandrasBoxWaveSet());
+            SpawnSystem.TriggerWave(new PandrasBoxWaveSet());
         });
     }
 }

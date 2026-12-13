@@ -19,7 +19,7 @@ public class SecurityTeamGuard : CustomRole
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<GuardTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.FacilityGuard;
-    public override Vector3? SpawnPosition => PositionProvider.GetNtfSpawnPosition();
+    public override Vector3? SpawnPosition => PositionProvider.GetForcesSpawnPosition();
     public override float? MaxHealth => 100f;
     public override int ForceRolePower => 1;
     public override IReadOnlyList<ItemType> Items =>

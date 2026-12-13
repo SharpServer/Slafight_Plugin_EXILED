@@ -21,7 +21,6 @@ public abstract class SneRole : CustomRole
     public override CustomTeam Team => CustomTeam.Get<FoundationTeam>();
     public override string HudLabel => $"<color=#FF1493>{Name}</color>";
     public override string CustomInfo => $"<color=#FF1493>{Name}</color>";
-    public override Vector3? SpawnPosition => PositionProvider.GetNtfSpawnPosition();
 
     protected override void RegisterEvents()
     {

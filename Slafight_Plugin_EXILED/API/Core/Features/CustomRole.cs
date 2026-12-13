@@ -8,6 +8,7 @@ using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
 using LabApi.Events.Arguments.PlayerEvents;
 using PlayerRoles;
+using PlayerRoles.FirstPersonControl.Spawnpoints.SpawnSequences.NtfHelicopter;
 using PlayerRoles.PlayableScps.HumeShield;
 using ProjectMER.Features;
 using ProjectMER.Features.Objects;
@@ -397,15 +398,22 @@ public abstract class CustomRole : IPlayerOwn
         Vector3? retainedPosition = useSpawnpoint ? null : player.Position + Vector3.up * 0.1f;
         bool hasCustomItems = Items.Count != 0 || CustomItems.Count != 0;
 
+        WaveSpawnContext waveCtx = WaveSpawnContext.Current;
+        bool ridingVanillaIntro = waveCtx is { UseVanillaIntro: true } && useSpawnpoint;
+
         RoleSpawnFlags flags = RoleSpawnFlags.None;
 
         if (assignInventory && !hasCustomItems)
             flags |= RoleSpawnFlags.AssignInventory;
 
-        if (useSpawnpoint && !SpawnPosition.HasValue)
+        if (useSpawnpoint && (ridingVanillaIntro || !SpawnPosition.HasValue))
             flags |= RoleSpawnFlags.UseSpawnpoint;
 
-        player.Role.Set(BaseRole, SpawnReason.ForceClass, flags);
+        if (waveCtx is { UseVanillaIntro: true, SuppressIntroScreen: false })
+            flags |= RoleSpawnFlags.ShowIntroScreen;
+
+        SpawnReason spawnReason = ridingVanillaIntro ? waveCtx.Reason : SpawnReason.ForceClass;
+        player.Role.Set(BaseRole, spawnReason, flags);
 
         if (player.Role.Type != BaseRole)
         {
@@ -425,7 +433,13 @@ public abstract class CustomRole : IPlayerOwn
         ActiveRoles[netId] = this;
         RegisterGlobalEvents();
 
-        Apply(assignInventory, retainedPosition);
+        bool attachedToHelicopter = ridingVanillaIntro && waveCtx.TryAttachToHelicopterIfNeeded(player);
+        bool skipPositionOverride = ridingVanillaIntro &&
+                                    (attachedToHelicopter ||
+                                     waveCtx.IsHelicopterIntro ||
+                                     PlayerRolesUtils.GetTeam(BaseRole) is PlayerRoles.Team.FoundationForces or PlayerRoles.Team.ChaosInsurgency);
+
+        Apply(assignInventory, retainedPosition, skipPositionOverride);
 
         try
         {
@@ -443,7 +457,11 @@ public abstract class CustomRole : IPlayerOwn
         try
         {
             OnSpawned();
-            ShowHint();
+
+            if (player.TryGetEffect(out Rappelling rappelling) && rappelling.IsEnabled)
+                DeferHintUntilRappellingEnds(rappelling);
+            else
+                ShowHint();
         }
         catch (Exception exception)
         {
@@ -451,6 +469,20 @@ public abstract class CustomRole : IPlayerOwn
         }
 
         return true;
+    }
+
+    private void DeferHintUntilRappellingEnds(Rappelling rappelling)
+    {
+        float deadline = Time.time + 12f;
+        MEC.CoroutineHandle handle = default;
+        handle = Scope.RunLoop(0.25f, _ =>
+        {
+            if (rappelling == null || !rappelling.IsEnabled || Time.time >= deadline)
+            {
+                MEC.Timing.KillCoroutines(handle);
+                ShowHint();
+            }
+        });
     }
 
     /// <summary>役職付与後・OnSpawned の前に追加イベントを購読します。</summary>
@@ -555,12 +587,12 @@ public abstract class CustomRole : IPlayerOwn
     /// <summary>
     /// スポーン記述を実際に反映します。
     /// </summary>
-    private void Apply(bool assignInventory, Vector3? retainedPosition)
+    private void Apply(bool assignInventory, Vector3? retainedPosition, bool skipPositionOverride = false)
     {
-        if ((retainedPosition ?? SpawnPosition) is { } position)
+        if (!skipPositionOverride && (retainedPosition ?? SpawnPosition) is { } position)
             Player.Position = position;
 
-        if (SpawnRotation is { } rotation)
+        if (!skipPositionOverride && SpawnRotation is { } rotation)
             Player.Rotation = rotation;
 
         if (Scale is { } scale)

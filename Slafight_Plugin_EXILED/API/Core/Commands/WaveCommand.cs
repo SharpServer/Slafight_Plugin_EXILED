@@ -14,7 +14,7 @@ public sealed class WaveCommand : CommandBase
 
     public override string Command => "wave";
 
-    public override string Usage => "wave <クラス名|announce <クラス名> [人数]|context <クラス名|reset>|suspend <on|off>>";
+    public override string Usage => "wave <クラス名 [now]|announce <クラス名> [人数]|context <クラス名|reset>|suspend <on|off>>";
 
     public override string Description => "リスポーンウェーブの強制実行と抽選状況の切り替え。";
 
@@ -46,11 +46,29 @@ public sealed class WaveCommand : CommandBase
             return false;
         }
 
-        int assigned = SpawnSystem.ForceSpawn(wave).Count;
+        bool instant = TryGetArgument(1, out string mode) &&
+                       (string.Equals(mode, "now", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(mode, "instant", StringComparison.OrdinalIgnoreCase));
 
-        response = assigned > 0
-            ? $"'{wave.Name}' で {assigned} 人に割り当てました。"
-            : $"'{wave.Name}' を実行しましたが、対象になる観戦者が居ませんでした。";
+        if (instant)
+        {
+            int assigned = SpawnSystem.ForceSpawn(wave).Count;
+
+            response = assigned > 0
+                ? $"'{wave.Name}' で {assigned} 人に即時割り当てました。"
+                : $"'{wave.Name}' を実行しましたが、対象になる観戦者が居ませんでした。";
+
+            return true;
+        }
+
+        WaveTriggerResult result = SpawnSystem.TriggerWave(wave);
+
+        response = result.Outcome switch
+        {
+            WaveTriggerOutcome.IntroStarted => $"'{wave.Name}' の入場演出を開始しました。",
+            WaveTriggerOutcome.SpawnedImmediately => $"'{wave.Name}' で {result.AssignedCount} 人に割り当てました。",
+            _ => $"'{wave.Name}' を実行しましたが、対象になる観戦者が居ませんでした。",
+        };
 
         return true;
     }

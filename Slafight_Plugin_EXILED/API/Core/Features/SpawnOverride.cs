@@ -2,6 +2,8 @@ using System;
 using Exiled.Events.EventArgs.Server;
 using PlayerRoles;
 using Exiled.API.Enums;
+using Exiled.API.Extensions;
+using Respawning.Waves;
 
 namespace Slafight_Plugin_EXILED.API.Core.Features;
 
@@ -57,6 +59,28 @@ public sealed class SpawnOverride(SpawnSet wave)
 
         // ForceSpawn 経由では元イベントが無いので、それを見る述語は成立させない。
         if (Predicate is not null && (ev is null || !Predicate(ev)))
+            return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// 入場演出開始前の事前選定 (<see cref="SpawnSystem.PrepareIncomingWave"/>) で一致するかを判定します。
+    /// <see cref="Predicate"/> が設定されている場合は <see cref="RespawningTeamEventArgs"/> が揃う本抽選まで保留します。
+    /// </summary>
+    internal bool MatchesIncoming(SpawnableWaveBase vanillaWave, Faction faction, bool miniWave)
+    {
+        if (Predicate is not null)
+            return false;
+
+        if (SourceFaction.HasValue && faction != SourceFaction.Value)
+            return false;
+
+        if (SourceIsMiniWave.HasValue && miniWave != SourceIsMiniWave.Value)
+            return false;
+
+        if (SourceSpawnableFaction.HasValue &&
+            (vanillaWave is null || vanillaWave.GetSpawnableFaction() != SourceSpawnableFaction.Value))
             return false;
 
         return true;

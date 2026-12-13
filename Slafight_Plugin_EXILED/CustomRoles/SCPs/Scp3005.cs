@@ -36,7 +36,7 @@ public sealed class Scp3005 : CustomRole
     public override string TeamLabel => $"{CustomTeam.Get<ScpTeam>().HudName} - {CustomTeam.Get<FifthistTeam>().HudName}";
     public override string Objective => "第五教会に道を示し、施設を占領せよ";
     public override RoleTypeId BaseRole => RoleTypeId.Scp0492;
-    public override Vector3? SpawnPosition => PositionProvider.GetNtfSpawnPosition();
+    public override Vector3? SpawnPosition => PositionProvider.GetForcesSpawnPosition();
     internal const string NeutralizedSchematic = "SCP3005_N";
     public override string DeathSchematic => NeutralizedSchematic;
     public override float? MaxHealth => 55556f;

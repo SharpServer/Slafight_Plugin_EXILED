@@ -24,7 +24,6 @@ public sealed class PdxWarden : CustomRole
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<FoundationTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.NtfCaptain;
-    public override Vector3? SpawnPosition => PositionProvider.GetNtfSpawnPosition();
     public override float? MaxHealth => 125f;
     public override int ForceRolePower => 5;
 

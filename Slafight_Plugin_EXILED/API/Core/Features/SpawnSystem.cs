@@ -1,10 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Exiled.API.Enums;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Server;
 using PlayerRoles;
+using PlayerRoles.FirstPersonControl.Spawnpoints.SpawnSequences.NtfHelicopter;
+using PlayerRoles.PlayableScps.Scp953.Disguises;
+using Respawning;
 using Respawning.NamingRules;
+using Respawning.Waves;
+using Respawning.Waves.Generic;
+using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.Extensions;
 
 using ServerHandlers = Exiled.Events.Handlers.Server;
@@ -21,6 +28,9 @@ public sealed class SpawnSystem : EventHandlerBase
     private static long sequence;
 
     private static bool spawning;
+
+    /// <summary>入場演出の開始前に事前選定したウェーブ計画です。</summary>
+    private static PendingWavePlan pendingPlan;
 
     /// <summary>登録済みの SpawnSystem が車両演出を引き受けているか。</summary>
     internal static bool ControlsVehicleEffects { get; private set; }
@@ -105,10 +115,137 @@ public sealed class SpawnSystem : EventHandlerBase
     public static void ClearOverrides() => Overrides.Clear();
 
     /// <summary>
-    /// バニラのタイマーを待たず、いますぐ波を出します。
+    /// バニラのタイマーを待たず、いますぐ波を出します (入場演出の待機は行いません)。
     /// </summary>
     /// <returns>実際に出たプレイヤー。割り当てた順。</returns>
-    public static List<Player> ForceSpawn(SpawnSet wave) => Summon(wave, null);
+    public static List<Player> ForceSpawn(SpawnSet wave) => Summon(wave, null,
+        new WaveSpawnContext(SpawnReason.ForceClass, false, false, false, false));
+
+    /// <summary>
+    /// 指定した波を入場演出付きで発火します。
+    /// バニラ演出が利用でき <see cref="WaveManager.State"/> が待機中なら通常の 15.0 入場演出から開始し、
+    /// 利用できない場合 (別地点スポーン波・別ウェーブ実行中など) は即時スポーンへフォールバックします。
+    /// </summary>
+    public static WaveTriggerResult TriggerWave(SpawnSet wave)
+    {
+        if (wave is null)
+            return WaveTriggerResult.None;
+
+        if (Candidates().Count == 0)
+            return WaveTriggerResult.NoCandidates;
+
+        if (wave.UsesVanillaIntro &&
+            WaveManager.State == WaveQueueState.Idle &&
+            TryFindVanillaWave(wave, out SpawnableWaveBase vanillaWave))
+        {
+            Guid overrideId = AddOverride(new SpawnOverride(wave)
+            {
+                SourceFaction = vanillaWave.TargetFaction,
+                SourceIsMiniWave = vanillaWave is IMiniWave,
+                Priority = int.MaxValue,
+            });
+
+            WaveManager.InitiateRespawn(vanillaWave);
+
+            if (WaveManager.State != WaveQueueState.Idle)
+                return WaveTriggerResult.IntroStarted;
+
+            RemoveOverride(overrideId);
+        }
+
+        int assigned = ForceSpawn(wave).Count;
+        return assigned > 0 ? WaveTriggerResult.SpawnedImmediately(assigned) : WaveTriggerResult.NoCandidates;
+    }
+
+    /// <summary>
+    /// バニラウェーブの入場演出が始まる直前に呼ばれ、実際に出す <see cref="SpawnSet"/> を事前選定します。
+    /// 返り値が true ならバニラ演出 (ヘリ降下・カオス車両・ミニウェーブ) をそのまま再生します。
+    /// </summary>
+    internal static bool PrepareIncomingWave(SpawnableWaveBase vanillaWave)
+    {
+        pendingPlan = null;
+
+        if (IsSuspended || spawning || vanillaWave is null)
+            return false;
+
+        Faction faction = vanillaWave.TargetFaction;
+        bool miniWave = vanillaWave is IMiniWave;
+
+        SpawnSet selected = null;
+        Guid? overrideId = null;
+
+        if (PeekIncomingOverride(vanillaWave, faction, miniWave) is { } matchedOverride)
+        {
+            selected = matchedOverride.Rule.Wave;
+            overrideId = matchedOverride.Id;
+        }
+        else if (faction is Faction.FoundationStaff or Faction.FoundationEnemy)
+        {
+            selected = SpawnContext.Active.Roll(faction, miniWave, IndexSelector);
+        }
+
+        bool allowVanillaIntro = ShouldUseVanillaIntro(selected, vanillaWave);
+        pendingPlan = new PendingWavePlan(vanillaWave, selected, allowVanillaIntro, overrideId);
+
+        return allowVanillaIntro;
+    }
+
+    /// <summary>
+    /// 選定された <see cref="SpawnSet"/> が、渡されたバニラウェーブの入場演出と整合するかどうか。
+    /// </summary>
+    internal static bool ShouldUseVanillaIntro(SpawnSet wave, SpawnableWaveBase vanillaWave)
+    {
+        if (wave is null || vanillaWave is null || !wave.UsesVanillaIntro)
+            return false;
+
+        return vanillaWave switch
+        {
+            NtfSpawnWave => !wave.IsMiniWave && wave.Vehicle == SpawnVehicle.NtfChopper,
+            ChaosSpawnWave => !wave.IsMiniWave && wave.Vehicle == SpawnVehicle.ChaosVan,
+            NtfMiniWave => wave.IsMiniWave && wave.Vehicle == SpawnVehicle.NtfChopper,
+            ChaosMiniWave => wave.IsMiniWave && wave.Vehicle == SpawnVehicle.ChaosVan,
+            _ => false,
+        };
+    }
+
+    private static bool TryFindVanillaWave(SpawnSet wave, out SpawnableWaveBase vanillaWave)
+    {
+        vanillaWave = null;
+
+        if (wave is null)
+            return false;
+
+        if (wave.IsMiniWave)
+        {
+            if (wave.Vehicle == SpawnVehicle.NtfChopper && WaveManager.TryGet<NtfMiniWave>(out NtfMiniWave ntfMini))
+            {
+                vanillaWave = ntfMini;
+                return true;
+            }
+
+            if (wave.Vehicle == SpawnVehicle.ChaosVan && WaveManager.TryGet<ChaosMiniWave>(out ChaosMiniWave chaosMini))
+            {
+                vanillaWave = chaosMini;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (wave.Vehicle == SpawnVehicle.NtfChopper && WaveManager.TryGet<NtfSpawnWave>(out NtfSpawnWave ntfMain))
+        {
+            vanillaWave = ntfMain;
+            return true;
+        }
+
+        if (wave.Vehicle == SpawnVehicle.ChaosVan && WaveManager.TryGet<ChaosSpawnWave>(out ChaosSpawnWave chaosMain))
+        {
+            vanillaWave = chaosMain;
+            return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// この波の対象になりうるプレイヤーです。カスタム役職を持つ観戦者は除きます。
@@ -129,26 +266,111 @@ public sealed class SpawnSystem : EventHandlerBase
         // バニラのウェーブは常に取り消す。誰を出すかはこちらが決める。
         ev.IsAllowed = false;
 
-        if (IsSuspended || spawning) return;
+        PendingWavePlan plan = pendingPlan;
+        pendingPlan = null;
 
-        Faction faction = ev.NextKnownTeam;
-        bool miniWave = ev.Wave?.IsMiniWave ?? false;
+        SpawnableWaveBase vanillaWave = ev.Wave?.Base;
 
-        if (TakeOverride(ev, faction, miniWave) is { } forced)
+        if (IsSuspended || spawning)
         {
-            Summon(forced, ev);
-
+            EnsureHelicopterNotStuck(vanillaWave);
             return;
         }
 
-        if (faction is not (Faction.FoundationStaff or Faction.FoundationEnemy)) return;
+        Faction faction = ev.NextKnownTeam;
+        bool miniWave = vanillaWave is IMiniWave || (ev.Wave?.IsMiniWave ?? false);
 
-        SpawnContext context = SpawnContext.Active;
-        SpawnSet selected = context.Roll(faction, miniWave, IndexSelector);
+        SpawnSet selected = null;
+        bool playedVanillaIntro = false;
 
-        if (selected is null) return;
+        // 事前選定と同一のバニラウェーブであれば、演出開始時に決めた波をそのまま使う。
+        // ただし Predicate 付きの予約が直前に積まれた場合はそちらを優先する。
+        if (TakePredicateOverride(ev, faction, miniWave) is { } predicateForced)
+        {
+            selected = predicateForced;
+            playedVanillaIntro = plan is not null && ReferenceEquals(plan.VanillaWave, vanillaWave) && plan.AllowVanillaIntro;
+        }
+        else if (plan is not null && ReferenceEquals(plan.VanillaWave, vanillaWave))
+        {
+            if (plan.ConsumedOverrideId is { } overrideId)
+                RemoveOverride(overrideId);
 
-        Summon(selected, ev);
+            selected = plan.PlannedWave;
+            playedVanillaIntro = plan.AllowVanillaIntro;
+        }
+        else if (TakeOverride(ev, faction, miniWave) is { } forced)
+        {
+            selected = forced;
+            playedVanillaIntro = ShouldUseVanillaIntro(selected, vanillaWave);
+        }
+        else if (faction is Faction.FoundationStaff or Faction.FoundationEnemy)
+        {
+            selected = SpawnContext.Active.Roll(faction, miniWave, IndexSelector);
+            playedVanillaIntro = ShouldUseVanillaIntro(selected, vanillaWave);
+        }
+
+        if (selected is null)
+        {
+            EnsureHelicopterNotStuck(vanillaWave);
+            return;
+        }
+
+        bool useVanillaIntro = playedVanillaIntro && ShouldUseVanillaIntro(selected, vanillaWave);
+        bool isHelicopterIntro = useVanillaIntro && vanillaWave is NtfSpawnWave && HelicopterSequenceAnimator.IsAnimationPlaying;
+        SpawnReason reason = useVanillaIntro
+            ? (miniWave ? SpawnReason.RespawnMiniwave : SpawnReason.Respawn)
+            : SpawnReason.ForceClass;
+
+        WaveSpawnContext waveContext = new(
+            reason,
+            useVanillaIntro,
+            playedVanillaIntro,
+            isHelicopterIntro,
+            suppressIntroScreen: isHelicopterIntro);
+
+        Summon(selected, ev, waveContext);
+        EnsureHelicopterNotStuck(vanillaWave);
+    }
+
+    private static RegisteredOverride PeekIncomingOverride(SpawnableWaveBase vanillaWave, Faction faction, bool miniWave)
+    {
+        return Overrides
+            .Where(entry => entry.Rule.MatchesIncoming(vanillaWave, faction, miniWave))
+            .OrderByDescending(entry => entry.Rule.Priority)
+            .ThenBy(entry => entry.Sequence)
+            .FirstOrDefault();
+    }
+
+    private static SpawnSet TakePredicateOverride(RespawningTeamEventArgs ev, Faction faction, bool miniWave)
+    {
+        RegisteredOverride match = Overrides
+            .Where(entry => entry.Rule.Predicate is not null && entry.Rule.Matches(ev, faction, miniWave))
+            .OrderByDescending(entry => entry.Rule.Priority)
+            .ThenBy(entry => entry.Sequence)
+            .FirstOrDefault();
+
+        if (match is null) return null;
+
+        Overrides.Remove(match);
+
+        return match.Rule.Wave;
+    }
+
+    /// <summary>
+    /// NTF ヘリが到着したにもかかわらず降下対象が 0 人だった場合、<see cref="WaveManager.OnWaveSpawned"/> が
+    /// 自動帰還フラグを落としてヘリがホバリングし続けるのを防ぐため即座に帰還させます。
+    /// </summary>
+    private static void EnsureHelicopterNotStuck(SpawnableWaveBase vanillaWave)
+    {
+        if (vanillaWave is not NtfSpawnWave || !HelicopterSequenceAnimator.IsAnimationPlaying)
+            return;
+
+        HelicopterSequenceSpawner spawner = HelicopterSequenceSpawner.Singleton;
+        if (spawner == null || spawner._playersToDeploy.Count > 0)
+            return;
+
+        spawner._sequenceAnimator?.ServerSetArriving(false);
+        Log.Debug("[SpawnSystem] NTF ヘリ降下対象が 0 人のため、ヘリを即時帰還させました。");
     }
 
     /// <summary>
@@ -172,7 +394,7 @@ public sealed class SpawnSystem : EventHandlerBase
     /// <summary>
     /// 波を実際に出します。
     /// </summary>
-    private static List<Player> Summon(SpawnSet wave, RespawningTeamEventArgs source)
+    private static List<Player> Summon(SpawnSet wave, RespawningTeamEventArgs source, WaveSpawnContext waveContext)
     {
         if (wave is null) return [];
 
@@ -184,6 +406,19 @@ public sealed class SpawnSystem : EventHandlerBase
         Spawning?.Invoke(spawningArgs);
 
         if (!spawningArgs.IsAllowed || spawningArgs.Wave is null) return [];
+
+        // Spawning ハンドラで別種の波へ差し替えられた場合、元のバニラ演出と整合しなければ通常スポーンへ落とす。
+        if (waveContext is { UseVanillaIntro: true } &&
+            !ReferenceEquals(spawningArgs.Wave, wave) &&
+            !ShouldUseVanillaIntro(spawningArgs.Wave, source?.Wave?.Base))
+        {
+            waveContext = new WaveSpawnContext(
+                SpawnReason.ForceClass,
+                useVanillaIntro: false,
+                playedVanillaIntro: waveContext.PlayedVanillaIntro,
+                isHelicopterIntro: false,
+                suppressIntroScreen: false);
+        }
 
         // 波が差し替えられていることがあるので、実際に出す波で採番する。
         (byte? unitId, string unitName) = CommitUnit(spawningArgs.Wave);
@@ -198,7 +433,10 @@ public sealed class SpawnSystem : EventHandlerBase
 
         try
         {
-            spawned = spawningArgs.Wave.SpawnFor(candidates);
+            using (WaveSpawnContext.Push(waveContext))
+            {
+                spawned = spawningArgs.Wave.SpawnFor(candidates);
+            }
         }
         catch (Exception exception)
         {
@@ -217,9 +455,48 @@ public sealed class SpawnSystem : EventHandlerBase
 
         if (spawned.Count == 0) return spawned;
 
+        UnlockScp953Disguises(spawned);
+
         Spawned?.Invoke(new SpawnedEventArgs(spawningArgs.Wave, spawned, unitId, unitName));
 
         return spawned;
+    }
+
+    /// <summary>
+    /// バニラの <see cref="WaveSpawner.SpawnWave"/> をキャンセルしているため、カスタムウェーブで出現した
+    /// 軍隊系役職に対応する SCP-953 変装枠 (<see cref="Scp953MilitaryDisguise"/>) をここで解放します。
+    /// </summary>
+    private static void UnlockScp953Disguises(IReadOnlyList<Player> spawned)
+    {
+        try
+        {
+            Scp953DisguiseBase[] all = Scp953DisguiseRegistry.All;
+            if (all is null || all.Length == 0)
+                return;
+
+            HashSet<RoleTypeId> spawnedRoles = [];
+            foreach (Player player in spawned)
+            {
+                if (player?.Role is { } role)
+                    spawnedRoles.Add(role.Type);
+            }
+
+            if (spawnedRoles.Count == 0)
+                return;
+
+            foreach (Scp953DisguiseBase disguise in all)
+            {
+                if (disguise is Scp953MilitaryDisguise { IsUnlocked: false } military &&
+                    spawnedRoles.Contains(military.TargetRole))
+                {
+                    military.IsUnlocked = true;
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            Log.Debug($"[SpawnSystem] SCP-953 軍隊変装の解放に失敗しました: {exception.Message}");
+        }
     }
 
     /// <summary>
@@ -291,12 +568,25 @@ public sealed class SpawnSystem : EventHandlerBase
     private static void ResetRuntimeState()
     {
         Overrides.Clear();
+        pendingPlan = null;
         IsSuspended = false;
         spawning = false;
         pendingUnitId = null;
         lastIssuedUnitId = -1;
         SpawnSet.ClearHistory();
         SpawnContext.Reset();
+    }
+
+    private sealed class PendingWavePlan(
+        SpawnableWaveBase vanillaWave,
+        SpawnSet plannedWave,
+        bool allowVanillaIntro,
+        Guid? consumedOverrideId)
+    {
+        public SpawnableWaveBase VanillaWave { get; } = vanillaWave;
+        public SpawnSet PlannedWave { get; } = plannedWave;
+        public bool AllowVanillaIntro { get; } = allowVanillaIntro;
+        public Guid? ConsumedOverrideId { get; } = consumedOverrideId;
     }
 
     private sealed class RegisteredOverride(Guid id, SpawnOverride rule, long sequence)
@@ -307,4 +597,33 @@ public sealed class SpawnSystem : EventHandlerBase
 
         public long Sequence { get; } = sequence;
     }
+}
+
+/// <summary>
+/// <see cref="SpawnSystem.TriggerWave"/> の実行結果です。
+/// </summary>
+public readonly struct WaveTriggerResult
+{
+    private WaveTriggerResult(WaveTriggerOutcome outcome, int assignedCount)
+    {
+        Outcome = outcome;
+        AssignedCount = assignedCount;
+    }
+
+    public static WaveTriggerResult None => new(WaveTriggerOutcome.None, 0);
+    public static WaveTriggerResult NoCandidates => new(WaveTriggerOutcome.NoCandidates, 0);
+    public static WaveTriggerResult IntroStarted => new(WaveTriggerOutcome.IntroStarted, 0);
+    public static WaveTriggerResult SpawnedImmediately(int count) => new(WaveTriggerOutcome.SpawnedImmediately, count);
+
+    public WaveTriggerOutcome Outcome { get; }
+    public int AssignedCount { get; }
+}
+
+/// <summary><see cref="SpawnSystem.TriggerWave"/> の分岐種別です。</summary>
+public enum WaveTriggerOutcome
+{
+    None,
+    NoCandidates,
+    IntroStarted,
+    SpawnedImmediately,
 }

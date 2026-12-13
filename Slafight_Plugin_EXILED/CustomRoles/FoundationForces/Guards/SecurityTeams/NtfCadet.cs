@@ -20,7 +20,6 @@ public class NtfCadet : CustomRole
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<GuardTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.NtfPrivate;
-    public override Vector3? SpawnPosition => PositionProvider.GetNtfSpawnPosition();
     public override float? MaxHealth => 100f;
     public override int ForceRolePower => 2;
     public override IReadOnlyList<ItemType> Items =>

@@ -70,7 +70,7 @@ public sealed class Scp076 : CustomRole
     public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
     public override bool CanPickUpItems => false;
     public override bool CanDropItems => false;
-    public override Vector3? SpawnPosition => PositionProvider.GetNtfSpawnPosition();
+    public override Vector3? SpawnPosition => PositionProvider.GetForcesSpawnPosition();
     public override float? MaxHealth => 1500f;
     public override float? MaxHumeShield => 500f;
     public override float HumeShieldRegenerationMultiplier => 2.5f;

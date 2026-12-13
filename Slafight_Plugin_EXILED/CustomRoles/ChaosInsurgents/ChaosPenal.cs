@@ -23,7 +23,6 @@ public sealed class ChaosPenal : CustomRole
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<ChaosTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.ChaosConscript;
-    public override Vector3? SpawnPosition => PositionProvider.GetChaosSpawnPosition();
     public override float? MaxHealth => 95f;
     public override int ForceRolePower => 1;
 

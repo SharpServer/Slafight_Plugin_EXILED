@@ -64,7 +64,15 @@ public readonly struct SpawnSetRoleDefinition
         return new SpawnSetRoleDefinition(
             player =>
             {
-                player.Role.Set(role);
+                if (WaveSpawnContext.Current is { UseVanillaIntro: true } waveCtx)
+                {
+                    player.Role.Set(role, waveCtx.Reason, waveCtx.ResolveVanillaFlags());
+                    waveCtx.TryAttachToHelicopterIfNeeded(player);
+                }
+                else
+                {
+                    player.Role.Set(role);
+                }
 
                 return true;
             },
