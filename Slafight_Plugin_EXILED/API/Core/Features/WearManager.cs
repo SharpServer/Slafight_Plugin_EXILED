@@ -534,12 +534,16 @@ public sealed class WearManager : EventHandlerBase
     {
         if (ev.Player?.ReferenceHub is not { } hub || Player.Get(hub) is not { } player) return;
 
-        // 演出の一時差し替えでは外さない。
-        if (RoleHold.IsSwapping(player)) return;
+        int newLifeId = ev.NewRole != null ? ev.NewRole.UniqueLifeIdentifier : 0;
+        bool swapping = RoleHold.IsSwapping(player);
 
         foreach (PlayerWear wear in GetAll(player))
         {
-            if (wear.Role != ev.NewRole.RoleTypeId)
+            // 演出の一時差し替えでは外さず、新しいライフへ引き継ぐ。
+            if (swapping)
+                wear.LifeId = newLifeId;
+            // 同じ役職の型への付け直し (Tutorial → Tutorial など) も別ライフとして外す。
+            else if (wear.LifeId != newLifeId)
                 wear.Remove();
         }
     }

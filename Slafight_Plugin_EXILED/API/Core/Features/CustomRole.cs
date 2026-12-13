@@ -53,6 +53,12 @@ public abstract class CustomRole : IPlayerOwn
     public uint NetId { get; private set; }
 
     /// <summary>
+    /// この役職が紐づくバニラ役職のライフ (<c>PlayerRoleBase.UniqueLifeIdentifier</c>) です。
+    /// 同じ土台役職への付け直しでもライフは変わるので、役職セッションの同一性はこれで判定します。
+    /// </summary>
+    public int LifeId { get; private set; }
+
+    /// <summary>
     /// このカスタム役職へ切り替わる直前のバニラ役職です。
     /// 改宗解除など、元の状態へ戻す必要がある役職が参照します。
     /// </summary>
@@ -230,7 +236,10 @@ public abstract class CustomRole : IPlayerOwn
     {
         if (player is null) return null;
 
-        return ActiveRoles.TryGetValue(player.GetNetId(), out CustomRole role) ? role : null;
+        if (!ActiveRoles.TryGetValue(player.GetNetId(), out CustomRole role)) return null;
+
+        // 役職が作り直された直後 (解除処理が走る前) に他のハンドラから古い役職が見えないようにする。
+        return role.IsSessionOf(player) ? role : null;
     }
 
     /// <summary>
@@ -412,6 +421,7 @@ public abstract class CustomRole : IPlayerOwn
             return false;
         }
 
+        LifeId = player.LifeIdentifier;
         ActiveRoles[netId] = this;
         RegisterGlobalEvents();
 
@@ -448,6 +458,19 @@ public abstract class CustomRole : IPlayerOwn
 
     /// <summary>役職解除・退出・ラウンド再開時に追加イベントを解除します。Player はまだ参照できます。</summary>
     protected virtual void UnregisterEvents() { }
+
+    /// <summary>
+    /// 同じハブで、付与したときと同じライフ (または RoleHold による差し替え中) かどうか。
+    /// </summary>
+    private bool IsSessionOf(Player player)
+    {
+        ReferenceHub hub = player.ReferenceHub;
+
+        if (hub == null || !ReferenceEquals(hub, Player?.ReferenceHub)) return false;
+
+        return (hub.roleManager.CurrentRole is { } current && current.UniqueLifeIdentifier == LifeId) ||
+               RoleHold.IsSwapping(player);
+    }
 
     /// <summary>この役職インスタンスを現在持っているプレイヤーかを判定します。</summary>
     public bool Check(Player player) => player.IsSafePlayer() &&
@@ -715,17 +738,27 @@ public abstract class CustomRole : IPlayerOwn
     /// <summary>LabApi の役職変更イベントを EXILED の <see cref="Player"/> に戻して処理します。</summary>
     private static void OnChangedRole(PlayerChangedRoleEventArgs ev)
     {
-        if (ev.Player?.ReferenceHub is not { } hub) return;
+        if (ev.Player?.ReferenceHub is not { } hub || hub == null) return;
         if (Player.Get(hub) is not { } player) return;
 
-        // 演出の一時差し替えでは外さない。
-        if (RoleHold.IsSwapping(player)) return;
+        uint netId = player.GetNetId();
 
-        // 自分が付けた役職から別の役職に変わったら解除する。
-        if (Of(player) is { } role && ev.NewRole.RoleTypeId != role.BaseRole)
+        if (!ActiveRoles.TryGetValue(netId, out CustomRole role)) return;
+
+        int newLifeId = ev.NewRole != null ? ev.NewRole.UniqueLifeIdentifier : 0;
+
+        // 演出の一時差し替えでは外さず、新しいライフへ引き継ぐ。
+        if (RoleHold.IsSwapping(player))
         {
-            Remove(player);
+            role.LifeId = newLifeId;
+
+            return;
         }
+
+        // Spawn 自身の役職変更は登録前に済むので、ここに来るのは外からの付け直しだけ。
+        // Tutorial → Tutorial のように役職の型が同じでも、ライフが変わればセッションは終わっている。
+        if (role.LifeId != newLifeId)
+            RemoveInternal(netId, role);
     }
 
     private static void OnLeft(LeftEventArgs ev) => Remove(ev.Player);

@@ -249,7 +249,8 @@ public class Scp035 : CustomRole
             {
                 Player.DisableEffect<DamageBoost>();
 
-                if (!detachedCleanly && Player.Role.Type == BaseRole)
+                // 外から役職を付け直された (別ライフ) なら、新しい役職の体力には触らない。
+                if (!detachedCleanly && Player.LifeIdentifier == LifeId)
                 {
                     Player.MaxHealth = originalMaxHealth;
                     Player.Health = Mathf.Clamp(Player.Health, 1f, originalMaxHealth);

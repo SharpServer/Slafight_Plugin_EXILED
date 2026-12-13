@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Exiled.API.Features;
 using Mirror;
-using PlayerRoles;
 using ProjectMER.Features.Objects;
 using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.API.Core.Structs;
@@ -39,7 +38,7 @@ public sealed class PlayerWear
     {
         Owner = owner;
         OwnerNetId = owner.GetNetId();
-        Role = owner.Role.Type;
+        LifeId = owner.LifeIdentifier;
         Slot = slot;
         GameObject = gameObject;
         Schematic = gameObject.GetComponent<SchematicObject>();
@@ -190,7 +189,10 @@ public sealed class PlayerWear
 
     internal uint OwnerNetId { get; }
 
-    internal RoleTypeId Role { get; }
+    /// <summary>
+    /// 着せたときのバニラ役職のライフです。RoleHold の差し替えでは引き継ぎます。
+    /// </summary>
+    internal int LifeId { get; set; }
 
     /// <summary>
     /// 透明化の連動で隠している netId です。
