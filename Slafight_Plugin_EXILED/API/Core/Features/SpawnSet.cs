@@ -9,6 +9,7 @@ using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.Extensions;
 using Slafight_Plugin_EXILED.ForceSystem;
+using Slafight_Plugin_EXILED.Handlers;
 using Slafight_Plugin_EXILED.Seasons;
 using UnityEngine;
 
@@ -28,6 +29,11 @@ public abstract class SpawnSet
     /// <see cref="SpawnFor"/> の間だけ差し替わる対象一覧です。
     /// </summary>
     private List<Player> forcedCandidates;
+
+    /// <summary>
+    /// <see cref="SpawnFor"/> によって対象プレイヤーが明示されているか。
+    /// </summary>
+    protected bool HasForcedCandidates => forcedCandidates is not null;
 
     /// <summary>
     /// 表示名です。
@@ -270,7 +276,9 @@ public abstract class SpawnSet
 
         return Player.List
             .Where(player => player.IsSafePlayer() &&
-                             player.Role.Type is RoleTypeId.None or RoleTypeId.Spectator)
+                             !player.IsOverwatchEnabled &&
+                             (player.Role.Type is RoleTypeId.None or RoleTypeId.Spectator ||
+                              WaitingForPlayersLobbyHandler.IsPendingRoundStart(player)))
             .Shuffled();
     }
 
@@ -424,7 +432,7 @@ public abstract class SpawnSet
     /// 実際に何人まで配るかを決めます。
     /// 波として呼ばれたときだけ <see cref="RespawnRatio"/> が効きます。
     /// </summary>
-    private int ResolveAllowedCount(int candidateCount)
+    protected virtual int ResolveAllowedCount(int candidateCount)
     {
         if (forcedCandidates is null || RespawnRatio >= 1f)
             return AllowedPlayerCount;
@@ -468,18 +476,16 @@ public abstract class SpawnSet
     {
         // TargetPlayers はシャッフル済みなので、先頭から取れば無作為に選んだのと同じ。
         Player target = candidates[0];
-        candidates.RemoveAt(0);
 
-        if (!TrySpawn(state, target))
+        if (!TrySpawn(state, target, candidates, spawned))
         {
             // 割り当てに失敗した行は以後選ばない。無限ループを避ける。
             state.IsBroken = true;
 
-            // この対象はまだ役職を持っていない。別の行が拾えるよう列の先頭へ戻す。
-            candidates.Insert(0, target);
-
             return false;
         }
+
+        candidates.RemoveAt(0);
 
         // 役職側の SpawnPosition より SpawnSet 側の指定を優先する。
         if (OverridePosition is { } position)
@@ -512,8 +518,25 @@ public abstract class SpawnSet
     /// <summary>
     /// 1 行ぶんを割り当てます。例外は握りつぶし、その行だけを諦めます。
     /// </summary>
-    private bool TrySpawn(SpawnRoleState state, Player target)
+    private bool TrySpawn(SpawnRoleState state, Player target, List<Player> candidates, List<Player> spawned)
     {
+        if (state.SubStates is { } subStates)
+        {
+            while (PickNext(subStates, candidates, spawned) is { } sub)
+            {
+                if (TrySpawn(sub, target, candidates, spawned))
+                {
+                    sub.AssignedCount++;
+
+                    return true;
+                }
+
+                sub.IsBroken = true;
+            }
+
+            return false;
+        }
+
         try
         {
             return state.Definition.SpawnFor(target);
@@ -536,8 +559,11 @@ public abstract class SpawnSet
 
         try
         {
-            return state.Definition.Allows(
-                new SpawnRoleContext(this, spawned.Count, spawned.Count + candidates.Count, state.AssignedCount));
+            if (!state.Definition.Allows(
+                    new SpawnRoleContext(this, spawned.Count, spawned.Count + candidates.Count, state.AssignedCount)))
+            {
+                return false;
+            }
         }
         catch (Exception exception)
         {
@@ -548,6 +574,9 @@ public abstract class SpawnSet
 
             return false;
         }
+
+        return state.SubStates is not { } subStates ||
+               subStates.Any(sub => CanTake(sub, candidates, spawned));
     }
 
     /// <summary>
@@ -578,9 +607,19 @@ public abstract class SpawnSet
         return eligible.LastOrDefault(state => state.Definition.Weight > 0f);
     }
 
-    private sealed class SpawnRoleState(SpawnSetRoleDefinition definition)
+    private sealed class SpawnRoleState
     {
-        public SpawnSetRoleDefinition Definition { get; } = definition;
+        public SpawnRoleState(SpawnSetRoleDefinition definition)
+        {
+            Definition = definition;
+
+            if (definition.PoolEntries is { Count: > 0 } entries)
+                SubStates = [.. entries.Select(entry => new SpawnRoleState(entry))];
+        }
+
+        public SpawnSetRoleDefinition Definition { get; }
+
+        public List<SpawnRoleState> SubStates { get; }
 
         public int AssignedCount { get; set; }
 

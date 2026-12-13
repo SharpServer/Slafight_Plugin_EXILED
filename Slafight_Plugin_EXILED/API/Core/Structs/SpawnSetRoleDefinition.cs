@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Exiled.API.Features;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
@@ -19,14 +20,21 @@ public readonly struct SpawnSetRoleDefinition
         int count,
         bool isForced,
         float weight,
-        Func<SpawnRoleContext, bool> condition = null)
+        Func<SpawnRoleContext, bool> condition = null,
+        IReadOnlyList<SpawnSetRoleDefinition> poolEntries = null)
     {
         this.spawn = spawn;
         this.condition = condition;
         Count = count;
         IsForced = isForced;
         Weight = weight;
+        PoolEntries = poolEntries;
     }
+
+    /// <summary>
+    /// グループ枠 (<see cref="Pool(int, SpawnSetRoleDefinition[])"/>) の候補一覧です。通常行は null。
+    /// </summary>
+    public IReadOnlyList<SpawnSetRoleDefinition> PoolEntries { get; }
 
     /// <summary>
     /// この行を何人まで割り当てるかです。上限の役割も兼ねます。
@@ -82,6 +90,29 @@ public readonly struct SpawnSetRoleDefinition
     }
 
     /// <summary>
+    /// 複数の役職候補を 1 つの枠としてまとめます。この行が選ばれるたび、中の候補から重み抽選で 1 つを割り当てます。
+    /// </summary>
+    public static SpawnSetRoleDefinition Pool(
+        int count = 1,
+        bool isForced = false,
+        float weight = 1f,
+        params SpawnSetRoleDefinition[] entries)
+    {
+        return new SpawnSetRoleDefinition(
+            spawn: null,
+            count,
+            isForced,
+            weight,
+            poolEntries: entries ?? []);
+    }
+
+    /// <summary>
+    /// 複数の役職候補を 1 つの枠としてまとめます。この行が選ばれるたび、中の候補から重み抽選で 1 つを割り当てます。
+    /// </summary>
+    public static SpawnSetRoleDefinition Pool(int count, params SpawnSetRoleDefinition[] entries) =>
+        Pool(count, isForced: false, weight: 1f, entries);
+
+    /// <summary>
     /// 条件を満たす間だけ抽選枠に入れます。重ねると AND になります。
     /// </summary>
     public SpawnSetRoleDefinition When(Func<SpawnRoleContext, bool> predicate)
@@ -96,7 +127,8 @@ public readonly struct SpawnSetRoleDefinition
             Count,
             IsForced,
             Weight,
-            previous is null ? predicate : context => previous(context) && predicate(context));
+            previous is null ? predicate : context => previous(context) && predicate(context),
+            PoolEntries);
     }
 
     /// <summary>

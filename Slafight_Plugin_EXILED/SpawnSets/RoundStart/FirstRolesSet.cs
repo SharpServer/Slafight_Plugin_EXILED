@@ -1,8 +1,5 @@
 using System.Collections.Generic;
-using System.Linq;
-using Exiled.API.Features;
 using PlayerRoles;
-using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.CustomRoles.ChaosInsurgents;
@@ -10,8 +7,7 @@ using Slafight_Plugin_EXILED.CustomRoles.FoundationForces.Guards;
 using Slafight_Plugin_EXILED.CustomRoles.Neutrals.ClassD;
 using Slafight_Plugin_EXILED.CustomRoles.Neutrals.Scientists;
 using Slafight_Plugin_EXILED.CustomRoles.SCPs;
-using Slafight_Plugin_EXILED.Extensions;
-using Slafight_Plugin_EXILED.Handlers;
+using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.SpawnSets.RoundStart;
 
@@ -19,44 +15,31 @@ public class FirstRolesHumanSet : SpawnSet
 {
     public override string Name => "First Spawn Human Roles";
 
-    protected override List<Player> TargetPlayers()
-    {
-        List<Player> players = base.TargetPlayers();
-        if (!WaitingForPlayersLobbyHandler.HasPendingRoundStart)
-            return players;
-
-        HashSet<uint> existing = [.. players.Select(p => p.GetNetId())];
-        foreach (Player player in Player.List)
-        {
-            if (WaitingForPlayersLobbyHandler.IsPendingRoundStart(player) && existing.Add(player.GetNetId()))
-                players.Add(player);
-        }
-
-        return players.Shuffled();
-    }
+    public override bool RoundRobin => true;
 
     public override IReadOnlyList<SpawnSetRoleDefinition> SpawnRoles =>
     [
-        // 通常枠
-        SpawnSetRoleDefinition.Vanilla(RoleTypeId.ClassD, count: 99, weight: 4.5f),
-        SpawnSetRoleDefinition.Vanilla(RoleTypeId.Scientist, count: 99, weight: 2.5f),
-        SpawnSetRoleDefinition.Vanilla(RoleTypeId.FacilityGuard, count: 99, weight: 2.0f),
+        // Dクラス枠
+        SpawnSetRoleDefinition.Pool(count: 99,
+            SpawnSetRoleDefinition.Vanilla(RoleTypeId.ClassD, count: 99),
+            SpawnSetRoleDefinition.Custom<Janitor>(count: 3),
+            SpawnSetRoleDefinition.Custom<ChaosUndercoverAgent>(count: 1)),
 
-        // 下層・収容室周辺カスタム枠
-        SpawnSetRoleDefinition.Custom<Janitor>(count: 1, weight: 1.2f),
-        SpawnSetRoleDefinition.Custom<ObjectObserver>(count: 1, weight: 1.0f),
-        SpawnSetRoleDefinition.Custom<ChamberGuard>(count: 1, weight: 1.0f),
+        // 科学者枠
+        SpawnSetRoleDefinition.Pool(count: 99,
+            SpawnSetRoleDefinition.Vanilla(RoleTypeId.Scientist, count: 99),
+            SpawnSetRoleDefinition.Custom<ZoneManager>(count: 2),
+            SpawnSetRoleDefinition.Custom<FacilityManager>(count: 1),
+            SpawnSetRoleDefinition.Custom<Engineer>(count: 99),
+            SpawnSetRoleDefinition.Custom<ObjectObserver>(count: 1)),
 
-        // 管理職・専門職員カスタム枠
-        SpawnSetRoleDefinition.Custom<ZoneManager>(count: 1, weight: 1.1f).AfterSpawned(2),
-        SpawnSetRoleDefinition.Custom<Engineer>(count: 1, weight: 1.0f).AfterSpawned(2),
-        SpawnSetRoleDefinition.Custom<FacilityManager>(count: 1, weight: 0.9f).AfterSpawned(4),
-
-        // 警備・補給・潜入カスタム枠
-        SpawnSetRoleDefinition.Custom<EvacuationGuard>(count: 1, weight: 1.0f).AfterSpawned(2),
-        SpawnSetRoleDefinition.Custom<SecurityChief>(count: 1, weight: 0.95f).AfterSpawned(3),
-        SpawnSetRoleDefinition.Custom<SupplyManager>(count: 1, weight: 0.85f).AfterSpawned(4),
-        SpawnSetRoleDefinition.Custom<ChaosUndercoverAgent>(count: 1, weight: 0.8f).AfterSpawned(5),
+        // 警備員枠
+        SpawnSetRoleDefinition.Pool(count: 99,
+            SpawnSetRoleDefinition.Vanilla(RoleTypeId.FacilityGuard, count: 99),
+            SpawnSetRoleDefinition.Custom<EvacuationGuard>(count: 1),
+            SpawnSetRoleDefinition.Custom<SecurityChief>(count: 1),
+            SpawnSetRoleDefinition.Custom<ChamberGuard>(count: 1),
+            SpawnSetRoleDefinition.Custom<SupplyManager>(count: 2)),
     ];
 }
 
@@ -64,29 +47,8 @@ public class FirstRolesSCPsSet : SpawnSet
 {
     public override string Name => "First Spawn SCPs Roles";
 
-    protected override List<Player> TargetPlayers()
-    {
-        List<Player> players = base.TargetPlayers();
-        if (!WaitingForPlayersLobbyHandler.HasPendingRoundStart)
-            return players;
-
-        HashSet<uint> existing = [.. players.Select(p => p.GetNetId())];
-        foreach (Player player in Player.List)
-        {
-            if (WaitingForPlayersLobbyHandler.IsPendingRoundStart(player) && existing.Add(player.GetNetId()))
-                players.Add(player);
-        }
-
-        return players.Shuffled();
-    }
-
-    public override int AllowedPlayerCount => Player.List.Count(p => p.IsSafePlayer()) switch
-    {
-        < 4 => 1,
-        < 8 => 2,
-        < 12 => 3,
-        _ => 4,
-    };
+    protected override int ResolveAllowedCount(int candidateCount) =>
+        HasForcedCandidates ? base.ResolveAllowedCount(candidateCount) : Mathf.Max(1, candidateCount / 5);
 
     public override IReadOnlyList<SpawnSetRoleDefinition> SpawnRoles =>
     [

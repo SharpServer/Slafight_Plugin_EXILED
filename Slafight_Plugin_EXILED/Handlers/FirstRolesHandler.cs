@@ -1,12 +1,8 @@
-using System.Linq;
 using Exiled.API.Enums;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
-using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
-using Slafight_Plugin_EXILED.Extensions;
 using Slafight_Plugin_EXILED.SpawnSets.RoundStart;
-using Slafight_Plugin_EXILED.SpawnSets.Specials;
 using PlayerHandlers = Exiled.Events.Handlers.Player;
 using ServerHandlers = Exiled.Events.Handlers.Server;
 
@@ -50,6 +46,11 @@ public sealed class FirstRolesHandler : EventHandlerBase
     private static void AssignFirstRoles()
     {
         WaitingForPlayersLobbyHandler.ReleaseForRoundStart();
+
+        bool alreadyLocked = Round.IsLocked;
+        if (!alreadyLocked)
+            Round.IsLocked = true;
+
         try
         {
             new FirstRolesSCPsSet().Spawn();
@@ -58,6 +59,8 @@ public sealed class FirstRolesHandler : EventHandlerBase
         finally
         {
             WaitingForPlayersLobbyHandler.ClearPendingRoundStart();
+            if (!alreadyLocked)
+                Round.IsLocked = false;
         }
     }
 }
