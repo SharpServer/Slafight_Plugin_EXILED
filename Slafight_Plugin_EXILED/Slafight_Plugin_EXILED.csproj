@@ -88,7 +88,7 @@
         <PackageReference Include="System.Text.Encodings.Web" Version="11.0.0" />
         <PackageReference Include="System.Text.Json" Version="11.0.0" />
         <PackageReference Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
-        <PackageReference Include="System.ValueTuple" Version="4.6.2" />
+        <PackageReference Include="System.ValueTuple" Version="4.6.2" GeneratePathProperty="true" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(IsScpSl15)' == 'true'">
@@ -251,6 +251,7 @@
 
     <ItemGroup>
         <None Include="App.config" />
+        <EmbeddedResource Include="StudioUi\FilmmakerStudio.html" />
     </ItemGroup>
 
     <ItemGroup>
@@ -291,6 +292,12 @@
             <ExiledDependencyFiles Include="$(OutputPath)System.Text.Encodings.Web.dll" Condition="Exists('$(OutputPath)System.Text.Encodings.Web.dll')" />
             <ExiledDependencyFiles Include="$(OutputPath)System.Text.Json.dll" Condition="Exists('$(OutputPath)System.Text.Json.dll')" />
             <ExiledDependencyFiles Include="$(OutputPath)System.Threading.Tasks.Extensions.dll" Condition="Exists('$(OutputPath)System.Threading.Tasks.Extensions.dll')" />
+            <!--
+                System.Text.Json (net462) は System.ValueTuple 4.0.5.0 を参照する。net48 ビルドではフレームワーク扱いで
+                出力に出ないが、Unity Mono の Managed には facade が無く、FF 通知等の Serialize で TypeLoadException →
+                Mono のネイティブ double free でサーバーが落ちる。mscorlib へ型転送する net47 facade を配布する。
+            -->
+            <ExiledDependencyFiles Include="$(PkgSystem_ValueTuple)\lib\net47\System.ValueTuple.dll" Condition="Exists('$(PkgSystem_ValueTuple)\lib\net47\System.ValueTuple.dll')" />
             <ExiledDependencyFiles Include="C:\Mono\lib\mono\xbuild\Microsoft\Microsoft.NET.Build.Extensions\net471\lib\System.Net.Http.dll" Condition="Exists('C:\Mono\lib\mono\xbuild\Microsoft\Microsoft.NET.Build.Extensions\net471\lib\System.Net.Http.dll')" />
         </ItemGroup>
         <MakeDir Directories="$(ExiledPluginsDir);$(ExiledDependenciesDir)" />

@@ -111,12 +111,13 @@ public static class SpeakerApi
         string? speakerName = null,
         string? clipName = null,
         float volume = 1f,
-        Predicate<Player>? listeners = null)
+        Predicate<Player>? listeners = null,
+        float startAt = 0f)
     {
         if (string.IsNullOrWhiteSpace(audioPlayerName))
             throw new ArgumentException("Audio player name cannot be empty.", nameof(audioPlayerName));
 
-        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: false, destroyOnEnd);
+        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: false, destroyOnEnd, startAt);
     }
 
     public static Playback PlayLoop(
@@ -132,12 +133,13 @@ public static class SpeakerApi
         string? clipName = null,
         bool restartIfAlreadyPlaying = true,
         float volume = 1f,
-        Predicate<Player>? listeners = null)
+        Predicate<Player>? listeners = null,
+        float startAt = 0f)
     {
         if (restartIfAlreadyPlaying)
             TryDestroy(audioPlayerName);
 
-        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: true, destroyOnEnd: false);
+        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: true, destroyOnEnd: false, startAt);
     }
 
     /// <summary>
@@ -218,7 +220,8 @@ public static class SpeakerApi
         bool loadClip,
         string? clipName,
         bool loop,
-        bool destroyOnEnd)
+        bool destroyOnEnd,
+        float startAt = 0f)
     {
         if (string.IsNullOrWhiteSpace(fileName))
             throw new ArgumentException("Audio file name cannot be empty.", nameof(fileName));
@@ -241,7 +244,7 @@ public static class SpeakerApi
         try
         {
             speaker = CreateSpeaker(position, parent, isSpatial, maxDistance, minDistance, volume, listeners);
-            return PlayClip(speaker, audioPlayerName, clipName, clip.GetSamples(loop), loop, destroyOnEnd, ownsNewSpeaker: true);
+            return PlayClip(speaker, audioPlayerName, clipName, clip.GetSamples(loop), loop, destroyOnEnd, ownsNewSpeaker: true, startAt);
         }
         catch (Exception ex)
         {
@@ -320,6 +323,20 @@ public static class SpeakerApi
             return 0f;
 
         return ClipCache.TryGetValue(clipName, out var clip) ? clip.Duration : 0f;
+    }
+
+    /// <summary>ファイル名で読み込んだクリップの 48kHz モノラルサンプル。未ロードなら読み込む(波形表示用、書き換え禁止)。</summary>
+    public static bool TryGetClipSamples(string fileName, out float[] samples)
+    {
+        samples = [];
+        if (string.IsNullOrWhiteSpace(fileName) || !TryLoadClipCore(fileName, fileName))
+            return false;
+
+        if (!ClipCache.TryGetValue(fileName, out var clip))
+            return false;
+
+        samples = clip.Samples;
+        return true;
     }
 
     public static void LoadClip(string fileName, string? clipName = null)
@@ -969,7 +986,8 @@ public static class SpeakerApi
         float[] samples,
         bool loop,
         bool destroyOnEnd,
-        bool ownsNewSpeaker)
+        bool ownsNewSpeaker,
+        float startAt = 0f)
     {
         if (speaker == null || samples == null || samples.Length == 0)
             return default;
@@ -1020,7 +1038,7 @@ public static class SpeakerApi
 
         try
         {
-            speaker.Play(samples, queue: false, loop);
+            speaker.Play(samples, queue: false, loop, startAt);
         }
         catch (Exception ex)
         {

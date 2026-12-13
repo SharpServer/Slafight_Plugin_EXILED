@@ -29,15 +29,12 @@ namespace Slafight_Plugin_EXILED.Handlers;
 
 /// <summary>
 /// WaitingForPlayers 中に参加者を Tutorial（Noclip・無敵・不可視）でスポーンさせ、
-/// 待機用カメラアニメーションと Final Flash BGM をループ再生します。
+/// 待機用カメラアニメーションをループ再生します。ロビー独自の BGM は鳴らしません (音はアニメーション側のシーンに任せる)。
 /// バニラの StartRound 待機人数表示もネットワーク非表示化します。
 /// </summary>
 public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
 {
-    private const string WaitingBgmPrefix = "WaitingLobby_Bgm_";
     private const string ActiveAnimationStateFileName = ".lobby_active";
-    private const float WaitingBgmStartDelay = 1.5f;
-    private const float WaitingBgmFadeInSeconds = 3.0f;
     private const float WatcherGuardInterval = 0.5f;
 
     /// <summary>
@@ -49,11 +46,12 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
     private static readonly HashSet<uint> LobbyTutorialNetIds = [];
     private static readonly HashSet<uint> PendingRoundStartNetIds = [];
     private static readonly HashSet<uint> HiddenStartRoundNetIds = [];
-    private static readonly Dictionary<uint, Playback> LobbyBgmPlaybacks = [];
     private static readonly List<CoroutineHandle> PendingCoroutines = [];
 
     private static CoroutineHandle guardCoroutine;
+    private static FilmmakerScenePlayer activeLobbyScenePlayer;
     private static bool lobbyActive;
+    private static bool scenePreflightWarned;
 
     internal static bool HasPendingRoundStart => PendingRoundStartNetIds.Count > 0;
 
@@ -83,7 +81,8 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
             return false;
         }
 
-        if (!FilmmakerAnimation.TryResolve(animationName, out _, out string resolveError))
+        bool isScene = FilmmakerSceneStorage.Exists(animationName);
+        if (!isScene && !FilmmakerAnimation.TryResolve(animationName, out _, out string resolveError))
         {
             response = resolveError;
             return false;
@@ -95,13 +94,28 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
         int restarted = 0;
         if (lobbyActive)
         {
-            foreach (Player player in Player.List)
-            {
-                if (!IsInLobbyAnimation(player))
-                    continue;
+            StopLobbyScenePlayer();
 
-                if (TryPlayLobbyAnimation(player))
-                    restarted++;
+            if (isScene && FilmmakerSceneStorage.TryLoad(animationName, out FilmmakerScene scene, out _))
+            {
+                List<Player> lobbyPlayers = [.. Player.List.Where(IsInLobbyAnimation)];
+                foreach (Player p in lobbyPlayers)
+                    FilmmakerAnimationPlayer.Stop(p);
+
+                WarnScenePreflight(scene);
+                activeLobbyScenePlayer = FilmmakerScenePlayer.Start(scene, lobbyPlayers, loop: true, lockMovement: true, autoPlay: true);
+                restarted = lobbyPlayers.Count;
+            }
+            else
+            {
+                foreach (Player player in Player.List)
+                {
+                    if (!IsInLobbyAnimation(player))
+                        continue;
+
+                    if (TryPlayLobbyAnimation(player))
+                        restarted++;
+                }
             }
         }
 
@@ -136,14 +150,14 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
     }
 
     /// <summary>
-    /// ラウンド開始時にロビー演出と待機 BGM を停止し、初期役職抽選へ安全に引き渡します。
+    /// ラウンド開始時にロビー演出を停止し、初期役職抽選へ安全に引き渡します。
     /// </summary>
     internal static void ReleaseForRoundStart()
     {
         lobbyActive = false;
         StopGuardLoop();
         KillPendingCoroutines();
-        StopAllLobbyBgm();
+        StopLobbyScenePlayer();
         RestoreStartRoundForHiddenClients();
         PendingRoundStartNetIds.Clear();
 
@@ -171,6 +185,7 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
     private static void OnWaitingForPlayers()
     {
         CleanupAll();
+        scenePreflightWarned = false;
         lobbyActive = true;
 
         HideStartRoundBannerGlobally();
@@ -221,10 +236,10 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
             return;
 
         uint netId = ev.Player.GetNetId();
+        activeLobbyScenePlayer?.RemoveViewer(ev.Player);
         LobbyTutorialNetIds.Remove(netId);
         PendingRoundStartNetIds.Remove(netId);
         HiddenStartRoundNetIds.Remove(netId);
-        StopLobbyBgm(netId);
     }
 
     private static void OnHurting(HurtingEventArgs ev)
@@ -283,19 +298,6 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
             HideStartRoundForPlayer(target);
             ApplyLobbyWatcherState(target);
             TryPlayLobbyAnimation(target);
-        }));
-
-        // バニラメニューBGMが落ち着いたタイミングで Final Flash をフェードイン再生する。
-        Track(Timing.CallDelayed(WaitingBgmStartDelay, () =>
-        {
-            if (!lobbyActive || !Round.IsLobby)
-                return;
-
-            Player target = Player.List.FirstOrDefault(p => p.IsSafePlayer() && p.GetNetId() == netId);
-            if (target is null || !LobbyTutorialNetIds.Contains(netId))
-                return;
-
-            StartLobbyBgm(target, netId);
         }));
     }
 
@@ -482,76 +484,43 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
         return result;
     }
 
-    private static void StartLobbyBgm(Player player, uint netId)
+    private static void WarnScenePreflight(FilmmakerScene scene)
     {
-        if (!lobbyActive || !Round.IsLobby || LobbyBgmPlaybacks.ContainsKey(netId))
-            return;
-
-        Playback playback = SpeakerApi.PlayLoop(
-            AudioPaths.Sequences.WaitingLobbyBgm,
-            $"{WaitingBgmPrefix}{netId}",
-            player.Position,
-            player.Transform,
-            maxDistance: 10f,
-            minDistance: 0.1f,
-            volume: 0f,
-            listeners: listener => listener != null && listener.GetNetId() == netId);
-
-        if (!playback.IsValid)
-        {
-            Log.Warn($"[WaitingLobby] BGM '{AudioPaths.Sequences.WaitingLobbyBgm}' の再生に失敗しました ({player.Nickname})。");
-            return;
-        }
-
-        LobbyBgmPlaybacks[netId] = playback;
-        Track(Timing.RunCoroutine(FadeInLobbyBgm(netId, playback)));
-    }
-
-    private static IEnumerator<float> FadeInLobbyBgm(uint netId, Playback playback)
-    {
-        float elapsed = 0f;
-        while (elapsed < WaitingBgmFadeInSeconds)
-        {
-            if (!lobbyActive || !Round.IsLobby || !playback.IsValid || !LobbyBgmPlaybacks.ContainsKey(netId))
-                yield break;
-
-            elapsed += Time.deltaTime;
-            playback.SetVolume(Mathf.Clamp01(elapsed / WaitingBgmFadeInSeconds));
-            yield return Timing.WaitForOneFrame;
-        }
-
-        if (lobbyActive && playback.IsValid)
-            playback.SetVolume(1f);
-    }
-
-    private static void StopLobbyBgm(uint netId)
-    {
-        if (LobbyBgmPlaybacks.TryGetValue(netId, out Playback playback))
-        {
-            playback.Stop();
-            LobbyBgmPlaybacks.Remove(netId);
-        }
-
-        SpeakerApi.TryDestroy($"{WaitingBgmPrefix}{netId}");
-    }
-
-    private static void StopAllLobbyBgm()
-    {
-        foreach (Playback playback in LobbyBgmPlaybacks.Values.ToArray())
-            playback.Stop();
-
-        LobbyBgmPlaybacks.Clear();
-
-        foreach (string name in SpeakerApi.GetAudioPlayerNames()
-                     .Where(n => n.StartsWith(WaitingBgmPrefix, StringComparison.OrdinalIgnoreCase))
-                     .ToArray())
-        {
-            SpeakerApi.TryDestroy(name);
-        }
+        if (scenePreflightWarned) return;
+        scene.Normalize();
+        var problematic = scene.RoomRefs.Select(r => (r.Id, FilmmakerRoomResolver.Resolve(scene, r.Id).Status))
+            .Where(r => r.Status == "skipped" || r.Status == "approximate").Select(r => $"{r.Id}:{r.Status}").ToArray();
+        var missing = scene.Audio.Select(a => a.ClipPath).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct()
+            .Where(p => SpeakerApi.GetClipDuration(p) <= 0f && !SpeakerApi.TryLoadClip(p)).ToArray();
+        if (problematic.Length == 0 && missing.Length == 0) return;
+        scenePreflightWarned = true;
+        Log.Warn($"[WaitingLobby] Scene preflight: rooms [{string.Join(", ", problematic)}], missing clips [{string.Join(", ", missing)}]");
     }
 
     private static bool TryPlayLobbyAnimation(Player player)
     {
+        if (FilmmakerSceneStorage.Exists(ActiveAnimationName))
+        {
+            FilmmakerAnimationPlayer.Stop(player);
+            if (activeLobbyScenePlayer == null || activeLobbyScenePlayer.IsDisposed)
+            {
+                if (!FilmmakerSceneStorage.TryLoad(ActiveAnimationName, out FilmmakerScene scene, out string loadErr))
+                {
+                    Log.Warn($"[WaitingLobby] シーン '{ActiveAnimationName}' の読み込みに失敗しました: {loadErr}");
+                    return false;
+                }
+
+                WarnScenePreflight(scene);
+                activeLobbyScenePlayer = FilmmakerScenePlayer.Start(scene, [player], loop: true, lockMovement: true, autoPlay: true);
+            }
+            else
+            {
+                activeLobbyScenePlayer.AddViewer(player);
+            }
+
+            return true;
+        }
+
         FilmmakerPlaybackOptions options = new()
         {
             Mode = FilmmakerPlaybackMode.Absolute,
@@ -567,6 +536,12 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
         return false;
     }
 
+    private static void StopLobbyScenePlayer()
+    {
+        activeLobbyScenePlayer?.Dispose();
+        activeLobbyScenePlayer = null;
+    }
+
     private static void RestoreLobbyState(Player player)
     {
         FilmmakerAnimationPlayer.Stop(player);
@@ -580,7 +555,7 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
         lobbyActive = false;
         StopGuardLoop();
         KillPendingCoroutines();
-        StopAllLobbyBgm();
+        StopLobbyScenePlayer();
         HiddenStartRoundNetIds.Clear();
 
         foreach (uint netId in LobbyTutorialNetIds.ToArray())

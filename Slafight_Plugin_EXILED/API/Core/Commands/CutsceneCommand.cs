@@ -8,6 +8,7 @@ using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.API.Features.FilmmakerAnimations;
+using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.API.Core.Commands;
@@ -26,7 +27,7 @@ public sealed class CutsceneCommand : CommandBase
     public override string[] Aliases { get; } = ["cs"];
 
     public override string Usage =>
-        "cutscene <rec <名前> [間隔] [対象]|save|cancel|filmmaker <名前>|concat <出力名> <クリップ1> <クリップ2>...|" +
+        "cutscene <studio <start [port]|stop|status>|rec <名前> [間隔] [対象]|save|cancel|filmmaker <名前>|concat <出力名> <クリップ1> <クリップ2>...|" +
         "play <名前> [対象|all] [速度]|preview <名前> [速度]|path <名前> [対象]|" +
         "dummy <spawn <名前> <役職> [アイテム...]|remove <対象|all>|list>|" +
         "act <名前> <ダミー> [rel] [loop] [速度]|actions <ダミー> [絞込]|do <ダミー> <Module/Action>|" +
@@ -87,6 +88,9 @@ public sealed class CutsceneCommand : CommandBase
             case "info":
                 return Info(out response);
 
+            case "studio":
+                return Studio(out response);
+
             case "lobby":
                 return Lobby(out response);
 
@@ -101,6 +105,41 @@ public sealed class CutsceneCommand : CommandBase
             default:
                 response = $"不明な操作です: {action}\n使い方: {Command} {Usage}";
 
+                return false;
+        }
+    }
+
+    private bool Studio(out string response)
+    {
+        if (!TryGetArgument(1, out string sub))
+        {
+            response = FilmmakerStudioServer.IsRunning
+                ? $"Filmmaker Studio 稼働中: {FilmmakerStudioServer.Url}\n停止: {Command} studio stop"
+                : $"Filmmaker Studio は停止中です。\n起動: {Command} studio start [port] (既定 {FilmmakerStudioServer.DefaultPort})";
+            return true;
+        }
+
+        switch (sub.ToLowerInvariant())
+        {
+            case "start":
+            case "on":
+                int port = TryGetInt(2, out int customPort) ? customPort : FilmmakerStudioServer.DefaultPort;
+                return FilmmakerStudioServer.TryStart(port, Sender, out response);
+
+            case "stop":
+            case "off":
+                FilmmakerStudioServer.Stop();
+                response = "Filmmaker Studio を停止しました。";
+                return true;
+
+            case "status":
+                response = FilmmakerStudioServer.IsRunning
+                    ? $"Filmmaker Studio 稼働中: {FilmmakerStudioServer.Url}"
+                    : "Filmmaker Studio は停止中です。";
+                return true;
+
+            default:
+                response = $"使い方: {Command} studio <start [port]|stop|status>";
                 return false;
         }
     }
@@ -416,6 +455,12 @@ public sealed class CutsceneCommand : CommandBase
             targets = [player];
         }
 
+        if (FilmmakerSceneStorage.Exists(name))
+        {
+            IEnumerable<Player> sceneTargets = targets ?? Player.List.Where(p => p.IsSafePlayer() && !p.IsNPC);
+            return FilmmakerScenePlayer.TryPlayByName(name, sceneTargets, out _, out response);
+        }
+
         var options = new FilmmakerCutsceneOptions();
 
         if (TryGetFloat(3, out float speed))
@@ -437,6 +482,9 @@ public sealed class CutsceneCommand : CommandBase
 
             return false;
         }
+
+        if (FilmmakerSceneStorage.Exists(name))
+            return FilmmakerScenePlayer.TryPlayByName(name, [Sender], out _, out response, loop: false);
 
         var options = new FilmmakerCutsceneOptions();
 
@@ -587,9 +635,10 @@ public sealed class CutsceneCommand : CommandBase
 
     private bool Stop(out string response)
     {
-        int count = FilmmakerCutscene.Active.Count;
+        int count = FilmmakerCutscene.Active.Count + FilmmakerScenePlayer.Active.Count;
 
         FilmmakerCutscene.StopAll();
+        FilmmakerScenePlayer.StopAll();
         FilmmakerAnimationPlayer.StopAll();
 
         response = $"演出 {count} 件とプレビューを止めました。";
@@ -602,6 +651,7 @@ public sealed class CutsceneCommand : CommandBase
         string filter = TryGetArgument(1, out string value) ? value : null;
         List<string> names =
         [
+            .. FilmmakerSceneStorage.GetSceneNames(filter).Select(name => $"{name} [シーン]"),
             .. FilmmakerAnimation.GetNames()
                 .Where(name => filter is null || name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
                 .Select(name => $"{name} [コード]"),

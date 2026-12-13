@@ -177,7 +177,11 @@ public sealed class ExtendedSpeaker
         }
     }
 
-    public void Play(float[] samples, bool queue = true, bool loop = false)
+    /// <param name="startSeconds">
+    /// クリップの途中から鳴らすときの開始位置(秒)。キューに積む再生では無視する。
+    /// ループでは尺で折り返し、ワンショットでは尺を超えないよう丸める。
+    /// </param>
+    public void Play(float[] samples, bool queue = true, bool loop = false, float startSeconds = 0f)
     {
         float duration = samples == null || samples.Length == 0
             ? 0f
@@ -198,6 +202,15 @@ public sealed class ExtendedSpeaker
 
         _loop = loop;
         LabSpeaker.Play(samples, queue, loop);
+
+        // 送信コルーチンは次のフレームから CurrentPosition を読み進めるので、ここで頭出しできる。
+        if (continueQueue || startSeconds <= 0f || samples == null || samples.Length == 0)
+            return;
+
+        int start = (int)(startSeconds / VoiceChatSettings.SampleToDuartionRate);
+        start = loop ? start % samples.Length : Mathf.Min(start, samples.Length - 1);
+        LabSpeaker.CurrentPosition = start;
+        _anchorTime -= start * VoiceChatSettings.SampleToDuartionRate;
     }
 
     public void Stop()

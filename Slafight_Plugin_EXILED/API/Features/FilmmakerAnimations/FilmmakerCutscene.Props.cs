@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Exiled.API.Features;
 using MEC;
 using PlayerRoles;
+using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using Light = Exiled.API.Features.Toys.Light;
 
@@ -48,6 +49,7 @@ public sealed partial class FilmmakerCutscene
     {
         Npc npc = Npc.Spawn(name, role, true, position);
         InternalNpcRegistry.Register(npc, InternalNpcCategory.Generic);
+        npc.HideNpcFromClientPlayerList("FilmmakerCutscene:spawn");
         OnEnd(() =>
         {
             FilmmakerAnimationPlayer.Stop(npc);
@@ -60,6 +62,7 @@ public sealed partial class FilmmakerCutscene
                 return;
 
             // 重力と当たり判定を切り、床下からの登場や宙吊りも置けるようにする。
+            npc.HideNpcFromClientPlayerList("FilmmakerCutscene:ready");
             npc.IsGodModeEnabled = true;
             npc.IsNoclipEnabled = true;
             npc.Position = position;
