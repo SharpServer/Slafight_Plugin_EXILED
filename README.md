@@ -1,6 +1,6 @@
 # Slafight Plugin EXILED
 
-**Version:** `v2.0.0.0` | **Target:** SCP: Secret Laboratory / EXILED `9.15.2` / .NET Framework 4.8
+**Version:** `v2.0.0.0` | **Target:** SCP:SL 14.2.7 / EXILED `9.15.2` 以上（9 系） / .NET Framework 4.8
 
 シャープ鯖向けに開発されている大型EXILEDプラグインです。カスタムロール、
 カスタムアイテム、特殊イベント、HUD、音声、ProjectMER製マップ・ギミックを
@@ -42,7 +42,7 @@ Slafightの現行構成は、以下のSharp Server管理リポジトリで構成
 
 ### 直接参照
 
-- EXILED `9.15.0`
+- EXILED 9 系（14.2.7 用のビルド参照は `9.15.3`）
 - `ProjectMER.dll`
 - `HintServiceMeow-Exiled.dll`
 - `SNAPI-HSM.dll`
@@ -89,12 +89,14 @@ Slafightの設定は通常、次に生成されます。
 
 ## ビルド
 
-環境変数`SL_References`を、必要なSCP:SL／EXILED／LabAPIアセンブリを格納した
-各自のディレクトリへ設定します。参照アセンブリの構成は
-[SL_References](https://github.com/SharpServer/SL_References)を確認してください。
+[14.2.7 の再ビルド・15.0 移行手順](docs/internal/scpsl-build-and-migration.md) に、4 プラグインのビルド順、隔離方法、配置確認、切り戻しをまとめています。
+**15 系の試作も通常ビルドでは 7777 番を上書きします。**
+
+14.2.7 用の参照ミラーを隣に置き、Slafight だけをローカルに再配置する場合は次を実行します。
 
 ```powershell
-dotnet build .\Slafight_Plugin_EXILED.sln --configuration Release
+$refs = (Resolve-Path ..\SL_References-14.2.7 -ErrorAction Stop).Path
+dotnet build .\Slafight_Plugin_EXILED.sln --configuration Release --no-incremental -p:ScpSlVersion=14 "-p:SL_References=$refs"
 ```
 
 Releaseビルド後、`Slafight_Plugin_EXILED.dll`は

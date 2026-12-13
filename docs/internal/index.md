@@ -8,6 +8,10 @@ permalink: /internal/
 
 公開Wikiはユーザー向け説明に絞り、更新作業やデータ構造の話はここに集約します。
 
+## サーバーのビルドと移行
+
+[14.2.7 の再ビルドと 15.0 への移行]({{ '/internal/scpsl-build-and-migration/' | relative_url }}) に、参照先の選び方、4 プラグインの隔離ビルド、ロード障害の確認と切り戻し手順をまとめています。
+
 ## GitHub Pages設定
 
 1. GitHubのリポジトリ設定を開く。

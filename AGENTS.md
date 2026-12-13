@@ -27,7 +27,13 @@ Before completing any task, build the solution in Release mode:
 dotnet build .\Slafight_Plugin_EXILED.sln --configuration Release
 ```
 
-The project targets EXILED `9.14.2`, copies the built plugin automatically to
+See [the 14.2.7 build and 15.0 migration guide](docs/internal/scpsl-build-and-migration.md)
+for the matching worktrees, reference paths, isolated builds and rollback.
+Slafight's 14.2.7 target references EXILED `9.15.3` and requires at least `9.15.2`.
+The local version selector only applies to Slafight. Both generations deploy to
+the same port by default. Use isolated destinations for migration tests.
+
+The default build copies the plugin automatically to
 `%APPDATA%\EXILED\Plugins\7777`, and copies its managed runtime dependencies to
 `%APPDATA%\EXILED\Plugins\dependencies`.
 
