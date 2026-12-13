@@ -6,6 +6,9 @@ using CustomPlayerEffects;
 using Exiled.API.Features;
 using Exiled.API.Features.Roles;
 using Exiled.Events.EventArgs.Player;
+using Exiled.Events.EventArgs.Scp096;
+using Exiled.Events.EventArgs.Scp173;
+using InventorySystem.Items;
 using LabApi.Events.Arguments.PlayerEvents;
 using MEC;
 using PlayerRoles;
@@ -112,7 +115,7 @@ public sealed class ContainmentCase : CustomUsableItem
             { reason = "SCP-173の収容には3人以上の視認が必要です。"; return false; }
         }
         else return false;
-        Ensnared effect = player.GetEffect<Ensnared>();
+        Slowness effect = player.GetEffect<Slowness>();
         if (effect == null || (!effect.IsEnabled && !effect.AllowEnabling))
         { reason = "対象を拘束できません。"; return false; }
         reason = null;
@@ -130,23 +133,39 @@ public sealed class ContainmentCase : CustomUsableItem
         int life = targetLife;
         RoleTypeId role = victim.Role.Type;
         ActiveTargets.Add(id);
-        Ensnared effect = victim.GetEffect<Ensnared>();
+        Slowness effect = victim.GetEffect<Slowness>();
         byte oldIntensity = effect.Intensity;
         float oldDuration = effect.Duration;
         float oldTimeLeft = effect.TimeLeft;
         float started = Time.time;
-        victim.EnableEffect<Ensnared>(1, EndTime + 1f);
+        victim.EnableEffect<Slowness>(100, EndTime + 1f);
         SchematicObject schematic = null;
         Vector3 direction = user.Position - victim.Position;
         direction.y = 0f;
         float yaw = direction.sqrMagnitude > 0.001f ? Quaternion.LookRotation(direction).eulerAngles.y : 0f;
         Vector3 deployPosition = ResolveGroundPosition(victim.Position);
-        try { SchematicSpawner.TrySpawnMovable(DeploySchematicName, deployPosition, new Vector3(0f, yaw, 0f), out schematic); }
+        try
+        {
+            if (SchematicSpawner.TrySpawnMovable(DeploySchematicName, deployPosition, new Vector3(0f, yaw, 0f), out schematic) &&
+                schematic != null)
+            {
+                StripSchematicCollisions(schematic);
+            }
+        }
         catch (Exception e) { Log.Warn($"収容ケースのスキマティックを生成できません: {e.Message}"); }
         var session = new Deployment(victim, user, id, life, role, effect, oldIntensity, oldDuration, oldTimeLeft, started, schematic);
         RoundScope scope = RoundScope.Current;
         scope.OnEnd(session.Cleanup);
         scope.Track(Timing.RunCoroutine(session.Run()));
+    }
+
+    private static void StripSchematicCollisions(SchematicObject schematic)
+    {
+        foreach (PrimitiveObjectToy primitive in schematic.GetComponentsInChildren<PrimitiveObjectToy>(true))
+            primitive.NetworkPrimitiveFlags &= ~PrimitiveFlags.Collidable;
+
+        foreach (Collider collider in schematic.GetComponentsInChildren<Collider>(true))
+            collider.enabled = false;
     }
 
     private static Vector3 ResolveGroundPosition(Vector3 targetCenter)
@@ -167,16 +186,17 @@ public sealed class ContainmentCase : CustomUsableItem
         private readonly uint id;
         private readonly int life;
         private readonly RoleTypeId role;
-        private readonly Ensnared effect;
+        private readonly Slowness effect;
         private readonly byte oldIntensity;
         private readonly float oldDuration, oldTimeLeft, started;
         private SchematicObject schematic;
+        private bool hooksSubscribed;
         private bool released;
         private readonly List<Part> parts = new();
         private readonly List<PrimitiveObjectToy> lights = new();
         private readonly List<LightSourceToy> lightSources = new();
 
-        public Deployment(Player victim, Player user, uint id, int life, RoleTypeId role, Ensnared effect,
+        public Deployment(Player victim, Player user, uint id, int life, RoleTypeId role, Slowness effect,
             byte oldIntensity, float oldDuration, float oldTimeLeft, float started, SchematicObject schematic)
         {
             this.victim = victim; this.user = user; this.id = id; this.life = life; this.role = role;
@@ -206,16 +226,28 @@ public sealed class ContainmentCase : CustomUsableItem
 
         public IEnumerator<float> Run()
         {
-            Exiled.Events.Handlers.Player.Hurting += BlockAttack;
-            while (Time.time - started < EndTime)
+            SubscribeHooks();
+            bool completed = false;
+            try
             {
+                while (Time.time - started < EndTime)
+                {
+                    if (!SameSession(victim, id, life)) { Cleanup(); yield break; }
+                    Animate(Time.time - started);
+                    yield return Timing.WaitForOneFrame;
+                }
                 if (!SameSession(victim, id, life)) { Cleanup(); yield break; }
-                Animate(Time.time - started);
-                yield return Timing.WaitForOneFrame;
+                Animate(EndTime);
+                completed = true;
             }
-            if (!SameSession(victim, id, life)) { Cleanup(); yield break; }
-            Animate(EndTime);
-            Release();
+            finally
+            {
+                Release();
+            }
+
+            if (!completed)
+                yield break;
+
             victim.Kill(DeathReason);
             string number = role == RoleTypeId.Scp096 ? "096" : "173";
             string spoken = role == RoleTypeId.Scp096 ? "0 9 6" : "1 7 3";
@@ -223,9 +255,51 @@ public sealed class ContainmentCase : CustomUsableItem
             if (user.IsSafePlayer()) user.ShowHint($"<color=#3CFF6A>SCP-{number}を再収容しました。</color>", 4f);
         }
 
+        private void SubscribeHooks()
+        {
+            if (hooksSubscribed || released) return;
+            hooksSubscribed = true;
+            Exiled.Events.Handlers.Player.Hurting += BlockAttack;
+            Exiled.Events.Handlers.Scp173.Blinking += BlockBlink;
+            Exiled.Events.Handlers.Scp173.BlinkingRequest += BlockBlinkRequest;
+            Exiled.Events.Handlers.Scp096.Enraging += BlockEnrage;
+            Exiled.Events.Handlers.Scp096.Charging += BlockCharge;
+        }
+
+        private void UnsubscribeHooks()
+        {
+            if (!hooksSubscribed) return;
+            hooksSubscribed = false;
+            Exiled.Events.Handlers.Player.Hurting -= BlockAttack;
+            Exiled.Events.Handlers.Scp173.Blinking -= BlockBlink;
+            Exiled.Events.Handlers.Scp173.BlinkingRequest -= BlockBlinkRequest;
+            Exiled.Events.Handlers.Scp096.Enraging -= BlockEnrage;
+            Exiled.Events.Handlers.Scp096.Charging -= BlockCharge;
+        }
+
         private void BlockAttack(HurtingEventArgs ev)
         {
             if (SameSession(victim, id, life) && ev.Attacker == victim) ev.IsAllowed = false;
+        }
+
+        private void BlockBlink(BlinkingEventArgs ev)
+        {
+            if (SameSession(victim, id, life) && ev.Player == victim) ev.IsAllowed = false;
+        }
+
+        private void BlockBlinkRequest(BlinkingRequestEventArgs ev)
+        {
+            if (SameSession(victim, id, life) && ev.Player == victim) ev.IsAllowed = false;
+        }
+
+        private void BlockEnrage(EnragingEventArgs ev)
+        {
+            if (SameSession(victim, id, life) && ev.Player == victim) ev.IsAllowed = false;
+        }
+
+        private void BlockCharge(ChargingEventArgs ev)
+        {
+            if (SameSession(victim, id, life) && ev.Player == victim) ev.IsAllowed = false;
         }
 
         private void Animate(float elapsed)
@@ -240,7 +314,7 @@ public sealed class ContainmentCase : CustomUsableItem
         {
             if (released) return;
             released = true;
-            Exiled.Events.Handlers.Player.Hurting -= BlockAttack;
+            UnsubscribeHooks();
             ActiveTargets.Remove(id);
             if (!SameSession(victim, id, life) || effect == null) return;
             float remaining = oldTimeLeft - (Time.time - started);
