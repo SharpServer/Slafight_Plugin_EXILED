@@ -36,9 +36,12 @@ public sealed class ForceCommand : CommandBase
 
         foreach (ForceBase force in ForceRegistry.All.OrderByDescending(force => force.IsMainForce))
         {
+            int shadowCount = ForceDisguiseTracker.ShadowCountFor(force);
+            string shadowSuffix = shadowCount > 0 ? $" +偽装{shadowCount}" : string.Empty;
+
             builder.AppendLine(
                 $"  [{force.Faction}] {force.KindName} {force.Name} " +
-                $"({force.AliveCount}名 / 貢献 {force.TotalContribution}" +
+                $"({force.AliveCount}名{shadowSuffix} / 貢献 {force.TotalContribution}" +
                 $"{(force.UnitId is { } id ? $" / UnitId {id}" : string.Empty)}" +
                 $"{(force.Parent is { } parent ? $" / 親 {parent.Name}" : string.Empty)})");
         }
@@ -71,6 +74,12 @@ public sealed class ForceCommand : CommandBase
                 $"  - {member.Player.Nickname}: {force.RankNameOf(member.Level)} " +
                 $"/ 貢献 {member.Contribution} ({ForceContribution.ShareOf(member):P0}) " +
                 $"/ 所属 {member.MembershipSeconds:F0}秒");
+        }
+
+        foreach (Exiled.API.Features.Player shadow in ForceDisguiseTracker.GetShadowPlayersFor(force))
+        {
+            builder.AppendLine(
+                $"  - {shadow.Nickname}: [偽装: SCP-953 / 表示上 {force.MemberName}]");
         }
 
         response = builder.ToString().TrimEnd();

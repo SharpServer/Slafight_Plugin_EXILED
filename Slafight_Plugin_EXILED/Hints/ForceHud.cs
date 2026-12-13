@@ -88,10 +88,11 @@ public static class ForceHud
     private static IEnumerable<string> SelfBlock(Player viewer, ForceMember member, ForceBase force)
     {
         string kind = force.IsMainForce ? force.MainForceName : force.SquadName;
+        int displayedCount = ForceDisguiseTracker.DisplayAliveCount(force);
 
         yield return $"<color={MutedColor}><size=18>所属</size></color> " +
                      $"<color={SelfColor}><b>{force.Name}</b></color> " +
-                     $"<size=19><color={OtherColor}>{kind} {force.AliveCount}名</color></size>";
+                     $"<size=19><color={OtherColor}>{kind} {displayedCount}名</color></size>";
 
         int share = Mathf.RoundToInt(ForceContribution.ShareOf(member) * 100f);
 
@@ -163,7 +164,8 @@ public static class ForceHud
     private static string Composition(ForceBase force)
     {
         int subLead = force.Members.Count(m => m.IsAlive && m.Rank is ForceClassLevel.SubLead);
-        int plain = force.Members.Count(m => m.IsAlive && m.Rank is ForceClassLevel.Member);
+        int plain = force.Members.Count(m => m.IsAlive && m.Rank is ForceClassLevel.Member) +
+                    ForceDisguiseTracker.ShadowCountFor(force);
 
         List<string> parts = [];
 
@@ -187,7 +189,10 @@ public static class ForceHud
         if (force.DamageBoost() is > 0 and var damage) parts.Add($"攻撃+{damage}");
         if (force.Regeneration() is > 0 and var heal) parts.Add($"回復+{heal}");
 
-        return parts.Count == 0 ? "なし (2名から発動)" : string.Join(" ", parts);
+        if (parts.Count > 0)
+            return string.Join(" ", parts);
+
+        return ForceDisguiseTracker.DisplayAliveCount(force) >= 2 ? "なし" : "なし (2名から発動)";
     }
 
     /// <summary>
@@ -293,6 +298,6 @@ public static class ForceHud
             : $" <size=16><color={WarnColor}>指揮官不在</color></size>";
 
         return $"{prefix}<color={color}>{name}</color> " +
-               $"<size=18><color={OtherColor}>{force.AliveCount}名</color></size>{lead}";
+               $"<size=18><color={OtherColor}>{ForceDisguiseTracker.DisplayAliveCount(force)}名</color></size>{lead}";
     }
 }

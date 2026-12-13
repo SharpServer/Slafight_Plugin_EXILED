@@ -26,6 +26,7 @@ public sealed class ScpTeam : CustomTeam
             RoleTypeId.Scp106 or
             RoleTypeId.Scp0492 or
             RoleTypeId.Scp939 or
-            RoleTypeId.Scp3114;
+            RoleTypeId.Scp3114 or
+            RoleTypeId.Scp953;
     }
 }

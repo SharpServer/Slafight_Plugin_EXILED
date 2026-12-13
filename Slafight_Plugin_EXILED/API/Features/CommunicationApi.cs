@@ -14,6 +14,7 @@ using Slafight_Plugin_EXILED.CustomItems.Accesibilities.InventoryChat;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
+using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using Hint = HintServiceMeow.Core.Models.Hints.Hint;
@@ -590,6 +591,10 @@ public static class CommunicationApi
 
     private static bool CanReceiveRadio(Player sender, RadioItem senderRadio, Player viewer)
     {
+        // SCP 陣営 (変装中の SCP-953 を含む) には無線経路の部隊・陣営通信を漏らさない。
+        if (viewer.Role?.Team == PlayerTeam.SCPs || CustomTeam.Of(viewer) is ScpTeam)
+            return false;
+
         if (!TryGetUsableRadio(viewer, out RadioItem receiverRadio))
             return false;
 

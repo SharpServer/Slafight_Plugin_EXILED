@@ -103,7 +103,7 @@ public static class CustomInfoDisplay
         string roleReplacement = ProcessText(
             CustomSeason.Current.LocalizeScpText(options.RoleNameOverride ?? customInfo ?? GetRoleName(player)));
         string customName = ProcessCustomNameText(GetCustomName(player));
-        string unitName = ProcessText(player.UnitName);
+        string unitName = ProcessText(Scp953DisguiseHelper.GetApparentUnitName(player));
 
         var replacements = new Dictionary<string, string>
         {
@@ -173,20 +173,10 @@ public static class CustomInfoDisplay
     }
 
     private static string GetCustomName(Player player)
-    {
-        if (!string.IsNullOrWhiteSpace(player.CustomName))
-            return player.CustomName;
-
-        return player.Nickname ?? string.Empty;
-    }
+        => Scp953DisguiseHelper.GetApparentCustomName(player);
 
     private static string GetRoleName(Player player)
-    {
-        if (player.Role == null)
-            return string.Empty;
-
-        return player.Role.Name ?? player.Role.Type.ToString();
-    }
+        => Scp953DisguiseHelper.GetApparentRoleName(player);
 
     private static string ProcessText(string? text)
         => string.IsNullOrEmpty(text) ? string.Empty : text.Replace("[br]", "\n");

@@ -6,6 +6,7 @@ using PlayerRoles;
 using PlayerRoles.PlayableScps.Scp1507;
 using PlayerRoles.PlayableScps.Scp3114;
 using PlayerRoles.PlayableScps.Scp939;
+using PlayerRoles.PlayableScps.Scp953;
 using PlayerStatsSystem;
 using ProjectMER.Features.Objects;
 using Slafight_Plugin_EXILED.API.Core.Structs;
@@ -155,7 +156,7 @@ internal sealed class WearHitbox : IDestructible
     /// </summary>
     private bool IsBlockedScpMelee(Player owner, DamageHandlerBase handler)
     {
-        if (handler is not (ScpDamageHandler or Scp939DamageHandler or Scp3114DamageHandler or Scp1507DamageHandler))
+        if (handler is not (ScpDamageHandler or Scp939DamageHandler or Scp3114DamageHandler or Scp953DamageHandler or Scp1507DamageHandler))
             return false;
 
         AttackerDamageHandler melee = (AttackerDamageHandler)handler;

@@ -108,6 +108,7 @@ public static class ForceEvaluator
         UpdateMerges();
         PromoteSquads();
         ApplyBuffs();
+        ForceDisguiseTracker.RefreshAll();
         RefreshNameplates();
     }
 

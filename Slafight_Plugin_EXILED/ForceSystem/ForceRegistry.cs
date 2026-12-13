@@ -99,6 +99,8 @@ public static class ForceRegistry
         // この隊を親にしていた分隊は独立させる。昇格の対象になる。
         foreach (ForceBase squad in Forces.Where(candidate => ReferenceEquals(candidate.Parent, force)))
             squad.Parent = null;
+
+        ForceDisguiseTracker.OnForceDissolved(force);
     }
 
     /// <summary>
@@ -199,5 +201,6 @@ public static class ForceRegistry
         MembersByNetId.Clear();
         Ordinals.Clear();
         ForceNaming.Reset();
+        ForceDisguiseTracker.Reset();
     }
 }

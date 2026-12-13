@@ -61,8 +61,9 @@ internal sealed class WearNameplate
     {
         if (!ready || !IsAlive) return;
 
-        if (npc.Role.Type != owner.Role.Type)
-            npc.Role.Set(owner.Role.Type, SpawnReason.ForceClass, RoleSpawnFlags.None);
+        RoleTypeId apparentRole = Scp953DisguiseHelper.GetApparentRole(owner);
+        if (apparentRole != RoleTypeId.None && npc.Role.Type != apparentRole)
+            npc.Role.Set(apparentRole, SpawnReason.ForceClass, RoleSpawnFlags.None);
 
         if (npc.GetEffect<Fade>().Intensity != FullFade)
             npc.EnableEffect<Fade>(FullFade);
@@ -129,7 +130,7 @@ internal sealed class WearNameplate
 
     private void CopyInfo()
     {
-        npc.CustomName = owner.CustomName;
+        npc.CustomName = Scp953DisguiseHelper.GetApparentCustomName(owner);
 
         string badge = BuildBadgeLine(owner);
         string info = badge + owner.CustomInfo;

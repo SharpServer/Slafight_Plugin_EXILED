@@ -24,9 +24,23 @@ public static class ForceNameplate
     /// <remarks>色は <see cref="ServerColors"/> だけを使ってください。それ以外は名札ごと弾かれます。</remarks>
     public static string Text(Player player)
     {
-        // SCP や科学者は部隊システムの対象外。役職が変わった後も
-        // 隊員状態は残るので、陣営を毎回見て判断する。
-        if (player?.Role is null || !ForceKinds.IsForceTeam(player.Role.Team)) return null;
+        if (player?.Role is null) return null;
+
+        // 部隊陣営に変装中の SCP-953 には、他者から見たときの本物の隊員と同等の名札行を出す。
+        // 実メンバーではないため階級は常に一般隊員 (または単独) に留める。
+        if (!ForceKinds.IsForceTeam(player.Role.Team))
+        {
+            if (!ForceDisguiseTracker.IsForceDisguised(player, out System.Type forceKind, out ForceBase shadowForce))
+                return null;
+
+            if (shadowForce is null)
+                return $"<size=20><color={ServerColors.Nickel}>{ForceDisguiseTracker.AloneNameFor(forceKind)}</color></size>";
+
+            string shadowColor = shadowForce.IsMainForce ? ServerColors.Yellow : ServerColors.Cyan;
+
+            return $"<size=20><color={shadowColor}>{shadowForce.Name}</color> " +
+                   $"<color={ServerColors.Silver}>{shadowForce.KindName}・{shadowForce.MemberName}</color></size>";
+        }
 
         if (player.GetForceMember() is not { } member) return null;
 

@@ -4,6 +4,9 @@ using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.ForceSystem.Forces;
 
+using ExiledChangingRoleEventArgs = Exiled.Events.EventArgs.Player.ChangingRoleEventArgs;
+using ExiledDiedEventArgs = Exiled.Events.EventArgs.Player.DiedEventArgs;
+using ExiledLeftEventArgs = Exiled.Events.EventArgs.Player.LeftEventArgs;
 using ExiledSpawnedEventArgs = Exiled.Events.EventArgs.Player.SpawnedEventArgs;
 using PlayerHandlers = Exiled.Events.Handlers.Player;
 using ServerHandlers = Exiled.Events.Handlers.Server;
@@ -23,6 +26,9 @@ public sealed class ForceManager : EventHandlerBase
 
         SpawnSystem.Spawned += OnSpawned;
         PlayerHandlers.Spawned += OnRoleSpawned;
+        PlayerHandlers.ChangingRole += OnChangingRole;
+        PlayerHandlers.Died += OnDied;
+        PlayerHandlers.Left += OnLeft;
         ServerHandlers.RestartingRound += OnRestartingRound;
         ServerHandlers.WaitingForPlayers += OnRestartingRound;
         ServerHandlers.RoundStarted += OnRoundStarted;
@@ -38,6 +44,9 @@ public sealed class ForceManager : EventHandlerBase
 
         SpawnSystem.Spawned -= OnSpawned;
         PlayerHandlers.Spawned -= OnRoleSpawned;
+        PlayerHandlers.ChangingRole -= OnChangingRole;
+        PlayerHandlers.Died -= OnDied;
+        PlayerHandlers.Left -= OnLeft;
         ServerHandlers.RestartingRound -= OnRestartingRound;
         ServerHandlers.WaitingForPlayers -= OnRestartingRound;
         ServerHandlers.RoundStarted -= OnRoundStarted;
@@ -62,6 +71,29 @@ public sealed class ForceManager : EventHandlerBase
         if (ev?.Player is not { } player) return;
 
         ForceRegistry.Refresh(player);
+        ForceDisguiseTracker.SyncPlayer(player);
+    }
+
+    private static void OnChangingRole(ExiledChangingRoleEventArgs ev)
+    {
+        if (ev is null || !ev.IsAllowed || ev.Player is not { } player) return;
+
+        if (ev.NewRole != RoleTypeId.Scp953)
+            ForceDisguiseTracker.Remove(player, clearNameplate: true);
+    }
+
+    private static void OnDied(ExiledDiedEventArgs ev)
+    {
+        if (ev?.Player is not { } player) return;
+
+        ForceDisguiseTracker.Remove(player, clearNameplate: true);
+    }
+
+    private static void OnLeft(ExiledLeftEventArgs ev)
+    {
+        if (ev?.Player is not { } player) return;
+
+        ForceDisguiseTracker.Remove(player, clearNameplate: false);
     }
 
     /// <summary>
