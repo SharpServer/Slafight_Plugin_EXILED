@@ -11,6 +11,7 @@ using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.CustomItems.Utils;
 using Slafight_Plugin_EXILED.CustomRoles.Fifthists;
 using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
@@ -131,7 +132,7 @@ public sealed class Scp3005 : CustomRole
     private void OnHurting(HurtingEventArgs ev)
     {
         // 反ミーム保護中の相手には、3005 からのダメージを一切通さない。
-        if (IsMine(ev.Attacker) && ev.Player.HasFlag(SpecificFlagType.AntiMemeEffectDisabled))
+        if (IsMine(ev.Attacker) && AntiMemeGoggle.IsProtecting(ev.Player))
         {
             ev.IsAllowed = false;
             return;

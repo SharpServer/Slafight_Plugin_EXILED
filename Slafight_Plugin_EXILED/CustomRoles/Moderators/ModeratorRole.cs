@@ -24,6 +24,7 @@ public sealed class ModeratorRole : CustomRole
     public override string CustomInfo => "<color=#c0c0c0>[MODERATOR]</color>";
     public override CustomTeam Team => CustomTeam.Get<ModeratorsTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
+    public override bool AllowsRpName => false;
 
     public override IReadOnlyList<ItemType> Items =>
     [
@@ -46,7 +47,6 @@ public sealed class ModeratorRole : CustomRole
         Player.IsBypassModeEnabled = true;
         Player.IsNoclipPermitted = true;
         Player.DisplayNickname = $"[MOD] {Player.Nickname}";
-        SpecificFlagsManager.TryAddFlag(Player, SpecificFlagType.RPNameDisabled);
     }
 
     protected override void OnRemoved()
@@ -59,6 +59,5 @@ public sealed class ModeratorRole : CustomRole
         Player.IsNoclipPermitted = hadNoclipPermitted;
         Player.DisplayNickname = previousDisplayName;
         PlayerVisibilitySyncProvider.SetInvisible(Player, false);
-        SpecificFlagsManager.TryRemoveFlag(Player, SpecificFlagType.RPNameDisabled);
     }
 }

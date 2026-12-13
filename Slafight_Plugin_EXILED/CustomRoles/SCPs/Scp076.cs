@@ -68,6 +68,8 @@ public sealed class Scp076 : CustomRole
         ? CustomTeam.Get<ScpTeam>().HudName
         : $"{CustomTeam.Get<FoundationTeam>().HudName} - Omega-7";
     public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
+    public override bool CanPickUpItems => false;
+    public override bool CanDropItems => false;
     public override Vector3? SpawnPosition => PositionProvider.GetNtfSpawnPosition();
     public override float? MaxHealth => 1500f;
     public override float? MaxHumeShield => 500f;
@@ -120,9 +122,6 @@ public sealed class Scp076 : CustomRole
 
     protected override void OnSpawned()
     {
-        SpecificFlagsManager.TryAddFlag(Player, SpecificFlagType.PickingDisabled);
-        SpecificFlagsManager.TryAddFlag(Player, SpecificFlagType.DroppingDisabled);
-
         AbilityBase.Give<AbsolutePowerAbility>(Player);
         AbilityBase.Give<GenerateWeaponAbility>(Player);
 
@@ -131,15 +130,6 @@ public sealed class Scp076 : CustomRole
         {
             omegaSevenPresent = HasLivingOmegaSeven();
         });
-    }
-
-    protected override void OnRemoved()
-    {
-        if (Player.IsSafePlayer())
-        {
-            SpecificFlagsManager.TryRemoveFlag(Player, SpecificFlagType.PickingDisabled);
-            SpecificFlagsManager.TryRemoveFlag(Player, SpecificFlagType.DroppingDisabled);
-        }
     }
 
     /// <summary>

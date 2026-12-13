@@ -11,6 +11,7 @@ using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.CustomEffects;
 using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
@@ -39,6 +40,8 @@ public sealed class Scp610 : CustomRole
     public override string CustomInfo => "<color=#C50000>SCP-610</color>";
     public override CustomTeam Team => CustomTeam.Get<ScpTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
+    public override bool CanPickUpItems => false;
+    public override bool CanDropItems => false;
     public override float? MaxHealth => 800f;
     public override Vector3? SpawnPosition =>
         Room.Get(RoomType.Hcz939)?.WorldPosition(Vector3.up * 0.65f);
@@ -73,9 +76,6 @@ public sealed class Scp610 : CustomRole
 
     protected override void OnSpawned()
     {
-        SpecificFlagsManager.TryAddFlag(Player, SpecificFlagType.PickingDisabled);
-        SpecificFlagsManager.TryAddFlag(Player, SpecificFlagType.DroppingDisabled);
-
         Player.Wear("scp-610", new WearOptions
         {
             Slot = "scp610-model",
@@ -83,15 +83,6 @@ public sealed class Scp610 : CustomRole
             ReplaceBody = true,
             Hitboxes = [new WearHitboxOptions()],
         });
-    }
-
-    protected override void OnRemoved()
-    {
-        if (Player.IsSafePlayer())
-        {
-            SpecificFlagsManager.TryRemoveFlag(Player, SpecificFlagType.PickingDisabled);
-            SpecificFlagsManager.TryRemoveFlag(Player, SpecificFlagType.DroppingDisabled);
-        }
     }
 
     private void OnScp1509Resurrecting(ResurrectingEventArgs ev)
@@ -111,7 +102,7 @@ public sealed class Scp610 : CustomRole
             return;
         }
 
-        if (ev.Player.HasFlag(SpecificFlagType.Infecting610))
+        if (ev.Player.IsEffectActive<Scp610Infection>())
         {
             ev.Amount /= AlreadyInfectedDamageDivisor;
             Player.ShowHint("<size=22>相手はすでに SCP-610 に感染しています！</size>", 2f);
@@ -126,12 +117,10 @@ public sealed class Scp610 : CustomRole
 
     private void InfectTarget(Player victim)
     {
-        if (!victim.IsSafePlayer() || victim.HasFlag(SpecificFlagType.Infecting610))
+        if (!victim.IsSafePlayer() || victim.IsEffectActive<Scp610Infection>())
             return;
 
-        SpecificFlagsManager.TryAddFlag(victim, SpecificFlagType.Infecting610);
-        victim.EnableEffect<Concussed>(255);
-        victim.EnableEffect<DamageReduction>(60);
+        victim.EnableEffect<Scp610Infection>();
 
         Player.ShowHint("<size=22><color=#ffee66><b>相手を感染させた！約 3 分後に同胞へ変異する！</b></color></size>", 4f);
         victim.ShowHint(
@@ -144,10 +133,10 @@ public sealed class Scp610 : CustomRole
             if (!target.IsSafePlayer() || !target.IsAlive || target.IsInTeam<ScpTeam>())
                 return;
 
-            if (!target.HasFlag(SpecificFlagType.Infecting610))
+            if (!target.IsEffectActive<Scp610Infection>())
                 return;
 
-            SpecificFlagsManager.TryRemoveFlag(target, SpecificFlagType.Infecting610);
+            target.DisableEffect<Scp610Infection>();
             Spawn<Scp610>(target, RoleSpawnFlags.AssignInventory);
         });
     }
@@ -162,20 +151,18 @@ public sealed class Scp610 : CustomRole
 }
 
 /// <summary>
-/// SCP-610 感染者に対する SCP-500 治療と、死亡/役職変更時の感染フラグ後始末を行います。
+/// SCP-610 感染者に対する SCP-500 治療を行います。感染状態は <see cref="Scp610Infection"/> が持ち、死亡・役職変更で自動的に外れます。
 /// </summary>
 public sealed class Scp610InfectionHandler : EventHandlerBase
 {
     public override void RegisterEvents()
     {
         PlayerHandlers.UsedItem += OnUsedItem;
-        PlayerHandlers.Died += OnDied;
         base.RegisterEvents();
     }
 
     public override void UnregisterEvents()
     {
-        PlayerHandlers.Died -= OnDied;
         PlayerHandlers.UsedItem -= OnUsedItem;
         base.UnregisterEvents();
     }
@@ -185,18 +172,10 @@ public sealed class Scp610InfectionHandler : EventHandlerBase
         if (!ev.Player.IsSafePlayer() || ev.Item?.Type != ItemType.SCP500)
             return;
 
-        if (!ev.Player.HasFlag(SpecificFlagType.Infecting610))
+        if (!ev.Player.IsEffectActive<Scp610Infection>())
             return;
 
-        SpecificFlagsManager.TryRemoveFlag(ev.Player, SpecificFlagType.Infecting610);
-        ev.Player.DisableEffect<Concussed>();
-        ev.Player.DisableEffect<DamageReduction>();
+        ev.Player.DisableEffect<Scp610Infection>();
         ev.Player.ShowHint("<size=24><color=#88ff88>SCP-500 により SCP-610 の感染が完治した！</color></size>", 4f);
-    }
-
-    private static void OnDied(DiedEventArgs ev)
-    {
-        if (ev.Player is not null && ev.Player.HasFlag(SpecificFlagType.Infecting610))
-            SpecificFlagsManager.TryRemoveFlag(ev.Player, SpecificFlagType.Infecting610);
     }
 }

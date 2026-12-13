@@ -38,9 +38,8 @@
   name: ラウンド開始時の状態リセット
   category: ラウンド開始
   source: EventHandler.OnRoundStarted
-  summary: ラウンド開始時にエフェクト偽同期とSpecificFlagを初期化し、全プレイヤーのロビーHintと古いHintを消す。
+  summary: ラウンド開始時にエフェクト偽同期を初期化し、全プレイヤーのロビーHintと古いHintを消す。
   details:
-    - 各プレイヤーのフラグも初期化される。
     - Pickupを一度UnSpawnしてから再Spawnする。
   tags: [round-start, reset]
 

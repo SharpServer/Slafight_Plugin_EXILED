@@ -3,6 +3,7 @@ using CustomPlayerEffects;
 using Exiled.API.Enums;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
+using InventorySystem.Items;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Features;
@@ -36,6 +37,7 @@ public sealed class Scp999 : CustomRole
     // OthersTeam は Victory=null のため、SCP-999 が生存していても勝敗を妨げない。
     public override CustomTeam Team => CustomTeam.Get<OthersTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
+    public override IReadOnlyCollection<ItemCategory> BlockedPickupCategories => [ItemCategory.Firearm];
     public override float? MaxHealth => 999f;
     public override string DeathSchematic => "Scp999Model";
     public override Vector3? SpawnPosition =>
@@ -60,7 +62,6 @@ public sealed class Scp999 : CustomRole
     protected override void OnSpawned()
     {
         Player.ClearInventory();
-        SpecificFlagsManager.TryAddFlag(Player, SpecificFlagType.GunsDisabled);
 
         Player.Wear("Scp999Model", new WearOptions
         {
@@ -70,12 +71,6 @@ public sealed class Scp999 : CustomRole
         });
 
         Scope.RunLoop(2f, HealNearbyPlayers);
-    }
-
-    protected override void OnRemoved()
-    {
-        if (Player.IsSafePlayer())
-            SpecificFlagsManager.TryRemoveFlag(Player, SpecificFlagType.GunsDisabled);
     }
 
     private void HealNearbyPlayers(Player self)

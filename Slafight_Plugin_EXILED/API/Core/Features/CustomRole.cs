@@ -151,6 +151,26 @@ public abstract class CustomRole : IPlayerOwn
     public virtual IReadOnlyList<RoleEffect> Effects => [];
 
     /// <summary>
+    /// アイテムを拾えるか。false ならすべての拾得を止めます。
+    /// </summary>
+    public virtual bool CanPickUpItems => true;
+
+    /// <summary>
+    /// <see cref="CanPickUpItems"/> が true のときでも拾えないアイテムカテゴリです。
+    /// </summary>
+    public virtual IReadOnlyCollection<ItemCategory> BlockedPickupCategories => [];
+
+    /// <summary>
+    /// アイテムを捨てられるか。
+    /// </summary>
+    public virtual bool CanDropItems => true;
+
+    /// <summary>
+    /// プレイヤーが設定した RP 名をネームプレートへ反映してよいか。運営役職などで名乗りを固定するときは false にします。
+    /// </summary>
+    public virtual bool AllowsRpName => true;
+
+    /// <summary>
     /// この役職の声の扱い (近接ボイスの可否と独自の伝達経路) です。
     /// </summary>
     public virtual RoleVoiceSettings Voice => RoleVoiceSettings.None;
@@ -674,6 +694,8 @@ public abstract class CustomRole : IPlayerOwn
         LabPlayerEvents.ChangedRole += OnChangedRole;
         PlayerHandlers.Left += OnLeft;
         PlayerHandlers.SpawningRagdoll += OnSpawningRagdoll;
+        PlayerHandlers.PickingUpItem += OnPickingUpItem;
+        PlayerHandlers.DroppingItem += OnDroppingItem;
         ServerHandlers.RestartingRound += RemoveAll;
     }
 
@@ -684,6 +706,8 @@ public abstract class CustomRole : IPlayerOwn
         LabPlayerEvents.ChangedRole -= OnChangedRole;
         PlayerHandlers.Left -= OnLeft;
         PlayerHandlers.SpawningRagdoll -= OnSpawningRagdoll;
+        PlayerHandlers.PickingUpItem -= OnPickingUpItem;
+        PlayerHandlers.DroppingItem -= OnDroppingItem;
         ServerHandlers.RestartingRound -= RemoveAll;
         globalEventsRegistered = false;
     }
@@ -705,6 +729,26 @@ public abstract class CustomRole : IPlayerOwn
     }
 
     private static void OnLeft(LeftEventArgs ev) => Remove(ev.Player);
+
+    /// <summary><see cref="CanPickUpItems"/> と <see cref="BlockedPickupCategories"/> を適用します。</summary>
+    private static void OnPickingUpItem(PickingUpItemEventArgs ev)
+    {
+        if (!ev.IsAllowed || ev.Pickup is null || Of(ev.Player) is not { } role) return;
+
+        if (role.CanPickUpItems && !role.BlockedPickupCategories.Contains(ev.Pickup.Category)) return;
+
+        ev.IsAllowed = false;
+        ev.Player.ShowHint("<size=18>あなたはこのアイテムを拾うことができません！</size>");
+    }
+
+    /// <summary><see cref="CanDropItems"/> を適用します。</summary>
+    private static void OnDroppingItem(DroppingItemEventArgs ev)
+    {
+        if (!ev.IsAllowed || Of(ev.Player) is not { CanDropItems: false }) return;
+
+        ev.IsAllowed = false;
+        ev.Player.ShowHint("<size=18>あなたはこのアイテムを捨てることができません！</size>");
+    }
 
     /// <summary>
     /// ラグドールは役職が外れる前に作られるので、死亡確定の合図としてここで死体モデルへ置き換えます。

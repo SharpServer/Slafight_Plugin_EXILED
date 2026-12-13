@@ -26,6 +26,7 @@ public sealed class HideAdmin : CustomRole
     public override string CustomInfo => "<color=#88ccff>[HIDE ADMIN]</color>";
     public override CustomTeam Team => CustomTeam.Get<ModeratorsTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
+    public override bool AllowsRpName => false;
 
     public override IReadOnlyList<ItemType> Items =>
     [
@@ -53,7 +54,6 @@ public sealed class HideAdmin : CustomRole
         Player.IsNoclipPermitted = true;
         Player.IsSpectatable = false;
         PlayerVisibilitySyncProvider.SetInvisible(Player, true);
-        SpecificFlagsManager.TryAddFlag(Player, SpecificFlagType.RPNameDisabled);
     }
 
     protected override void OnRemoved()
@@ -68,6 +68,5 @@ public sealed class HideAdmin : CustomRole
         PlayerVisibilitySyncProvider.SetInvisible(Player, false);
         Player.DisableEffect(EffectType.Invisible);
         Player.DisableEffect(EffectType.NightVision);
-        SpecificFlagsManager.TryRemoveFlag(Player, SpecificFlagType.RPNameDisabled);
     }
 }

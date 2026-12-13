@@ -94,7 +94,7 @@ public sealed class FifthistPriest : FifthistRole
     // 反ミーム保護中の相手には、司祭からのダメージを一切通さない。
     private void OnHurting(HurtingEventArgs ev)
     {
-        if (IsMine(ev.Attacker) && ev.Player.HasFlag(SpecificFlagType.AntiMemeEffectDisabled))
+        if (IsMine(ev.Attacker) && AntiMemeGoggle.IsProtecting(ev.Player))
             ev.IsAllowed = false;
     }
 }

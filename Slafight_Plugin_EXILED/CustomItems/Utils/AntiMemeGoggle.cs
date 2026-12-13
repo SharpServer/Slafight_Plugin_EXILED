@@ -1,3 +1,4 @@
+using System.Linq;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
@@ -51,17 +52,11 @@ public sealed class AntiMemeGoggle : CustomNvg
         base.UnregisterEvents();
     }
 
-    protected override void OnActivated(Player owner)
-    {
-        if (owner.IsSafePlayer())
-            SpecificFlagsManager.TryAddFlag(owner, SpecificFlagType.AntiMemeEffectDisabled);
-    }
-
-    protected override void OnDeactivated(Player? owner)
-    {
-        if (owner.IsSafePlayer())
-            SpecificFlagsManager.TryRemoveFlag(owner, SpecificFlagType.AntiMemeEffectDisabled);
-    }
+    /// <summary>
+    /// <paramref name="player"/> がこのゴーグルを装着していて、反ミーム影響から保護されているか。
+    /// </summary>
+    public static bool IsProtecting(Player? player) =>
+        player.IsSafePlayer() && player!.GetCustomItems<AntiMemeGoggle>().Any(goggle => goggle.IsActive);
 
     private void OnHurting(HurtingEventArgs ev)
     {

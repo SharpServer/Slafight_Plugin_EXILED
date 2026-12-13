@@ -24,7 +24,7 @@ public static class RPNameSetter
         string customName = BuildCustomName(player, input);
 
         // 役職側が RP 名を禁じている場合は記録だけして表示は変えない。
-        if (player.HasFlag(SpecificFlagType.RPNameDisabled))
+        if (CustomRole.Of(player) is { AllowsRpName: false })
             return;
 
         ApplyCustomName(player, customName);

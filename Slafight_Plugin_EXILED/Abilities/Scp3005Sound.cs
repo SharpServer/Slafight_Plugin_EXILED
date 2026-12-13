@@ -7,6 +7,7 @@ using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.CustomItems.Utils;
 using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
@@ -67,6 +68,6 @@ public sealed class Scp3005Sound : AbilityBase
 
     private IEnumerable<Player> Targets() => Player.List.Where(target =>
         target.IsSafePlayer() && target != Player && target.IsAlive &&
-        !target.HasFlag(SpecificFlagType.AntiMemeEffectDisabled) &&
+        !AntiMemeGoggle.IsProtecting(target) &&
         Vector3.Distance(target.Position, Player.Position) <= Range);
 }
