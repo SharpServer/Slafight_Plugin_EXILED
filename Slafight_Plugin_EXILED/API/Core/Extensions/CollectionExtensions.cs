@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Slafight_Plugin_EXILED.API.Core.Extensions;
 
 /// <summary>
-/// 新API層が使うコレクション補助です。
+/// コレクションの補助です。
 /// </summary>
 public static class CollectionExtensions
 {
@@ -79,5 +79,24 @@ public static class CollectionExtensions
         result.Shuffle(random);
 
         return result;
+    }
+
+    /// <summary>
+    /// 範囲外の添字を折り返して要素を返します (<c>-1</c> は末尾)。空なら例外。
+    /// </summary>
+    public static T GetLoopAt<T>(this IList<T> list, int index)
+    {
+        if (list is null)
+            throw new ArgumentNullException(nameof(list));
+
+        if (list.Count == 0)
+            throw new ArgumentException("list is empty", nameof(list));
+
+        index %= list.Count;
+
+        if (index < 0)
+            index += list.Count;
+
+        return list[index];
     }
 }

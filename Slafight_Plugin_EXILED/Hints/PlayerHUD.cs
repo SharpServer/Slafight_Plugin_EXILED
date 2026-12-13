@@ -1175,7 +1175,7 @@ public class PlayerHUD : EventHandlerBase
                 );
 
                 // カスタムアイテム情報
-                if (CustomItem.Is(currentItem.Serial, out CustomItem custom))
+                if (CustomItem.TryGet(currentItem.Serial, out CustomItem custom))
                 {
                     sb.AppendLine(
                         $"<color=#88ffcc>[CustomItem]</color> " +
@@ -1252,7 +1252,7 @@ public class PlayerHUD : EventHandlerBase
             foreach (var it in items)
             {
                 bool isCurrent = currentItem != null && it.Serial == currentItem.Serial;
-                bool isCItem   = CustomItem.Is(it.Serial, out _);
+                bool isCItem   = CustomItem.TryGet(it.Serial, out _);
                 string tag     = isCItem ? "<color=#88ffcc>[C]</color>" : "";
                 string cur     = isCurrent ? "<color=yellow>▶</color>" : "  ";
                 sb.Append($" {cur}{tag}{it.Type}");
@@ -1279,7 +1279,7 @@ public class PlayerHUD : EventHandlerBase
                     $"<color=#aaaaaa>Type:</color> {armor.Type}  " +
                     $"<color=#aaaaaa>Serial:</color> {armor.Serial}  " +
                     $"<color=#aaaaaa>Weight:</color> {armor.Weight:F2}" +
-                    (CustomItem.Is(armor.Serial, out CustomItem customArmor)
+                    (CustomItem.TryGet(armor.Serial, out CustomItem customArmor)
                         ? $"  <color=#88ffcc>[CustomItem]</color> {customArmor.GetType().Name}"
                         : string.Empty)
                 );

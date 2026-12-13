@@ -1,5 +1,6 @@
 using System;
 using Exiled.API.Features;
+using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.Extensions;
 

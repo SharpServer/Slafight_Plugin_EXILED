@@ -4,6 +4,7 @@ using System.Linq;
 using Exiled.API.Features;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.Extensions;
+using UnityEngine;
 
 using ExiledItem = Exiled.API.Features.Items.Item;
 using ExiledPickup = Exiled.API.Features.Pickups.Pickup;
@@ -38,17 +39,9 @@ public static class CustomItemExtensions
     /// <summary>何らかのカスタムアイテムかどうか。</summary>
     public static bool IsCustomItem(this ExiledItem item) => CustomItem.Of(item?.Serial ?? 0) is not null;
 
-    /// <summary>何らかのカスタムアイテムなら、そのインスタンスを返します。</summary>
-    public static bool IsCustomItem(this ExiledItem item, out CustomItem customItem) =>
-        item.TryGetCustomItem(out customItem);
-
     /// <summary>指定型のカスタムアイテムかどうか。派生型も真になります。</summary>
     public static bool IsCustomItem<T>(this ExiledItem item) where T : CustomItem =>
         CustomItem.Is<T>(item?.Serial ?? 0);
-
-    /// <summary>指定型のカスタムアイテムなら、型付けされたインスタンスを返します。</summary>
-    public static bool IsCustomItem<T>(this ExiledItem item, out T customItem) where T : CustomItem =>
-        item.TryGetCustomItem(out customItem);
 
     /// <summary>実行時に指定した型のカスタムアイテムかどうか。派生型も真になります。</summary>
     public static bool IsCustomItem(this ExiledItem item, Type customItemType) =>
@@ -75,17 +68,9 @@ public static class CustomItemExtensions
     /// <inheritdoc cref="IsCustomItem(ExiledItem)"/>
     public static bool IsCustomItem(this ExiledPickup pickup) => CustomItem.Of(pickup?.Serial ?? 0) is not null;
 
-    /// <inheritdoc cref="IsCustomItem(ExiledItem, out CustomItem)"/>
-    public static bool IsCustomItem(this ExiledPickup pickup, out CustomItem customItem) =>
-        pickup.TryGetCustomItem(out customItem);
-
     /// <inheritdoc cref="IsCustomItem{T}(ExiledItem)"/>
     public static bool IsCustomItem<T>(this ExiledPickup pickup) where T : CustomItem =>
         CustomItem.Is<T>(pickup?.Serial ?? 0);
-
-    /// <inheritdoc cref="IsCustomItem{T}(ExiledItem, out T)"/>
-    public static bool IsCustomItem<T>(this ExiledPickup pickup, out T customItem) where T : CustomItem =>
-        pickup.TryGetCustomItem(out customItem);
 
     /// <inheritdoc cref="IsCustomItem(ExiledItem, Type)"/>
     public static bool IsCustomItem(this ExiledPickup pickup, Type customItemType) =>
@@ -110,16 +95,8 @@ public static class CustomItemExtensions
     /// <inheritdoc cref="IsCustomItem(ExiledItem)"/>
     public static bool IsCustomItem(this LabItem item) => CustomItem.Of(item) is not null;
 
-    /// <inheritdoc cref="IsCustomItem(ExiledItem, out CustomItem)"/>
-    public static bool IsCustomItem(this LabItem item, out CustomItem customItem) =>
-        item.TryGetCustomItem(out customItem);
-
     /// <inheritdoc cref="IsCustomItem{T}(ExiledItem)"/>
     public static bool IsCustomItem<T>(this LabItem item) where T : CustomItem => CustomItem.Is<T>(item?.Serial ?? 0);
-
-    /// <inheritdoc cref="IsCustomItem{T}(ExiledItem, out T)"/>
-    public static bool IsCustomItem<T>(this LabItem item, out T customItem) where T : CustomItem =>
-        item.TryGetCustomItem(out customItem);
 
     /// <inheritdoc cref="IsCustomItem(ExiledItem, Type)"/>
     public static bool IsCustomItem(this LabItem item, Type customItemType) =>
@@ -142,17 +119,9 @@ public static class CustomItemExtensions
     /// <inheritdoc cref="IsCustomItem(ExiledItem)"/>
     public static bool IsCustomItem(this LabPickup pickup) => CustomItem.Of(pickup) is not null;
 
-    /// <inheritdoc cref="IsCustomItem(ExiledItem, out CustomItem)"/>
-    public static bool IsCustomItem(this LabPickup pickup, out CustomItem customItem) =>
-        pickup.TryGetCustomItem(out customItem);
-
     /// <inheritdoc cref="IsCustomItem{T}(ExiledItem)"/>
     public static bool IsCustomItem<T>(this LabPickup pickup) where T : CustomItem =>
         CustomItem.Is<T>(pickup?.Serial ?? 0);
-
-    /// <inheritdoc cref="IsCustomItem{T}(ExiledItem, out T)"/>
-    public static bool IsCustomItem<T>(this LabPickup pickup, out T customItem) where T : CustomItem =>
-        pickup.TryGetCustomItem(out customItem);
 
     /// <inheritdoc cref="IsCustomItem(ExiledItem, Type)"/>
     public static bool IsCustomItem(this LabPickup pickup, Type customItemType) =>
@@ -178,17 +147,9 @@ public static class CustomItemExtensions
     /// <summary>現在手に持っているものが何らかのカスタムアイテムかどうか。</summary>
     public static bool IsCurrentCustomItem(this Player player) => player?.CurrentItem.IsCustomItem() == true;
 
-    /// <summary>現在手に持っているものがカスタムアイテムなら、そのインスタンスを返します。</summary>
-    public static bool IsCurrentCustomItem(this Player player, out CustomItem customItem) =>
-        player.TryGetCurrentCustomItem(out customItem);
-
     /// <summary>現在手に持っているものが指定型のカスタムアイテムかどうか。</summary>
     public static bool IsCurrentCustomItem<T>(this Player player) where T : CustomItem =>
         player?.CurrentItem.IsCustomItem<T>() == true;
-
-    /// <summary>現在手に持っているものが指定型なら、型付けされたインスタンスを返します。</summary>
-    public static bool IsCurrentCustomItem<T>(this Player player, out T customItem) where T : CustomItem =>
-        player.TryGetCurrentCustomItem(out customItem);
 
     /// <summary>プレイヤーが所持している、追跡中のカスタムアイテムを列挙します。</summary>
     public static IEnumerable<CustomItem> GetCustomItems(this Player player) =>
@@ -231,14 +192,6 @@ public static class CustomItemExtensions
     public static bool HasCustomItem(this Player player, Type customItemType) =>
         player.GetCustomItems(customItemType).Any();
 
-    /// <summary>新しいカスタムアイテムをインベントリに付与します。失敗時は null。</summary>
-    public static T GiveCustomItem<T>(this Player player) where T : CustomItem, new() =>
-        player.IsSafePlayer() ? CustomItem.Give<T>(player) : null;
-
-    /// <summary>実行時に指定した型のカスタムアイテムを付与します。失敗時は null。</summary>
-    public static CustomItem GiveCustomItem(this Player player, Type customItemType) =>
-        player.IsSafePlayer() ? CustomItem.Give(customItemType, player) : null;
-
     /// <summary>指定した個体を所持していれば、破棄して追跡を終了します。</summary>
     public static bool RemoveCustomItem(this Player player, CustomItem customItem)
     {
@@ -278,4 +231,29 @@ public static class CustomItemExtensions
         player.IsSafePlayer()
             ? player.GetCustomItems(customItemType).ToArray().Count(item => player.RemoveCustomItem(item))
             : 0;
+
+    /// <summary>
+    /// 型でカスタムアイテムを渡します。インベントリが満杯なら足元に落とします。
+    /// </summary>
+    public static T GiveOrDrop<T>(this Player player) where T : CustomItem, new()
+    {
+        if (!player.IsSafePlayer()) return null;
+
+        return player.IsInventoryFull
+            ? CustomItem.Spawn<T>(player.Position + Vector3.up * 0.5f)
+            : CustomItem.Give<T>(player);
+    }
+
+    /// <summary>
+    /// 実行時に決めた型でカスタムアイテムを渡します。インベントリが満杯なら足元に落とします。
+    /// コマンドやマップデータのように、文字列から型を引いてくる経路で使います。
+    /// </summary>
+    public static CustomItem GiveOrDrop(this Player player, Type customItemType)
+    {
+        if (!player.IsSafePlayer() || customItemType is null) return null;
+
+        return player.IsInventoryFull
+            ? CustomItem.Spawn(customItemType, player.Position + Vector3.up * 0.5f)
+            : CustomItem.Give(customItemType, player);
+    }
 }

@@ -192,7 +192,7 @@ public sealed class ModerationEventsHandler : EventHandlerBase
             attackerId = attacker.UserId,
             victim = victim.Nickname,
             victimId = victim.UserId,
-            team = attacker.GetTeam()?.Name ?? attacker.Role.Side.ToString(),
+            team = CustomTeam.Of(attacker)?.Name ?? attacker.Role.Side.ToString(),
             damageType = ev.DamageHandler?.Type.ToString() ?? "Unknown",
         });
     }

@@ -29,24 +29,8 @@ public static class SchematicHelpers
         }
     }
 
-    public static void DestroySafe(this SchematicSpawnedEventArgs ev, float delay = 0f)
-    {
-        if (ev.Schematic == null || ev.Schematic.gameObject == null)
-            return;
-
-        if (delay <= 0f)
-        {
-            ev.Schematic.Destroy();
-        }
-        else
-        {
-            Timing.CallDelayed(delay, () =>
-            {
-                if (ev.Schematic != null && ev.Schematic.gameObject != null)
-                    ev.Schematic.Destroy();
-            });
-        }
-    }
+    public static void DestroySafe(this SchematicSpawnedEventArgs ev, float delay = 0f) =>
+        ev.Schematic.DestroySafe(delay);
 
     public static void DestroySafe(this SchematicObject schematic, float delay = 0f)
     {

@@ -11,6 +11,7 @@ using PlayerRoles.FirstPersonControl;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.CustomMaps;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using UnityObject = UnityEngine.Object;
 
@@ -1616,9 +1617,7 @@ public sealed class HitboxCommand : CommandBase
     private static string FormatColor(Color color)
     {
         var color32 = (Color32)color;
-        return color32.a == 255
-            ? $"#{color32.r:X2}{color32.g:X2}{color32.b:X2}"
-            : $"#{color32.r:X2}{color32.g:X2}{color32.b:X2}{color32.a:X2}";
+        return color32.a == 255 ? color32.ToHex() : color32.ToHexWithAlpha();
     }
 
     private static string FormatRemaining(HitboxDrawSession session)

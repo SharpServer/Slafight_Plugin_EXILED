@@ -524,7 +524,7 @@ public sealed class Scp035Item : CustomUsableItem
 
     internal static bool IsFoundationPersonnel(Player player)
     {
-        if (player.GetTeam() is { } team)
+        if (CustomTeam.Of(player) is { } team)
         {
             if (team is FoundationTeam or GuardTeam or ScientistTeam or O5Team)
                 return true;

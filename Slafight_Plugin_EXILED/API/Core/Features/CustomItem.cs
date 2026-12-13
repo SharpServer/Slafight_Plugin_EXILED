@@ -313,17 +313,6 @@ public abstract class CustomItem
     public static bool Is<T>(ushort serial) where T : CustomItem => Of(serial) is T;
 
     /// <summary>
-    /// このシリアルが何らかのカスタムアイテムなら、そのインスタンスを返します。
-    /// </summary>
-    public static bool Is(ushort serial, out CustomItem customItem) => TryGet(serial, out customItem);
-
-    /// <summary>
-    /// このシリアルが <typeparamref name="T"/> なら、型付けされたインスタンスを返します。
-    /// </summary>
-    public static bool Is<T>(ushort serial, out T customItem) where T : CustomItem =>
-        TryGet(serial, out customItem);
-
-    /// <summary>
     /// このシリアルが実行時に指定した型なら、そのインスタンスを返します。
     /// 派生型も一致します。
     /// </summary>
@@ -333,21 +322,9 @@ public abstract class CustomItem
         return customItemType is not null && customItem is not null && customItemType.IsInstanceOfType(customItem);
     }
 
-    /// <inheritdoc cref="Is(ushort, out CustomItem)"/>
-    public static bool Is(Item item, out CustomItem customItem) => TryGet(item, out customItem);
-
-    /// <inheritdoc cref="Is{T}(ushort, out T)"/>
-    public static bool Is<T>(Item item, out T customItem) where T : CustomItem => TryGet(item, out customItem);
-
     /// <inheritdoc cref="Is(ushort, Type, out CustomItem)"/>
     public static bool Is(Item item, Type customItemType, out CustomItem customItem) =>
         Is(item?.Serial ?? 0, customItemType, out customItem);
-
-    /// <inheritdoc cref="Is(ushort, out CustomItem)"/>
-    public static bool Is(Pickup pickup, out CustomItem customItem) => TryGet(pickup, out customItem);
-
-    /// <inheritdoc cref="Is{T}(ushort, out T)"/>
-    public static bool Is<T>(Pickup pickup, out T customItem) where T : CustomItem => TryGet(pickup, out customItem);
 
     /// <inheritdoc cref="Is(ushort, Type, out CustomItem)"/>
     public static bool Is(Pickup pickup, Type customItemType, out CustomItem customItem) =>

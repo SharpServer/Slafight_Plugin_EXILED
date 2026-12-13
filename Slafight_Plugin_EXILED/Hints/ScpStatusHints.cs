@@ -704,7 +704,7 @@ public class ScpStatusHints : EventHandlerBase
     private static void AppendScp079Status(StringBuilder sb, Scp079Role role)
     {
         var energyPercentage = role.MaxEnergy > 0f ? role.Energy / role.MaxEnergy : 0f;
-        var energyColor = StaticUtils.ToGradientColor(energyPercentage).ToHex();
+        var energyColor = ColorExtensions.ToGradientColor(energyPercentage).ToHex();
 
         sb.Append("[ENERGY: <color=")
             .Append(energyColor)
@@ -722,7 +722,7 @@ public class ScpStatusHints : EventHandlerBase
         sb.Append("[");
 
         var healthPercentage = player.MaxHealth > 0f ? player.Health / player.MaxHealth : 0f;
-        var healthColor = StaticUtils.ToGradientColor(healthPercentage).ToHex();
+        var healthColor = ColorExtensions.ToGradientColor(healthPercentage).ToHex();
 
         sb.Append("<color=")
             .Append(healthColor)
@@ -739,7 +739,7 @@ public class ScpStatusHints : EventHandlerBase
         sb.Append("(");
 
         var hsPercentage = player.HumeShield / player.MaxHumeShield;
-        var hsColor = StaticUtils.ToGradientColor(hsPercentage).ToHex();
+        var hsColor = ColorExtensions.ToGradientColor(hsPercentage).ToHex();
 
         sb.Append("<color=")
             .Append(hsColor)

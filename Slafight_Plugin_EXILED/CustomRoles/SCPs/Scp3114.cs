@@ -32,7 +32,7 @@ public sealed class Scp3114 : CustomRole
     public override RoleVoiceSettings Voice => RoleVoiceSettings.WithProximity();
 
     public override Vector3? SpawnPosition => ResolveSpawnRoom() is { } room
-        ? room.Position + room.Rotation * Hcz127Offset
+        ? room.WorldPosition(Hcz127Offset)
         : null;
 
     public override Quaternion? SpawnRotation => ResolveSpawnRoom()?.Rotation;
@@ -57,7 +57,7 @@ public sealed class Scp3114 : CustomRole
         if (spawnRoom is null)
             return;
 
-        Vector3 spawnPos = spawnRoom.Position + spawnRoom.Rotation * Hcz127Offset;
+        Vector3 spawnPos = spawnRoom.WorldPosition(Hcz127Offset);
         Quaternion spawnRot = spawnRoom.Rotation;
 
         Scope.Delay(0.25f, _ =>

@@ -8,6 +8,7 @@ using LabApi.Features.Wrappers;
 using PlayerRoles;
 using PlayerStatsSystem;
 using Slafight_Plugin_EXILED.API.Constants;
+using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.CustomItems.Keycards;

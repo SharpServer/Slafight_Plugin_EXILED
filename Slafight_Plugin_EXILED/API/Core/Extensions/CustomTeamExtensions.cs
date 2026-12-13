@@ -14,41 +14,6 @@ public static class CustomTeamExtensions
     private const string DefaultColor = "#FFFFFF";
 
     /// <summary>
-    /// このプレイヤーが属している陣営です。どこにも属していなければ null。
-    /// </summary>
-    public static CustomTeam GetTeam(this Player player) => CustomTeam.Of(player);
-
-    /// <summary>
-    /// このプレイヤーの陣営を <typeparamref name="T"/> として取ります。別の陣営なら null。
-    /// </summary>
-    public static T GetTeam<T>(this Player player) where T : CustomTeam => CustomTeam.Of(player) as T;
-
-    /// <summary>
-    /// 陣営に属していれば取り出します。
-    /// </summary>
-    public static bool TryGetTeam(this Player player, out CustomTeam team)
-    {
-        team = CustomTeam.Of(player);
-
-        return team is not null;
-    }
-
-    /// <summary>
-    /// <typeparamref name="T"/> に属していれば取り出します。
-    /// </summary>
-    public static bool TryGetTeam<T>(this Player player, out T team) where T : CustomTeam
-    {
-        team = CustomTeam.Of(player) as T;
-
-        return team is not null;
-    }
-
-    /// <summary>
-    /// 何らかの陣営に属しているかどうか。
-    /// </summary>
-    public static bool HasTeam(this Player player) => CustomTeam.Of(player) is not null;
-
-    /// <summary>
     /// <typeparamref name="T"/> に属しているかどうか。
     /// </summary>
     public static bool IsInTeam<T>(this Player player) where T : CustomTeam, new() =>
@@ -100,40 +65,15 @@ public static class CustomTeamExtensions
     }
 
     /// <summary>
-    /// 表示に使う陣営名です。陣営を持たなければ空文字。
-    /// </summary>
-    public static string GetTeamName(this Player player) => CustomTeam.Of(player)?.HudName ?? string.Empty;
-
-    /// <summary>
-    /// 表示に使う陣営色です。陣営を持たなければ白。
-    /// </summary>
-    public static string GetTeamColor(this Player player) => CustomTeam.Of(player).ColorOrDefault();
-
-    /// <summary>
     /// 陣営の表示色です。陣営が null でも白を返します。
     /// </summary>
-    public static string ColorOrDefault(this CustomTeam team) => team?.Color ?? DefaultColor;
+    private static string ColorOrDefault(this CustomTeam team) => team?.Color ?? DefaultColor;
 
     /// <summary>
     /// 陣営色で文字列を巻きます。陣営が null なら白で巻きます。
     /// </summary>
     public static string Colorize(this CustomTeam team, string text) =>
         $"<color={team.ColorOrDefault()}>{text}</color>";
-
-    /// <summary>
-    /// このプレイヤーがこの陣営に属するかどうか。陣営が null なら false。
-    /// </summary>
-    public static bool Contains(this CustomTeam team, Player player) => team is not null && team.Includes(player);
-
-    /// <summary>
-    /// 陣営の生存者数です。陣営が null なら 0。
-    /// </summary>
-    public static int CountAlive(this CustomTeam team) => team?.Members.Count() ?? 0;
-
-    /// <summary>
-    /// 陣営に生存者が残っているかどうか。
-    /// </summary>
-    public static bool HasMembers(this CustomTeam team) => team is not null && team.Members.Any();
 
     /// <summary>
     /// この陣営の生存者が持っているカスタム役職です。バニラ役職の生存者は含みません。
@@ -149,9 +89,4 @@ public static class CustomTeamExtensions
     public static IEnumerable<T> GetRoles<T>(this CustomTeam team) where T : CustomRole =>
         team.GetRoles().OfType<T>();
 
-    /// <summary>
-    /// 勝敗判定上おなじ側かどうか。どちらかが null なら false。
-    /// </summary>
-    public static bool IsSameSideAs(this CustomTeam team, CustomTeam other) =>
-        team is not null && team.IsSameSide(other);
 }
