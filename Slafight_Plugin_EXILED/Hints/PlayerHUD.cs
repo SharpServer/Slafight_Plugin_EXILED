@@ -16,6 +16,7 @@ using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using Hint = HintServiceMeow.Core.Models.Hints.Hint;
@@ -442,7 +443,23 @@ public class PlayerHUD : EventHandlerBase
             string roleText, teamText, objectiveText;
 
             // 役職が自分で名乗るものをそのまま読む。表示層は表を引かない。
-            if (CustomRole.Of(sourcePlayer) is { } customRole)
+            if (!ReferenceEquals(sourcePlayer.ReferenceHub, targetForHint.ReferenceHub) &&
+                Scp953DisguiseHelper.TryGetDisguise(sourcePlayer, out Scp953DisguiseInfo disguise))
+            {
+                CustomTeam? apparentTeam = disguise.TargetRole switch
+                {
+                    RoleTypeId.FacilityGuard => CustomTeam.Get<GuardTeam>(),
+                    RoleTypeId.ClassD => CustomTeam.Get<ClassDTeam>(),
+                    RoleTypeId.Scientist => CustomTeam.Get<ScientistTeam>(),
+                    _ when disguise.TargetTeam == Team.FoundationForces => CustomTeam.Get<FoundationTeam>(),
+                    _ when disguise.TargetTeam == Team.ChaosInsurgency => CustomTeam.Get<ChaosTeam>(),
+                    _ => null,
+                };
+                roleText = $"<color=#{ColorUtility.ToHtmlStringRGB(disguise.PrimaryColor)}>{disguise.DisplayName}</color>";
+                teamText = apparentTeam?.HudName ?? string.Empty;
+                objectiveText = apparentTeam?.Objective ?? string.Empty;
+            }
+            else if (CustomRole.Of(sourcePlayer) is { } customRole)
             {
                 roleText      = customRole.HudLabel;
                 teamText      = customRole.TeamLabel ?? customRole.Team?.HudName ?? string.Empty;
@@ -461,6 +478,19 @@ public class PlayerHUD : EventHandlerBase
         catch (Exception e)
         {
             Log.Debug($"[ApplyRoleInfo] Exception for {sourcePlayer?.Nickname}: {e.Message}");
+        }
+    }
+
+    internal void RefreshDisguisedSpectators(Player target)
+    {
+        foreach (var entry in _spectateTargets.ToArray())
+        {
+            if (entry.Value?.ReferenceHub != target.ReferenceHub)
+                continue;
+
+            Player? spectator = Player.Get(entry.Key);
+            if (IsPlayerValid(spectator))
+                ApplyRoleInfo(target, spectator);
         }
     }
 

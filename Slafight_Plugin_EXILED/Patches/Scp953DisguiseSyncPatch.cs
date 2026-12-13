@@ -3,6 +3,7 @@ using HarmonyLib;
 using Mirror;
 using PlayerRoles.PlayableScps.Scp953;
 using Slafight_Plugin_EXILED.ForceSystem;
+using Slafight_Plugin_EXILED.Hints;
 
 namespace Slafight_Plugin_EXILED.Patches;
 
@@ -25,6 +26,8 @@ internal static class Scp953DisguiseSyncPatch
         try
         {
             ForceDisguiseTracker.OnDisguiseChanged(owner);
+            if (Player.Get(owner) is { } player)
+                PlayerHUD.Instance?.RefreshDisguisedSpectators(player);
         }
         catch (System.Exception exception)
         {
