@@ -4,6 +4,7 @@ using System.Linq;
 using AdminToys;
 using CustomPlayerEffects;
 using Exiled.API.Features;
+using Exiled.API.Features.Doors;
 using Exiled.API.Features.Toys;
 using Interactables.Interobjects.DoorUtils;
 using LabApi.Events.Arguments.PlayerEvents;
@@ -62,6 +63,9 @@ public sealed class Scp035ChamberController : EventHandlerBase
     private const float CellMinY = -1f;
     private const float CellMaxY = 5f;
     private static readonly Vector3 CellCenterLocal = new(0f, 2f, 13f);
+    // ラウンド開始時 SCP-035 スポーン位置（台座 z=13 の正面・セル内 z=11.15、観察窓・セル扉側 -Z を向く）。
+    private static readonly Vector3 BreachPlayerSpawnLocal = new(0f, 0.1f, 11.15f);
+    private const float MaskSpawnRoundStartDelay = 0.6f;
 
     private static readonly Vector3 LeverInteractOffset = new(0f, 0.14f, 0.05f);
     private static readonly Vector3 PurgeInteractOffset = new(0f, 0.06f, 0f);
@@ -71,6 +75,10 @@ public sealed class Scp035ChamberController : EventHandlerBase
     private readonly Dictionary<int, ChamberInstance> chambers = new();
     private readonly Dictionary<uint, ToyBinding> toyBindings = new();
     private bool maskSpawnedThisRound;
+    private bool breachModeThisRound;
+    private uint pendingBreachPlayerNetId;
+    private Scp035Item? spawnedPedestalMask;
+    private CoroutineHandle roundStartMaskDelay;
 
     /// <summary>
     /// <c>Scp035Chamber</c> スキマティックが検出・バインドされた際に通知されます。
@@ -93,6 +101,7 @@ public sealed class Scp035ChamberController : EventHandlerBase
         MerSchematic.SchematicSpawned += OnSchematicSpawned;
         MerSchematic.SchematicDestroyed += OnSchematicDestroyed;
         ServerHandlers.RestartingRound += OnRestartingRound;
+        Scp035.SpawnedRole += OnScp035RoleSpawned;
 
         base.RegisterEvents();
     }
@@ -102,6 +111,7 @@ public sealed class Scp035ChamberController : EventHandlerBase
         MerSchematic.SchematicSpawned -= OnSchematicSpawned;
         MerSchematic.SchematicDestroyed -= OnSchematicDestroyed;
         ServerHandlers.RestartingRound -= OnRestartingRound;
+        Scp035.SpawnedRole -= OnScp035RoleSpawned;
 
         base.UnregisterEvents();
     }
@@ -114,14 +124,46 @@ public sealed class Scp035ChamberController : EventHandlerBase
 
     protected override void OnDisposed()
     {
+        KillRoundStartDelay();
         ClearAllInstances();
         maskSpawnedThisRound = false;
+        breachModeThisRound = false;
+        pendingBreachPlayerNetId = 0;
+        spawnedPedestalMask = null;
         base.OnDisposed();
     }
 
     public override void OnServerRoundStarted()
     {
-        TrySpawnMaskForRound();
+        if (TryFindRoundStartScp035Player(out ExiledPlayer? scp035))
+        {
+            ActivateBreachForPlayer(scp035);
+            return;
+        }
+
+        // FirstRolesHandler との実行順序差を吸収するため、短い遅延後に再判定してから仮面をスポーンする。
+        KillRoundStartDelay();
+        roundStartMaskDelay = Timing.CallDelayed(MaskSpawnRoundStartDelay, () =>
+        {
+            roundStartMaskDelay = default;
+            if (!Round.IsStarted || Round.IsEnded)
+                return;
+
+            if (breachModeThisRound || TryFindRoundStartScp035Player(out ExiledPlayer? lateScp035))
+            {
+                if (!breachModeThisRound && TryFindRoundStartScp035Player(out ExiledPlayer? found))
+                    ActivateBreachForPlayer(found);
+                return;
+            }
+
+            foreach (ChamberInstance chamber in chambers.Values)
+            {
+                if (chamber.IsValid)
+                    chamber.EnsureInitialLockedState();
+            }
+
+            TrySpawnMaskForRound();
+        });
     }
 
     public override void OnPlayerSearchedToy(PlayerSearchedToyEventArgs ev)
@@ -159,9 +201,22 @@ public sealed class Scp035ChamberController : EventHandlerBase
         if (ev.Schematic == null || !string.Equals(ev.Name, SchematicName, StringComparison.OrdinalIgnoreCase))
             return;
 
-        BindSchematic(ev.Schematic);
+        ChamberInstance bound = BindSchematic(ev.Schematic);
 
-        if (Round.IsStarted && !Round.IsEnded)
+        if (breachModeThisRound || TryFindRoundStartScp035Player(out _))
+        {
+            ExiledPlayer? breachPlayer = ResolvePendingBreachPlayer();
+            if (breachPlayer == null)
+                TryFindRoundStartScp035Player(out breachPlayer);
+
+            breachModeThisRound = true;
+            bound.EnterBreachState(breachPlayer);
+            if (breachPlayer != null)
+                pendingBreachPlayerNetId = 0;
+            return;
+        }
+
+        if (Round.IsStarted && !Round.IsEnded && !roundStartMaskDelay.IsRunning)
             TrySpawnMaskForRound();
     }
 
@@ -175,8 +230,94 @@ public sealed class Scp035ChamberController : EventHandlerBase
 
     private void OnRestartingRound()
     {
+        KillRoundStartDelay();
         maskSpawnedThisRound = false;
+        breachModeThisRound = false;
+        pendingBreachPlayerNetId = 0;
+        spawnedPedestalMask = null;
         ClearAllInstances();
+    }
+
+    private void OnScp035RoleSpawned(ExiledPlayer player, bool isRoundStartBreach)
+    {
+        if (!isRoundStartBreach || player == null || !player.IsSafePlayer())
+            return;
+
+        ActivateBreachForPlayer(player);
+    }
+
+    private void ActivateBreachForPlayer(ExiledPlayer? player)
+    {
+        breachModeThisRound = true;
+        KillRoundStartDelay();
+        DestroySpawnedPedestalMask();
+
+        uint netId = player != null && player.IsSafePlayer() ? player.GetNetId() : 0;
+        bool teleported = false;
+
+        foreach (ChamberInstance chamber in new List<ChamberInstance>(chambers.Values))
+        {
+            if (!chamber.IsValid)
+                continue;
+
+            chamber.EnterBreachState(!teleported ? player : null);
+            if (player != null)
+                teleported = true;
+        }
+
+        pendingBreachPlayerNetId = teleported ? 0 : netId;
+    }
+
+    private ExiledPlayer? ResolvePendingBreachPlayer()
+    {
+        if (pendingBreachPlayerNetId == 0)
+            return null;
+
+        ExiledPlayer? player = ExiledPlayer.Get(pendingBreachPlayerNetId);
+        if (player == null || !player.IsSafePlayer() || !player.IsAlive || !CustomRole.Is<Scp035>(player))
+            return null;
+
+        return player;
+    }
+
+    private void DestroySpawnedPedestalMask()
+    {
+        if (spawnedPedestalMask == null)
+            return;
+
+        try
+        {
+            if (spawnedPedestalMask.Pickup != null)
+                spawnedPedestalMask.Destroy();
+        }
+        catch
+        {
+            // 既に取得・破棄済みの場合は無視する。
+        }
+
+        spawnedPedestalMask = null;
+    }
+
+    private void KillRoundStartDelay()
+    {
+        if (roundStartMaskDelay.IsRunning)
+            Timing.KillCoroutines(roundStartMaskDelay);
+        roundStartMaskDelay = default;
+    }
+
+    private static bool TryFindRoundStartScp035Player(out ExiledPlayer? scp035)
+    {
+        foreach (ExiledPlayer player in ExiledPlayer.List)
+        {
+            if (player.IsSafePlayer() && player.IsAlive && CustomRole.Is<Scp035>(player))
+            {
+                scp035 = player;
+                return true;
+            }
+        }
+
+        scp035 = null;
+        return false;
     }
 
     private void ScanLoadedSchematics()
@@ -200,17 +341,18 @@ public sealed class Scp035ChamberController : EventHandlerBase
         }
     }
 
-    private void BindSchematic(SchematicObject schematic)
+    private ChamberInstance BindSchematic(SchematicObject schematic)
     {
         int id = schematic.GetInstanceID();
         if (chambers.ContainsKey(id))
             UnbindSchematic(id);
 
         var instance = new ChamberInstance(schematic, id);
-        instance.Initialize(RegisterToy);
+        instance.Initialize(RegisterToy, startLocked: !breachModeThisRound);
         chambers[id] = instance;
         ActiveChambers[id] = schematic;
         NotifyChamberBound(schematic);
+        return instance;
     }
 
     private void UnbindSchematic(int schematicInstanceId)
@@ -272,7 +414,7 @@ public sealed class Scp035ChamberController : EventHandlerBase
 
     private void TrySpawnMaskForRound()
     {
-        if (maskSpawnedThisRound || HasExistingMaskOrRole())
+        if (breachModeThisRound || maskSpawnedThisRound || HasExistingMaskOrRole())
             return;
 
         foreach (ChamberInstance chamber in chambers.Values)
@@ -280,11 +422,18 @@ public sealed class Scp035ChamberController : EventHandlerBase
             if (!chamber.IsValid)
                 continue;
 
-            if (!chamber.TryGetMaskAnchorPosition(out Vector3 anchorPosition))
+            if (!chamber.TryGetMaskAnchorTransform(out Vector3 anchorPosition, out Quaternion anchorRotation))
                 continue;
 
-            if (Scp035Item.SpawnDetachedMask(anchorPosition, formerWearer: null, blockFormerWearer: false) != null)
+            Scp035Item? mask = Scp035Item.SpawnDetachedMask(
+                anchorPosition,
+                formerWearer: null,
+                blockFormerWearer: false,
+                rotation: anchorRotation,
+                verticalOffset: 0.05f);
+            if (mask != null)
             {
+                spawnedPedestalMask = mask;
                 maskSpawnedThisRound = true;
                 return;
             }
@@ -339,6 +488,7 @@ public sealed class Scp035ChamberController : EventHandlerBase
         private Animator? purgeAnimator;
         private LeverVisual? shutterLeverVisual;
         private CoroutineHandle purgeCoroutine;
+        private CoroutineHandle deferredStateCoroutine;
         private bool manualLockdown;
         private bool purgeLockdown;
         private float purgeCooldownUntil;
@@ -356,7 +506,7 @@ public sealed class Scp035ChamberController : EventHandlerBase
         private string PurgeSoundId => $"scp035_purge_{SchematicInstanceId}";
         private string LeverSoundId => $"scp035_lever_{SchematicInstanceId}";
 
-        public void Initialize(Action<uint, ChamberInstance, InteractableKind> registerToy)
+        public void Initialize(Action<uint, ChamberInstance, InteractableKind> registerToy, bool startLocked)
         {
             EnsureRoomWaypoint();
             maskAnchor = schematic.FindBlock("Anchor_Mask", allowPartial: false);
@@ -384,17 +534,118 @@ public sealed class Scp035ChamberController : EventHandlerBase
                 "収容セル パージボタン",
                 InteractableKind.PurgeButton,
                 registerToy);
+
+            // 通常ラウンド開始時は封鎖レバー ON（Door_Cell ロック済み）で開始する。
+            manualLockdown = startLocked;
+            shutterLeverVisual?.SetLocked(manualLockdown);
+            ApplyCellLock(forceClose: manualLockdown);
+
+            // UsefulDoor / LabApiDoor の初期化が次フレームになる場合へ備えて 1 度だけ再適用する。
+            ScheduleDeferredDoorSync(breachOpen: !startLocked);
         }
 
-        public bool TryGetMaskAnchorPosition(out Vector3 position)
+        public void EnsureInitialLockedState()
+        {
+            if (!IsValid)
+                return;
+
+            manualLockdown = true;
+            shutterLeverVisual?.SetLocked(true);
+            ApplyCellLock(forceClose: true);
+        }
+
+        public void EnterBreachState(ExiledPlayer? scp035Player)
+        {
+            if (!IsValid)
+                return;
+
+            EnsureRoomWaypoint();
+            manualLockdown = false;
+            shutterLeverVisual?.SetLocked(false);
+            ApplyCellLock(forceClose: false);
+            OpenCellAndAirlockDoors(instant: true);
+            ScheduleDeferredDoorSync(breachOpen: true);
+
+            if (scp035Player != null && scp035Player.IsSafePlayer() && scp035Player.IsAlive)
+            {
+                Vector3 spawnWorldPos = schematic.transform.TransformPoint(BreachPlayerSpawnLocal);
+                Quaternion spawnWorldRot = schematic.transform.rotation * Quaternion.Euler(0f, 180f, 0f);
+                uint netId = scp035Player.GetNetId();
+
+                scp035Player.Position = spawnWorldPos;
+                scp035Player.Rotation = spawnWorldRot;
+
+                // SpawnSet 直後のロール初期化で位置が上書きされるケースに備え、1 フレーム後にも補正する。
+                Timing.CallDelayed(0.15f, () =>
+                {
+                    if (!IsValid)
+                        return;
+
+                    if (ExiledPlayer.Get(netId) is { } p && p.IsSafePlayer() && p.IsAlive && CustomRole.Is<Scp035>(p))
+                    {
+                        p.Position = spawnWorldPos;
+                        p.Rotation = spawnWorldRot;
+                    }
+                });
+            }
+        }
+
+        private void ScheduleDeferredDoorSync(bool breachOpen)
+        {
+            if (deferredStateCoroutine.IsRunning)
+                Timing.KillCoroutines(deferredStateCoroutine);
+
+            deferredStateCoroutine = Timing.CallDelayed(0.35f, () =>
+            {
+                deferredStateCoroutine = default;
+                if (!IsValid)
+                    return;
+
+                if (breachOpen)
+                {
+                    manualLockdown = false;
+                    shutterLeverVisual?.SetLocked(false);
+                    ApplyCellLock(forceClose: false);
+                    OpenCellAndAirlockDoors(instant: true);
+                }
+                else
+                {
+                    shutterLeverVisual?.SetLocked(manualLockdown);
+                    ApplyCellLock(forceClose: manualLockdown);
+                }
+            });
+        }
+
+        private void OpenCellAndAirlockDoors(bool instant)
+        {
+            UsefulDoor? cellDoor = FindCellDoor();
+            if (cellDoor != null)
+            {
+                cellDoor.IsLocked = false;
+                cellDoor.ForceOpen(instant);
+            }
+
+            foreach (SchematicDoorObject doorObj in schematic.GetComponentsInChildren<SchematicDoorObject>(true))
+            {
+                if (doorObj?.DoorGameObject == null)
+                    continue;
+
+                if (Door.Get(doorObj.DoorGameObject) is { } exiledDoor)
+                    exiledDoor.IsOpen = true;
+            }
+        }
+
+        public bool TryGetMaskAnchorTransform(out Vector3 position, out Quaternion rotation)
         {
             if (maskAnchor != null)
             {
                 position = maskAnchor.transform.position;
+                rotation = maskAnchor.transform.rotation;
                 return true;
             }
 
             position = Vector3.zero;
+            rotation = Quaternion.identity;
             return false;
         }
 
@@ -502,6 +753,10 @@ public sealed class Scp035ChamberController : EventHandlerBase
 
                 roomWaypoint = null;
             }
+
+            if (deferredStateCoroutine.IsRunning)
+                Timing.KillCoroutines(deferredStateCoroutine);
+            deferredStateCoroutine = default;
 
             if (purgeCoroutine.IsRunning)
                 Timing.KillCoroutines(purgeCoroutine);

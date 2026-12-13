@@ -489,7 +489,12 @@ public sealed class Scp035Item : CustomUsableItem
     }
 
     /// <summary>非覚醒時の解除や死亡時に、引き続き拾得可能な笑顔の仮面を床へ落とします。</summary>
-    public static Scp035Item? SpawnDetachedMask(Vector3 position, Player? formerWearer, bool blockFormerWearer)
+    public static Scp035Item? SpawnDetachedMask(
+        Vector3 position,
+        Player? formerWearer,
+        bool blockFormerWearer,
+        Quaternion? rotation = null,
+        float verticalOffset = 0.2f)
     {
         EnsureRoundCleanup();
 
@@ -500,7 +505,7 @@ public sealed class Scp035Item : CustomUsableItem
                 DetachedWearerNetIds.Add(netId);
         }
 
-        return CustomItem.Spawn<Scp035Item>(position + Vector3.up * 0.2f);
+        return CustomItem.Spawn<Scp035Item>(position + Vector3.up * verticalOffset, rotation);
     }
 
     /// <summary>覚醒後 SCP-035 が倒された際に、触っても何も起きない完全無力化の悲しい仮面を床へ落とします。</summary>

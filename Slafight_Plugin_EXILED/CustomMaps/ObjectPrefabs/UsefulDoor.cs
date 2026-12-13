@@ -222,6 +222,70 @@ public sealed class UsefulDoor : UsefulDoorObject
         return UDoorInteractionResult.Success;
     }
 
+    /// <summary>ロック状態や開閉中にかかわらず扉を強制的に開きます。</summary>
+    public void ForceOpen(bool instant = false)
+    {
+        if (Marker == null)
+            return;
+
+        if (animation.IsRunning)
+        {
+            Timing.KillCoroutines(animation);
+            animation = default;
+        }
+
+        if (IsOpen && !IsTransitioning && currentProgress >= 0.9999f)
+            return;
+
+        if (OverrideAnimatorId != 0 && (!overrideReady || overrideAnimator == null))
+        {
+            IsTransitioning = false;
+            IsOpen = true;
+            return;
+        }
+
+        if (instant || AnimationDuration <= 0f)
+        {
+            IsTransitioning = false;
+            IsOpen = true;
+            SetAnimationProgress(true, 1f);
+            return;
+        }
+
+        IsTransitioning = true;
+        animation = Timing.RunCoroutine(AnimateForceOpen(Mathf.Clamp01(currentProgress)));
+    }
+
+    private IEnumerator<float> AnimateForceOpen(float startProgress)
+    {
+        float duration = Mathf.Max(0f, AnimationDuration) * (OverrideAnimatorId == 0 ? (1f - startProgress) : 1f);
+        float start = Time.time;
+        while (Marker != null && duration > 0f && Time.time - start < duration)
+        {
+            float t = Mathf.Clamp01((Time.time - start) / duration);
+            if (OverrideAnimatorId == 0)
+            {
+                float eased = Mathf.SmoothStep(0f, 1f, t);
+                SetProgress(Mathf.Lerp(startProgress, 1f, eased));
+            }
+            else
+            {
+                SetAnimationProgress(true, t);
+            }
+
+            yield return Timing.WaitForOneFrame;
+        }
+
+        if (Marker != null)
+        {
+            IsOpen = true;
+            SetAnimationProgress(true, 1f);
+        }
+
+        IsTransitioning = false;
+        animation = default;
+    }
+
     /// <summary>ロック状態や開閉中にかかわらず扉を強制的に閉じます。</summary>
     public void ForceClose()
     {

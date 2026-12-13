@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AdminToys;
 using Exiled.API.Enums;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Map;
@@ -74,7 +75,10 @@ internal static class Scp049SedationGauge
     {
         public Vector3 Position;
         public float Ends;
+        public float VisualEnds;
         public SchematicObject Visual;
+        public LightSourceToy Light;
+        public float InitialLightIntensity;
     }
     private static readonly Dictionary<uint, Session> Sessions = new();
     private static readonly List<Area> Areas = new();
@@ -87,8 +91,17 @@ internal static class Scp049SedationGauge
             RoundScope.Current.RunLoop(0.25f, Tick);
             RoundScope.Current.OnEnd(Clear);
         }
-        var area = new Area { Position = point, Ends = Time.time + 12f };
-        try { SchematicSpawner.TrySpawnMovable("Fx_LavenderMist", point, Vector3.zero, out area.Visual); }
+        float now = Time.time;
+        var area = new Area { Position = point, Ends = now + 12f, VisualEnds = now + 12.6f };
+        try
+        {
+            if (SchematicSpawner.TrySpawnMovable("Fx_LavenderMist", point, Vector3.zero, out area.Visual) && area.Visual != null)
+            {
+                area.Light = area.Visual.GetComponentInChildren<LightSourceToy>(true);
+                if (area.Light != null)
+                    area.InitialLightIntensity = area.Light.NetworkLightIntensity;
+            }
+        }
         catch (Exception e) { Log.Debug($"ラベンダーの霧を生成できません: {e.Message}"); }
         Areas.Add(area);
         foreach (Player player in Player.List.ToArray())
@@ -112,10 +125,22 @@ internal static class Scp049SedationGauge
     private static void Tick()
     {
         float now = Time.time;
-        foreach (Area area in Areas.Where(a => now >= a.Ends).ToArray())
+        foreach (Area area in Areas.ToArray())
         {
-            area.Visual?.Destroy();
-            Areas.Remove(area);
+            if (now >= area.VisualEnds)
+            {
+                if (area.Visual != null)
+                    area.Visual.Destroy();
+                Areas.Remove(area);
+                continue;
+            }
+
+            // 終盤 2 秒間で霧のライトを滑らかにフェードアウトさせる（パーティクル側も 10s で放出終了し自然消滅する）
+            if (area.Light != null && now >= area.Ends - 2f)
+            {
+                float t = Mathf.Clamp01((area.Ends - now) / 2f);
+                area.Light.NetworkLightIntensity = area.InitialLightIntensity * t;
+            }
         }
         var valid = Player.List.Where(Valid).ToArray();
         foreach (uint id in Sessions.Keys.ToArray())
@@ -125,6 +150,7 @@ internal static class Scp049SedationGauge
             float rate = 0f;
             foreach (Area area in Areas)
             {
+                if (now >= area.Ends) continue;
                 float distance = Vector3.Distance(player.Position, area.Position);
                 if (distance <= 4f) rate += 5f + 5f * (1f - distance / 4f);
             }

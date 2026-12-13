@@ -36,7 +36,8 @@ namespace Slafight_Plugin_EXILED.CustomMaps.Features.Rooms;
 public sealed class EzUpperArmoryController : EventHandlerBase
 {
     private const string SchematicName = "EzUpperArmory";
-    private const float SpawnHeightOffset = 0.06f;
+    private const float SpawnHeightOffset = 0.025f;
+    private const float PhysicsSpawnDelaySeconds = 0.15f;
     private const float RoomWaypointPriority = 2f;
     private static readonly Vector3 RoomWaypointLocalCenter = new(0f, 1.5f, 5.5f);
     private const float ArmorInteractDuration = 0.25f;
@@ -52,22 +53,52 @@ public sealed class EzUpperArmoryController : EventHandlerBase
         new("Spawn_ContainmentCase", typeof(ContainmentCase), 0.25f),
     ];
 
-    private static readonly FixedPickupEntry[] FixedPickupTable =
+    private static readonly FixedPickupEntry[] WallGunTable =
     [
-        // 壁掛け銃 4 丁（Pegboard）
+        // 壁掛け銃 4 丁（Pegboard 2段フック）
         new("Anchor_WallGun_1", ItemType.GunCOM18),
         new("Anchor_WallGun_2", ItemType.GunFSP9),
         new("Anchor_WallGun_3", ItemType.GunCrossvec),
         new("Anchor_WallGun_4", ItemType.GunE11SR),
-        // 弾薬棚 4 段（Supplies）
-        new("Anchor_Ammo_9mm_1", ItemType.Ammo9x19),
-        new("Anchor_Ammo_9mm_2", ItemType.Ammo9x19),
-        new("Anchor_Ammo_556_1", ItemType.Ammo556x45),
-        new("Anchor_Ammo_556_2", ItemType.Ammo556x45),
-        new("Anchor_Ammo_12ga_1", ItemType.Ammo12gauge),
-        new("Anchor_Ammo_12ga_2", ItemType.Ammo12gauge),
-        new("Anchor_Ammo_762_1", ItemType.Ammo762x39),
-        new("Anchor_Ammo_762_2", ItemType.Ammo762x39),
+    ];
+
+    private static readonly PhysicsPickupEntry[] PhysicsPickupTable =
+    [
+        // 弾薬棚 4 段 × 6 個（各オープンビンに 3 個ずつ物理落下させて自然に収める）
+        new("Anchor_Ammo_9mm_1", ItemType.Ammo9x19, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_9mm_2", ItemType.Ammo9x19, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_9mm_3", ItemType.Ammo9x19, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_9mm_4", ItemType.Ammo9x19, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_9mm_5", ItemType.Ammo9x19, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_9mm_6", ItemType.Ammo9x19, jitterXZ: 0.02f, randomYaw: true),
+
+        new("Anchor_Ammo_556_1", ItemType.Ammo556x45, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_556_2", ItemType.Ammo556x45, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_556_3", ItemType.Ammo556x45, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_556_4", ItemType.Ammo556x45, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_556_5", ItemType.Ammo556x45, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_556_6", ItemType.Ammo556x45, jitterXZ: 0.02f, randomYaw: true),
+
+        new("Anchor_Ammo_12ga_1", ItemType.Ammo12gauge, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_12ga_2", ItemType.Ammo12gauge, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_12ga_3", ItemType.Ammo12gauge, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_12ga_4", ItemType.Ammo12gauge, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_12ga_5", ItemType.Ammo12gauge, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_12ga_6", ItemType.Ammo12gauge, jitterXZ: 0.02f, randomYaw: true),
+
+        new("Anchor_Ammo_762_1", ItemType.Ammo762x39, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_762_2", ItemType.Ammo762x39, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_762_3", ItemType.Ammo762x39, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_762_4", ItemType.Ammo762x39, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_762_5", ItemType.Ammo762x39, jitterXZ: 0.02f, randomYaw: true),
+        new("Anchor_Ammo_762_6", ItemType.Ammo762x39, jitterXZ: 0.02f, randomYaw: true),
+
+        // 作業台（Workbench）上の実ピックアップ
+        new("Anchor_Bench_Firearm", ItemType.GunFSP9, jitterXZ: 0f, randomYaw: false),
+        new("Anchor_Bench_Ammo1", ItemType.Ammo9x19, jitterXZ: 0f, randomYaw: false),
+        new("Anchor_Bench_Ammo2", ItemType.Ammo9x19, jitterXZ: 0f, randomYaw: false),
+        new("Anchor_Bench_Radio", ItemType.Radio, jitterXZ: 0f, randomYaw: false),
+        new("Anchor_Bench_Flashlight", ItemType.Flashlight, jitterXZ: 0f, randomYaw: false),
     ];
 
     private readonly Dictionary<int, ArmoryInstance> armories = new();
@@ -275,8 +306,8 @@ public sealed class EzUpperArmoryController : EventHandlerBase
             CustomItem.Spawn(entry.ItemType, spawnPos, anchor.transform.rotation);
         }
 
-        // 2. 壁掛け銃 & 弾薬（重力無効・固定 Pickup）
-        foreach (FixedPickupEntry entry in FixedPickupTable)
+        // 2. 壁掛け銃（重力無効・固定 Pickup）
+        foreach (FixedPickupEntry entry in WallGunTable)
         {
             SchematicBlock? anchor = instance.Schematic.FindBlock(entry.AnchorName, allowPartial: false);
             if (anchor == null)
@@ -290,12 +321,48 @@ public sealed class EzUpperArmoryController : EventHandlerBase
 
             FreezePickupInPlace(pickup, pos, rot);
             // 物理初期化直後に重力が戻らないよう 1 フレーム後にも再固定する。
-            Timing.CallDelayed(0.1f, () =>
+            instance.TrackCoroutine(Timing.CallDelayed(0.1f, () =>
             {
-                if (pickup.Base != null && pickup.IsSpawned)
+                if (instance.IsValid && pickup.Base != null && pickup.IsSpawned)
                     FreezePickupInPlace(pickup, pos, rot);
-            });
+            }));
         }
+
+        // 3. 弾薬棚 & 作業台の通常物理ピックアップ（静的 Waypoint 確立後に自然落下させてビン／マットへ落ち着かせる）
+        instance.TrackCoroutine(Timing.CallDelayed(PhysicsSpawnDelaySeconds, () =>
+        {
+            if (!instance.IsValid || !Round.IsStarted || Round.IsEnded)
+                return;
+
+            instance.EnsureRoomWaypoint();
+            foreach (PhysicsPickupEntry entry in PhysicsPickupTable)
+            {
+                SchematicBlock? anchor = instance.Schematic.FindBlock(entry.AnchorName, allowPartial: false);
+                if (anchor == null)
+                    continue;
+
+                Vector3 pos = anchor.transform.position;
+                if (entry.JitterXZ > 0f)
+                {
+                    pos += new Vector3(
+                        UnityEngine.Random.Range(-entry.JitterXZ, entry.JitterXZ),
+                        0f,
+                        UnityEngine.Random.Range(-entry.JitterXZ, entry.JitterXZ));
+                }
+
+                Quaternion rot = anchor.transform.rotation;
+                if (entry.RandomYaw)
+                    rot *= Quaternion.Euler(0f, UnityEngine.Random.Range(-25f, 25f), 0f);
+
+                Pickup? pickup = Pickup.CreateAndSpawn(entry.ItemType, pos, rot);
+                if (pickup?.Rigidbody is { } rb)
+                {
+                    rb.isKinematic = false;
+                    rb.useGravity = true;
+                    rb.WakeUp();
+                }
+            }
+        }));
     }
 
     private static void FreezePickupInPlace(Pickup pickup, Vector3 pos, Quaternion rot)
@@ -339,6 +406,22 @@ public sealed class EzUpperArmoryController : EventHandlerBase
 
         public string AnchorName { get; }
         public ItemType ItemType { get; }
+    }
+
+    private readonly struct PhysicsPickupEntry
+    {
+        public PhysicsPickupEntry(string anchorName, ItemType itemType, float jitterXZ, bool randomYaw)
+        {
+            AnchorName = anchorName;
+            ItemType = itemType;
+            JitterXZ = jitterXZ;
+            RandomYaw = randomYaw;
+        }
+
+        public string AnchorName { get; }
+        public ItemType ItemType { get; }
+        public float JitterXZ { get; }
+        public bool RandomYaw { get; }
     }
 
     private readonly struct ArmorStandBinding
@@ -406,6 +489,7 @@ public sealed class EzUpperArmoryController : EventHandlerBase
     private sealed class ArmoryInstance
     {
         private readonly List<ArmorStandSlot> armorStands = new();
+        private readonly List<CoroutineHandle> coroutines = new();
         private Waypoint? roomWaypoint;
         private bool promotedWholeSchematic;
 
@@ -414,6 +498,8 @@ public sealed class EzUpperArmoryController : EventHandlerBase
         public SchematicObject Schematic { get; }
         public bool IsValid => Schematic != null;
         public bool LootSpawnedThisRound { get; set; }
+
+        public void TrackCoroutine(CoroutineHandle handle) => coroutines.Add(handle);
 
         /// <summary>
         /// 上空配置（例: 1040, 295, 960）で PickupStandardPhysics の RelativePosition が
@@ -481,6 +567,14 @@ public sealed class EzUpperArmoryController : EventHandlerBase
 
         public void Dispose(Action<uint> unregister)
         {
+            foreach (CoroutineHandle handle in coroutines)
+            {
+                if (handle.IsRunning)
+                    Timing.KillCoroutines(handle);
+            }
+
+            coroutines.Clear();
+
             foreach (ArmorStandSlot stand in armorStands)
                 stand.Dispose(unregister);
 

@@ -46,7 +46,8 @@ public sealed class RiftLiftController : EventHandlerBase
     private const string LiftTopAnchorName = "Lift_Top";
     private const string LiftCallButtonAnchorName = "Lift_CallButton";
 
-    private const string MovingAudioFile = AudioPaths.Objects.EzShelterEvMoving;
+    // master の TerminalRift と同じ音（旧 ServerContents 直下の Moving.ogg = Objects/Doors/moving.ogg）。
+    private const string MovingAudioFile = AudioPaths.Objects.DoorMoving;
     private const string BeepAudioFile = AudioPaths.System.Beep;
     private const string HczMovingSpeakerName = "RiftLiftHczMoving";
     private const string HczBeepSpeakerName = "RiftLiftHczBeep";
@@ -844,7 +845,7 @@ public sealed class RiftLiftController : EventHandlerBase
 
         while (elapsed < safeDuration)
         {
-            if (Round.IsLobby || Round.IsEnded)
+            if (!NetworkServer.active || Round.IsLobby || Round.IsEnded)
             {
                 ForceReset("移動中にラウンドが終了しました");
                 yield break;
@@ -1100,15 +1101,22 @@ public sealed class RiftLiftController : EventHandlerBase
             return;
 
         StopSpeaker(speakerName);
-        SpeakerApi.Play(
-            MovingAudioFile,
-            speakerName,
-            platform.Schematic.Position,
-            destroyOnEnd: true,
-            parent: platform.Schematic.transform,
-            isSpatial: false,
-            maxDistance: AudioMaxDistance,
-            minDistance: 0f);
+        try
+        {
+            SpeakerApi.Play(
+                MovingAudioFile,
+                speakerName,
+                platform.Schematic.Position,
+                destroyOnEnd: true,
+                parent: platform.Schematic.transform,
+                isSpatial: false,
+                maxDistance: AudioMaxDistance,
+                minDistance: 0f);
+        }
+        catch
+        {
+            // 音声再生失敗でリフト昇降を止めない。
+        }
     }
 
     private static void PlayBeepAudio(MovablePlatform platform, string speakerName)
@@ -1117,15 +1125,22 @@ public sealed class RiftLiftController : EventHandlerBase
             return;
 
         StopSpeaker(speakerName);
-        SpeakerApi.Play(
-            BeepAudioFile,
-            speakerName,
-            platform.Schematic.Position,
-            destroyOnEnd: true,
-            parent: platform.Schematic.transform,
-            isSpatial: false,
-            maxDistance: AudioMaxDistance,
-            minDistance: 0f);
+        try
+        {
+            SpeakerApi.Play(
+                BeepAudioFile,
+                speakerName,
+                platform.Schematic.Position,
+                destroyOnEnd: true,
+                parent: platform.Schematic.transform,
+                isSpatial: false,
+                maxDistance: AudioMaxDistance,
+                minDistance: 0f);
+        }
+        catch
+        {
+            // 音声再生失敗でリフト昇降を止めない。
+        }
     }
 
     private static void StopSpeaker(string speakerName)

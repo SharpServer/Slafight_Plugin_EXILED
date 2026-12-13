@@ -133,6 +133,13 @@ public class Scp035 : CustomRole
     protected CoroutineHandle proximityLoop;
     protected readonly Dictionary<uint, float> nextAutoTentacleAt = [];
 
+    private const float RoundStartBreachWindowSeconds = 6f;
+
+    /// <summary>
+    /// SCP-035 ロールがスポーンした際に通知されます。第 2 引数はラウンド開始時の初期スポーン（収容違反状態）かどうかです。
+    /// </summary>
+    internal static event Action<Player, bool>? SpawnedRole;
+
     public virtual bool IsAwakened => false;
 
     public override string Name => "SCP-035";
@@ -228,6 +235,19 @@ public class Scp035 : CustomRole
         Scp035Item.EnsureWornMaskItem(Player);
 
         corrosionCoroutine = Scope.Track(Timing.RunCoroutine(CorrosionLoop()));
+
+        bool isRoundStartBreach = !possessedFromItem &&
+                                  !IsAwakened &&
+                                  (Handlers.FirstRolesHandler.IsAssigningFirstRoles ||
+                                   (Round.IsStarted && !Round.IsEnded && Round.ElapsedTime.TotalSeconds <= RoundStartBreachWindowSeconds));
+        try
+        {
+            SpawnedRole?.Invoke(Player, isRoundStartBreach);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"[Slafight] [Scp035] SpawnedRole 通知中に例外が発生しました: {ex}");
+        }
     }
 
     protected override void OnRemoved()

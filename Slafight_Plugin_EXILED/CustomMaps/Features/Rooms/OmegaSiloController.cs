@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Text.RegularExpressions;
 using AdminToys;
 using Exiled.API.Features;
@@ -23,6 +24,35 @@ using MerSchematic = ProjectMER.Events.Handlers.Schematic;
 using ServerHandlers = Exiled.Events.Handlers.Server;
 
 namespace Slafight_Plugin_EXILED.CustomMaps.Features.Rooms;
+
+/// <summary>
+/// OMEGA WARHEAD サイロの終盤演出用アンカー座標（シャフト底・弾頭先端・ハッチ口・煙基点）です。
+/// </summary>
+internal readonly struct OmegaSiloFxAnchor
+{
+    public OmegaSiloFxAnchor(
+        Quaternion rotation,
+        Vector3 upDirection,
+        Vector3 shaftBaseWorld,
+        Vector3 warheadNoseWorld,
+        Vector3 hatchMouthWorld,
+        Vector3 smokeOriginWorld)
+    {
+        Rotation = rotation;
+        UpDirection = upDirection;
+        ShaftBaseWorld = shaftBaseWorld;
+        WarheadNoseWorld = warheadNoseWorld;
+        HatchMouthWorld = hatchMouthWorld;
+        SmokeOriginWorld = smokeOriginWorld;
+    }
+
+    public Quaternion Rotation { get; }
+    public Vector3 UpDirection { get; }
+    public Vector3 ShaftBaseWorld { get; }
+    public Vector3 WarheadNoseWorld { get; }
+    public Vector3 HatchMouthWorld { get; }
+    public Vector3 SmokeOriginWorld { get; }
+}
 
 /// <summary>
 /// OMEGA WARHEAD サイロ（<c>OmegaWarheadSilo</c>）の二人認証、起爆レバー、表示盤、可動機構、警報灯を制御します。
@@ -57,11 +87,15 @@ public sealed class OmegaSiloController : EventHandlerBase
     private readonly Dictionary<int, SiloInstance> silos = new();
     private readonly Dictionary<uint, ToyBinding> toyBindings = new();
 
+    /// <summary>現在有効な <see cref="OmegaSiloController"/> インスタンス（運営コマンドからの参照用）。</summary>
+    internal static OmegaSiloController? Instance { get; private set; }
+
     public override void RegisterEvents()
     {
         MerSchematic.SchematicSpawned += OnSchematicSpawned;
         MerSchematic.SchematicDestroyed += OnSchematicDestroyed;
         ServerHandlers.RestartingRound += OnRestartingRound;
+        OmegaWarheadSequence.Started += OnOmegaSequenceStarted;
 
         base.RegisterEvents();
     }
@@ -71,18 +105,22 @@ public sealed class OmegaSiloController : EventHandlerBase
         MerSchematic.SchematicSpawned -= OnSchematicSpawned;
         MerSchematic.SchematicDestroyed -= OnSchematicDestroyed;
         ServerHandlers.RestartingRound -= OnRestartingRound;
+        OmegaWarheadSequence.Started -= OnOmegaSequenceStarted;
 
         base.UnregisterEvents();
     }
 
     protected override void OnEnabled()
     {
+        Instance = this;
         ScanLoadedSchematics();
         base.OnEnabled();
     }
 
     protected override void OnDisposed()
     {
+        if (ReferenceEquals(Instance, this))
+            Instance = null;
         ClearAllInstances();
         base.OnDisposed();
     }
@@ -125,7 +163,18 @@ public sealed class OmegaSiloController : EventHandlerBase
         if (ev.Schematic == null || !string.Equals(ev.Name, SchematicName, StringComparison.OrdinalIgnoreCase))
             return;
 
-        BindSchematic(ev.Schematic);
+        SiloInstance bound = BindSchematic(ev.Schematic);
+        if (SequenceManager.CurrentSequence is OmegaWarheadSequence activeSeq)
+            bound.OnExternalOmegaSequenceStarted(activeSeq, SequenceManager.CurrentRun);
+    }
+
+    private void OnOmegaSequenceStarted(OmegaWarheadSequence sequence, SequenceRun run)
+    {
+        foreach (SiloInstance silo in new List<SiloInstance>(silos.Values))
+        {
+            if (silo.IsValid)
+                silo.OnExternalOmegaSequenceStarted(sequence, run);
+        }
     }
 
     private void OnSchematicDestroyed(SchematicDestroyedEventArgs ev)
@@ -165,7 +214,7 @@ public sealed class OmegaSiloController : EventHandlerBase
         }
     }
 
-    private void BindSchematic(SchematicObject schematic)
+    private SiloInstance BindSchematic(SchematicObject schematic)
     {
         int id = schematic.GetInstanceID();
         if (silos.ContainsKey(id))
@@ -174,6 +223,206 @@ public sealed class OmegaSiloController : EventHandlerBase
         var instance = new SiloInstance(schematic, id);
         instance.Initialize(RegisterToy);
         silos[id] = instance;
+        return instance;
+    }
+
+    internal string GetStatusReport()
+    {
+        bool seqActive = SequenceManager.CurrentSequence is OmegaWarheadSequence;
+        if (silos.Count == 0)
+            return $"OmegaWarheadSilo は現在バインドされていません（シーケンス作動中: {(seqActive ? "はい" : "いいえ")}）。";
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"OMEGA WARHEAD サイロ状態（検出数: {silos.Count} / シーケンス作動中: {(seqActive ? "はい" : "いいえ")}）");
+        int idx = 1;
+        foreach (SiloInstance silo in silos.Values)
+        {
+            if (!silo.IsValid)
+                continue;
+
+            string pending = silo.HasActivePending
+                ? $"スロット {silo.PendingSide} 待機中（残り {Mathf.CeilToInt(Mathf.Max(0f, silo.PendingExpiresAt - Time.time))}s）"
+                : "なし";
+            sb.AppendLine(
+                $"  #{idx++}: SlotA={(silo.AdminSlotA ? "認証済" : "未")} / SlotB={(silo.AdminSlotB ? "認証済" : "未")} / " +
+                $"Authorized={(silo.Authorized ? "はい" : "いいえ")} / Cover={(silo.CoverOpened ? "開放" : "閉鎖")} / " +
+                $"Armed={(silo.Armed ? "はい" : "いいえ")} / LightsBlue={(silo.LightsBlue ? "青" : "通常")} / Pending={pending}");
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    internal bool TryAdminSetSlot(bool sideA, out string response)
+    {
+        List<SiloInstance> valid = GetValidSilos();
+        if (valid.Count == 0)
+        {
+            response = "バインド済みの OmegaWarheadSilo が見つかりません。";
+            return false;
+        }
+
+        SlotSide side = sideA ? SlotSide.A : SlotSide.B;
+        int authorizedNow = 0;
+        foreach (SiloInstance silo in valid)
+        {
+            if (silo.Armed)
+                continue;
+
+            if (silo.SetAdminSlot(side))
+                authorizedNow++;
+        }
+
+        response = authorizedNow > 0
+            ? $"スロット {(sideA ? "A" : "B")} を認証済みにし、両スロット認証が完了しました（保護カバー開放）。"
+            : $"スロット {(sideA ? "A" : "B")} を認証済み状態に設定しました。";
+        return true;
+    }
+
+    internal bool TryAdminAuthorize(out string response)
+    {
+        List<SiloInstance> valid = GetValidSilos();
+        if (valid.Count == 0)
+        {
+            response = "バインド済みの OmegaWarheadSilo が見つかりません。";
+            return false;
+        }
+
+        foreach (SiloInstance silo in valid)
+        {
+            if (!silo.Armed)
+                silo.Authorize();
+        }
+
+        response = "両スロット（A / B）の認証を完了し、起爆レバー保護カバーを開放しました。";
+        return true;
+    }
+
+    internal bool TryAdminOpenCover(out string response)
+    {
+        List<SiloInstance> valid = GetValidSilos();
+        if (valid.Count == 0)
+        {
+            response = "バインド済みの OmegaWarheadSilo が見つかりません。";
+            return false;
+        }
+
+        foreach (SiloInstance silo in valid)
+            silo.OpenCover();
+
+        response = "起爆レバーの保護カバーを開放しました。";
+        return true;
+    }
+
+    internal bool TryAdminArm(out string response) =>
+        TryAdminStartSequence(previewCountdownSeconds: null, suppressKill: false, out response);
+
+    internal bool TryAdminPreview(float countdownSeconds, bool suppressKill, out string response) =>
+        TryAdminStartSequence(Mathf.Clamp(countdownSeconds, 5f, 160f), suppressKill, out response);
+
+    internal bool TryAdminCancel(out string response)
+    {
+        bool cancelled = false;
+        if (SequenceManager.CurrentSequence is OmegaWarheadSequence)
+            cancelled = SequenceManager.CancelCurrent();
+
+        foreach (SiloInstance silo in GetValidSilos())
+            silo.ResetState();
+
+        response = cancelled
+            ? "OMEGA WARHEAD シーケンスと演出をキャンセルし、サイロ・施設照明をリセットしました。"
+            : "作動中の OMEGA WARHEAD シーケンスはありません（サイロ状態のみリセットしました）。";
+        return cancelled || silos.Count > 0;
+    }
+
+    internal IReadOnlyList<OmegaSiloFxAnchor> GetFxAnchors()
+    {
+        var list = new List<OmegaSiloFxAnchor>();
+        foreach (SiloInstance silo in silos.Values)
+        {
+            if (silo.IsValid)
+                list.Add(silo.GetFxAnchor());
+        }
+
+        return list;
+    }
+
+    internal void SetFastBeaconMode(bool active)
+    {
+        foreach (SiloInstance silo in silos.Values)
+        {
+            if (silo.IsValid)
+                silo.SetFastBeaconMode(active);
+        }
+    }
+
+    private bool TryAdminStartSequence(float? previewCountdownSeconds, bool suppressKill, out string response)
+    {
+        if (!Round.IsStarted || Round.IsEnded)
+        {
+            response = "ラウンド進行中ではないため OMEGA WARHEAD シーケンスを開始できません。";
+            return false;
+        }
+
+        if (SequenceManager.CurrentSequence is OmegaWarheadSequence)
+        {
+            response = "OMEGA WARHEAD シーケンスは既に作動中です（中止するには slc omega cancel）。";
+            return false;
+        }
+
+        var sequence = previewCountdownSeconds.HasValue
+            ? new OmegaWarheadSequence(previewCountdownSeconds, suppressKill)
+            : new OmegaWarheadSequence();
+
+        if (!SequenceManager.TryStart(sequence, true))
+        {
+            response = SequenceManager.CurrentSequence is { } active
+                ? $"別のシーケンス（{active.Name}）が作動中のため開始できませんでした。"
+                : "OMEGA WARHEAD シーケンスの開始に失敗しました（音声またはラウンド状態を確認してください）。";
+            return false;
+        }
+
+        foreach (SiloInstance silo in GetValidSilos())
+        {
+            silo.PlayAudio(AudioPaths.Objects.DoorLeverFlip, "lever_flip", silo.GetAnchorWorldPosition(InteractableKind.Lever), 18f);
+            silo.PlayAudio(AudioPaths.Objects.DoorBigOpen, "hatch_open", silo.SiloCenterPosition, 35f);
+            silo.Arm(sequence, SequenceManager.CurrentRun);
+        }
+
+        response = previewCountdownSeconds.HasValue
+            ? $"OMEGA WARHEAD プレビューを開始しました（残り {Mathf.CeilToInt(sequence.CountdownDuration)} 秒 / nokill={(suppressKill ? "ON" : "OFF")}）。"
+            : "OMEGA WARHEAD シーケンスを強制起動しました（サイロ照明青色化・ハッチ開放）。";
+        return true;
+    }
+
+    internal bool TryAdminReset(out string response)
+    {
+        List<SiloInstance> valid = GetValidSilos();
+        if (valid.Count == 0)
+        {
+            response = "バインド済みの OmegaWarheadSilo が見つかりません。";
+            return false;
+        }
+
+        foreach (SiloInstance silo in valid)
+            silo.ResetState();
+
+        bool seqActive = SequenceManager.CurrentSequence is OmegaWarheadSequence;
+        response = seqActive
+            ? "サイロの認証・カバー・ハッチ・照明状態をリセットしました（※OMEGA シーケンス本体は作動中です。止めるには slc omega cancel）。"
+            : "サイロの認証・カバー・ハッチ・照明状態を初期状態へリセットしました。";
+        return true;
+    }
+
+    private List<SiloInstance> GetValidSilos()
+    {
+        var list = new List<SiloInstance>();
+        foreach (SiloInstance silo in silos.Values)
+        {
+            if (silo.IsValid)
+                list.Add(silo);
+        }
+
+        return list;
     }
 
     private void UnbindSchematic(int schematicInstanceId)
@@ -224,6 +473,20 @@ public sealed class OmegaSiloController : EventHandlerBase
         }
 
         uint playerNetId = player.GetNetId();
+
+        // 反対側が運営コマンドで事前認証済みであれば、この1枚のパスで認証を完了させる。
+        bool otherAdminLatched = (side == SlotSide.A && silo.AdminSlotB) || (side == SlotSide.B && silo.AdminSlotA);
+        if (otherAdminLatched)
+        {
+            silo.ClearPending();
+            heldPass.Destroy();
+            silo.Authorize();
+            silo.PlayAudio(AudioPaths.Objects.DoorKeycardAllow, "slot_allow", slotPos, 16f);
+            silo.PlayAudio(AudioPaths.Objects.DoorOpen, "cover_open", silo.GetAnchorWorldPosition(InteractableKind.Lever), 16f);
+            player.ShowHint("<color=#1E5BFF><b>AUTHORIZED — 起爆許可</b></color>\n起爆レバーの保護カバーが開放されました。", 5f);
+            return;
+        }
+
         if (silo.HasActivePending)
         {
             if (silo.PendingSide == side)
@@ -384,6 +647,8 @@ public sealed class OmegaSiloController : EventHandlerBase
         private readonly List<(uint NetId, InteractableToy Toy)> toys = new();
         private readonly List<CoroutineHandle> coroutines = new();
         private readonly List<(PrimitiveObjectToy Toy, Color OriginalColor)> beaconLenses = new();
+        private readonly List<(LightSourceToy Toy, Color OriginalColor, float OriginalIntensity)> siloLights = new();
+        private readonly HashSet<string> speakerIds = new();
 
         private readonly Dictionary<InteractableKind, Vector3> anchorWorldPositions = new();
 
@@ -402,6 +667,7 @@ public sealed class OmegaSiloController : EventHandlerBase
         private CoroutineHandle pendingTimeout;
         private int pendingGeneration;
         private bool promotedWholeSchematic;
+        private bool fastBeaconMode;
 
         public SiloInstance(SchematicObject schematic, int instanceId)
         {
@@ -412,6 +678,10 @@ public sealed class OmegaSiloController : EventHandlerBase
         public int SchematicInstanceId { get; }
         public bool IsValid => schematic != null;
         public Vector3 SiloCenterPosition => schematic != null ? schematic.transform.TransformPoint(new Vector3(0f, 3f, 13f)) : Vector3.zero;
+        public bool AdminSlotA { get; private set; }
+        public bool AdminSlotB { get; private set; }
+        public bool CoverOpened { get; private set; }
+        public bool LightsBlue { get; private set; }
         public bool Authorized { get; private set; }
         public bool Armed { get; private set; }
         public bool HasActivePending => PendingSide.HasValue && Time.time <= PendingExpiresAt;
@@ -425,11 +695,31 @@ public sealed class OmegaSiloController : EventHandlerBase
                 ? pos
                 : (schematic != null ? schematic.transform.position : Vector3.zero);
 
+        public OmegaSiloFxAnchor GetFxAnchor()
+        {
+            Transform tr = schematic.transform;
+            return new OmegaSiloFxAnchor(
+                rotation: tr.rotation,
+                upDirection: tr.up,
+                shaftBaseWorld: tr.TransformPoint(new Vector3(0f, -14f, 13f)),
+                warheadNoseWorld: tr.TransformPoint(new Vector3(0f, -1.5f, 13f)),
+                hatchMouthWorld: tr.TransformPoint(new Vector3(0f, 8.2f, 13f)),
+                smokeOriginWorld: tr.TransformPoint(new Vector3(0f, -2f, 13f)));
+        }
+
+        public void SetFastBeaconMode(bool active)
+        {
+            fastBeaconMode = active;
+            if (!active && LightsBlue)
+                SetSiloLightsOmegaBlue(true);
+        }
+
         public void PlayAudio(string audioPath, string suffix, Vector3 position, float maxDistance)
         {
             try
             {
                 string id = $"omega_silo_{SchematicInstanceId}_{suffix}";
+                speakerIds.Add(id);
                 SpeakerApi.TryDestroy(id);
                 SpeakerApi.Play(audioPath, id, position, destroyOnEnd: true, isSpatial: false, maxDistance: maxDistance, minDistance: 0.1f);
             }
@@ -437,6 +727,23 @@ public sealed class OmegaSiloController : EventHandlerBase
             {
                 // 音声再生エラーでギミックを止めない。
             }
+        }
+
+        private void StopAllSpeakers()
+        {
+            foreach (string id in speakerIds)
+            {
+                try
+                {
+                    SpeakerApi.TryDestroy(id);
+                }
+                catch
+                {
+                    // 破棄時の競合は無視する。
+                }
+            }
+
+            speakerIds.Clear();
         }
 
         public void Initialize(Action<uint, SiloInstance, InteractableKind> registerToy)
@@ -461,6 +768,7 @@ public sealed class OmegaSiloController : EventHandlerBase
             countdownBoard = CreateTextBoard("Text_OmegaCountdown");
 
             CollectBeacons();
+            CollectSiloLights();
         }
 
         public void StartPending(SlotSide side, uint playerNetId, ushort passSerial)
@@ -478,7 +786,7 @@ public sealed class OmegaSiloController : EventHandlerBase
             int gen = ++pendingGeneration;
             pendingTimeout = Timing.CallDelayed(TwoPersonWindowSeconds, () =>
             {
-                if (gen != pendingGeneration || Authorized || Armed)
+                if (!IsValid || gen != pendingGeneration || Authorized || Armed)
                     return;
 
                 uint waitingNetId = PendingPlayerNetId;
@@ -504,40 +812,149 @@ public sealed class OmegaSiloController : EventHandlerBase
             PendingExpiresAt = 0f;
         }
 
-        public void Authorize()
+        public bool SetAdminSlot(SlotSide side)
         {
-            Authorized = true;
-            statusBoard?.SetText("AUTHORIZED — READY TO ARM", "#5FA8FF");
+            if (side == SlotSide.A)
+                AdminSlotA = true;
+            else
+                AdminSlotB = true;
 
+            if ((AdminSlotA && AdminSlotB) || (HasActivePending && PendingSide != side))
+            {
+                ClearPending();
+                Authorize();
+                return true;
+            }
+
+            string verified = side == SlotSide.A ? "A" : "B";
+            string waiting = side == SlotSide.A ? "B" : "A";
+            statusBoard?.SetText($"KEY {verified} VERIFIED — WAITING FOR {waiting}", "#F5C542");
+            return false;
+        }
+
+        public void OpenCover()
+        {
+            if (CoverOpened)
+                return;
+
+            CoverOpened = true;
             if (armCover != null)
                 TrackCoroutine(Timing.RunCoroutine(AnimateArmCoverOpen()));
         }
 
+        public void Authorize()
+        {
+            Authorized = true;
+            AdminSlotA = true;
+            AdminSlotB = true;
+            ClearPending();
+            statusBoard?.SetText("AUTHORIZED — READY TO ARM", "#5FA8FF");
+            OpenCover();
+        }
+
+        public void OnExternalOmegaSequenceStarted(OmegaWarheadSequence sequence, SequenceRun? run)
+        {
+            SetSiloLightsOmegaBlue(true);
+            run?.OnEnd(() =>
+            {
+                if (!IsValid)
+                    return;
+
+                if (run.EndReason is SequenceEndReason.Cancelled or SequenceEndReason.Overridden)
+                {
+                    SetFastBeaconMode(false);
+                    SetSiloLightsOmegaBlue(false);
+                }
+                else if (run.EndReason == SequenceEndReason.Completed && sequence.SuppressDetonationKill)
+                {
+                    ResetState();
+                }
+            });
+
+            if (!Armed)
+                Arm(sequence, run);
+        }
+
         public void Arm(OmegaWarheadSequence sequence, SequenceRun? run)
         {
+            if (Armed)
+            {
+                SetSiloLightsOmegaBlue(true);
+                return;
+            }
+
             Armed = true;
             Authorized = true;
+            AdminSlotA = true;
+            AdminSlotB = true;
+            fastBeaconMode = false;
             ClearPending();
+            OpenCover();
+            SetSiloLightsOmegaBlue(true);
+
+            run?.OnEnd(() =>
+            {
+                if (!IsValid)
+                    return;
+
+                if (run.EndReason is SequenceEndReason.Cancelled or SequenceEndReason.Overridden)
+                {
+                    SetFastBeaconMode(false);
+                    SetSiloLightsOmegaBlue(false);
+                }
+                else if (run.EndReason == SequenceEndReason.Completed && sequence.SuppressDetonationKill)
+                {
+                    ResetState();
+                }
+            });
 
             statusBoard?.SetText("OMEGA WARHEAD — ARMED", "#1E5BFF");
             armLever?.SetLocalRotation(armLever.InitialLocalRotation * Quaternion.Euler(ArmLeverPullAngleX, 0f, 0f));
 
-            float totalDuration = sequence.Playback.IsValid && sequence.Playback.Speaker != null
-                ? Mathf.Max(0f, sequence.Playback.Speaker.ClipDuration)
-                : 0f;
+            float totalDuration = sequence.CountdownDuration > 0f
+                ? sequence.CountdownDuration
+                : (sequence.Playback.IsValid && sequence.Playback.Speaker != null
+                    ? Mathf.Max(0f, sequence.Playback.Speaker.ClipDuration)
+                    : 0f);
 
-            TrackCoroutine(Timing.RunCoroutine(RunCountdown(totalDuration, run)));
+            TrackCoroutine(Timing.RunCoroutine(RunCountdown(sequence, totalDuration, run)));
             TrackCoroutine(Timing.RunCoroutine(RunBeaconBlink(run)));
             TrackCoroutine(Timing.RunCoroutine(AnimateSiloOpen()));
+        }
+
+        public void SetSiloLightsOmegaBlue(bool active)
+        {
+            LightsBlue = active;
+            foreach (var (toy, originalColor, originalIntensity) in siloLights)
+            {
+                if (toy == null)
+                    continue;
+
+                if (active)
+                {
+                    toy.NetworkLightColor = BeaconActiveBlue;
+                    toy.NetworkLightIntensity = Mathf.Clamp(originalIntensity * 1.15f, 1.2f, 4.5f);
+                }
+                else
+                {
+                    toy.NetworkLightColor = originalColor;
+                    toy.NetworkLightIntensity = originalIntensity;
+                }
+            }
         }
 
         public void ResetState()
         {
             ClearPending();
             KillAllCoroutines();
+            StopAllSpeakers();
 
+            AdminSlotA = false;
+            AdminSlotB = false;
+            CoverOpened = false;
             Authorized = false;
             Armed = false;
+            fastBeaconMode = false;
 
             armCover?.Reset();
             armLever?.Reset();
@@ -545,6 +962,7 @@ public sealed class OmegaSiloController : EventHandlerBase
             hatchRight?.Reset();
             serviceArm1?.Reset();
             serviceArm2?.Reset();
+            SetSiloLightsOmegaBlue(false);
 
             foreach (var (toy, originalColor) in beaconLenses)
             {
@@ -560,6 +978,8 @@ public sealed class OmegaSiloController : EventHandlerBase
         {
             ClearPending();
             KillAllCoroutines();
+            StopAllSpeakers();
+            SetSiloLightsOmegaBlue(false);
 
             foreach (var (netId, toy) in toys)
             {
@@ -570,6 +990,7 @@ public sealed class OmegaSiloController : EventHandlerBase
 
             toys.Clear();
             beaconLenses.Clear();
+            siloLights.Clear();
             anchorWorldPositions.Clear();
         }
 
@@ -626,6 +1047,21 @@ public sealed class OmegaSiloController : EventHandlerBase
 
             TextToy? textToy = block.GetComponentInChildren<TextToy>(true);
             return textToy != null ? new TextBoard(textToy) : null;
+        }
+
+        private void CollectSiloLights()
+        {
+            siloLights.Clear();
+            if (!IsValid)
+                return;
+
+            foreach (LightSourceToy light in schematic.GetComponentsInChildren<LightSourceToy>(true))
+            {
+                if (light == null)
+                    continue;
+
+                siloLights.Add((light, light.NetworkLightColor, light.NetworkLightIntensity));
+            }
         }
 
         private void CollectBeacons()
@@ -758,14 +1194,16 @@ public sealed class OmegaSiloController : EventHandlerBase
             }
         }
 
-        private IEnumerator<float> RunCountdown(float totalDuration, SequenceRun? run)
+        private IEnumerator<float> RunCountdown(OmegaWarheadSequence sequence, float totalDuration, SequenceRun? run)
         {
             float startedAt = Time.time;
             int lastShownSeconds = -1;
 
             while (IsValid && Armed && (run == null || run.IsActive))
             {
-                float remaining = Mathf.Max(0f, totalDuration - (Time.time - startedAt));
+                float remaining = sequence.CountdownDuration > 0f
+                    ? sequence.GetRemainingSeconds()
+                    : Mathf.Max(0f, totalDuration - (Time.time - startedAt));
                 int wholeSeconds = Mathf.CeilToInt(remaining);
                 if (wholeSeconds != lastShownSeconds)
                 {
@@ -778,7 +1216,7 @@ public sealed class OmegaSiloController : EventHandlerBase
                 if (remaining <= 0f)
                     yield break;
 
-                yield return Timing.WaitForSeconds(1f);
+                yield return Timing.WaitForSeconds(0.5f);
             }
         }
 
@@ -795,8 +1233,19 @@ public sealed class OmegaSiloController : EventHandlerBase
                         toy.NetworkMaterialColor = color;
                 }
 
+                // T-30s 以降の高速ビーコン時はサイロ照明も同期して明滅させる（~6.25 Hz）。
+                if (fastBeaconMode && LightsBlue)
+                {
+                    float multiplier = bright ? 2.1f : 0.75f;
+                    foreach (var (toy, _, originalIntensity) in siloLights)
+                    {
+                        if (toy != null)
+                            toy.NetworkLightIntensity = Mathf.Clamp(originalIntensity * multiplier, 0.8f, 5.5f);
+                    }
+                }
+
                 bright = !bright;
-                yield return Timing.WaitForSeconds(0.5f);
+                yield return Timing.WaitForSeconds(fastBeaconMode ? 0.16f : 0.5f);
             }
         }
 

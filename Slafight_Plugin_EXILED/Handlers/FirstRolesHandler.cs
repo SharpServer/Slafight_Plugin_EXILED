@@ -13,6 +13,11 @@ namespace Slafight_Plugin_EXILED.Handlers;
 /// </summary>
 public sealed class FirstRolesHandler : EventHandlerBase
 {
+    /// <summary>
+    /// ラウンド開始時の初期役職割り当て（<see cref="AssignFirstRoles"/>）が現在実行中かどうか。
+    /// </summary>
+    internal static bool IsAssigningFirstRoles { get; private set; }
+
     /// <inheritdoc />
     public override void RegisterEvents()
     {
@@ -51,6 +56,7 @@ public sealed class FirstRolesHandler : EventHandlerBase
         if (!alreadyLocked)
             Round.IsLocked = true;
 
+        IsAssigningFirstRoles = true;
         try
         {
             new FirstRolesSCPsSet().Spawn();
@@ -58,6 +64,7 @@ public sealed class FirstRolesHandler : EventHandlerBase
         }
         finally
         {
+            IsAssigningFirstRoles = false;
             WaitingForPlayersLobbyHandler.ClearPendingRoundStart();
             if (!alreadyLocked)
                 Round.IsLocked = false;
