@@ -518,14 +518,14 @@
   name: 'MTF Nu-7: Hammer Down Marshal'
   side: The Foundation
   team: MTF Nu-7
-  hp: 180
-  summary: Nu-7の重鎮。Weltkrieg級軽機関銃を所持し、部隊を指揮する。
+  base: MTF隊長
+  hp: 125
+  summary: Nu-7の元帥。分隊支援火器Anvilの弾幕で戦線を支える。出現は確率枠。
   items:
-    - Weltkrieg級軽機関銃
-    - 要人用アーマー
+    - MTF-N7-SAW "Anvil"
+    - VIP重装防弾ベスト
     - MTF隊長カード
-    - Serum-C
-    - Advanced 医療キット
+    - メディホルダー（医療キット、Serum-C）
     - 無線機
   tags:
     - foundation
@@ -536,15 +536,49 @@
   side: The Foundation
   team: MTF Nu-7
   base: MTF軍曹
-  hp: 125
-  summary: Nu-7歩兵を指揮し、制圧を進める指揮官。
+  hp: 115
+  summary: Nu-7の指揮官。部隊で唯一N7-G "Tongs"を持ち、SCPの足を止める起点になる。
   items:
-    - MTF-N7-CR
-    - 要人用アーマー
+    - MTF-N7-BR "Sledge"
+    - N7-G "Tongs"
+    - VIP重装防弾ベスト
     - MTF工作員カード
-    - アドレナリン
     - 医療キット
-    - 高性能手榴弾
+    - 無線機
+  tags:
+    - foundation
+    - mtf
+    - nu7
+- id: hd-bulwark
+  name: 'MTF Nu-7: Hammer Down Bulwark'
+  side: The Foundation
+  team: MTF Nu-7
+  base: MTF二等兵
+  hp: 100
+  summary: 回復しないシールド75を持つ盾兵。シールドが残っていればSCPの即死攻撃・SCP-049の接触を一度だけ防ぐ。
+  items:
+    - FSP-18
+    - 歩兵用コンバットアーマー
+    - MTF工作員カード
+    - 医療キット
+    - 無線機
+  tags:
+    - foundation
+    - mtf
+    - nu7
+    - shield
+- id: hd-striker
+  name: 'MTF Nu-7: Hammer Down Striker'
+  side: The Foundation
+  team: MTF Nu-7
+  base: MTF二等兵
+  hp: 110
+  summary: Nu-7の向こう鎚。ショットガンMaulで足の止まったSCPへ踏み込む近距離担当。
+  items:
+    - MTF-N7-SG "Maul"
+    - 歩兵用コンバットアーマー
+    - MTF工作員カード
+    - 医療キット
     - 無線機
   tags:
     - foundation
@@ -555,70 +589,19 @@
   side: The Foundation
   team: MTF Nu-7
   base: MTF二等兵
-  hp: 110
-  summary: Nu-7の最下級兵。グレネードなど装備が豊富。
+  hp: 105
+  summary: Nu-7の歩兵。最下級でも装備は一級品。
   items:
     - CROSSVEC
-    - MTF工作員カード
-    - アドレナリン
-    - 医療キット
-    - 高性能手榴弾 Flash
-    - 高性能手榴弾
-    - 無線機
-    - 歩兵用アーマー
-  tags:
-    - foundation
-    - mtf
-    - nu7
-- id: hd-shotgunner
-  name: 'MTF Nu-7: Hammer Down Shotgunner'
-  side: The Foundation
-  team: MTF Nu-7
-  base: MTF二等兵
-  hp: 110
-  version: v1.8.0.0
-  summary: ショットガン2丁を持つ近距離制圧担当。
-  items:
-    - Shotgun x2
-    - 歩兵用アーマー
-    - MTF工作員カード
-  tags:
-    - foundation
-    - mtf
-    - nu7
-- id: hd-disarmer
-  name: 'MTF Nu-7: Hammer Down Disarmer'
-  side: The Foundation
-  team: MTF Nu-7
-  base: MTF二等兵
-  hp: 110
-  version: v1.8.0.0
-  summary: Disarmer Rifleで対象を拘束する治安維持向けロール。
-  items:
-    - Disarmer Rifle
-    - 歩兵用アーマー
-    - MTF工作員カード
-  tags:
-    - foundation
-    - mtf
-    - nu7
-- id: hd-shielder
-  name: 'MTF Nu-7: Hammer Down Shielder'
-  side: The Foundation
-  team: MTF Nu-7
-  base: MTF二等兵
-  hp: 120
-  summary: 大型シールドで部隊を先導し、シールドが破損するまで敵の攻撃を受け止める。
-  items:
-    - 大型シールド
+    - 歩兵用コンバットアーマー
     - MTF工作員カード
     - 医療キット
+    - フラッシュバン
     - 無線機
   tags:
     - foundation
     - mtf
     - nu7
-    - shield
 - id: sne-operator
   name: 'MTF Eta-10: See No Evil Operator'
   side: The Foundation

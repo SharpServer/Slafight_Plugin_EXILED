@@ -298,13 +298,29 @@
   stats: MicroHIDの小チャージ相当。壊れると通常の破損性能になる。
   tags: [weapon, hid]
 
-- id: mtf-n7-cr
-  name: MTF-N7-CR
+- id: mtf-n7-sledge
+  name: MTF-N7-BR "Sledge"
   category: 武器
   base: E-11-SR
-  summary: Nu-7 Commanderが使用する銃。
-  stats: ダメージ45、最大弾薬100。ただしリロードは素体の最大値まで減らないと不可。
+  summary: Nu-7 Commanderが使用するバトルライフル。一発が重い。
+  stats: ダメージ32、装弾数30。SCPへのダメージ×1.15。
   tags: [weapon, mtf, nu7]
+
+- id: mtf-n7-maul
+  name: MTF-N7-SG "Maul"
+  category: 武器
+  base: ショットガン
+  summary: Nu-7 Strikerが使用する近接制圧用ショットガン。
+  stats: 性能は素体準拠。SCPへのダメージ×1.15。
+  tags: [weapon, mtf, nu7]
+
+- id: n7-tongs
+  name: N7-G "Tongs"
+  category: 武器
+  base: 高性能手榴弾
+  summary: 瞬時に硬化する粘着フォームを撒き散らすNu-7の制圧弾。Nu-7 Commanderが1個だけ持つ。
+  effect: 起爆1秒。範囲内のSCP（SCP-049-2を除く）を3秒間30%減速させる。爆発ダメージはない。
+  tags: [weapon, nu7]
 
 - id: fsp-18
   name: FSP-18
@@ -341,13 +357,13 @@
   stats: ダメージ65、弾数150。
   tags: [weapon, ntf]
 
-- id: nu7-weltkrieg
-  name: Nu-7 WELTKRIEG級軽機関銃
+- id: mtf-n7-anvil
+  name: MTF-N7-SAW "Anvil"
   category: 武器
   base: FRMG-0
-  summary: HammerDown MARSHALが使用する高火力型マシンガン。
-  stats: ダメージ100、弾数100。
-  tags: [weapon, nu7]
+  summary: Nu-7 Marshalが使用する分隊支援火器。一発は控えめだが大容量の弾倉で戦線を支える。
+  stats: ダメージ24、装弾数100。
+  tags: [weapon, mtf, nu7]
 
 - id: logicer-super
   name: LOGICER SUPER
