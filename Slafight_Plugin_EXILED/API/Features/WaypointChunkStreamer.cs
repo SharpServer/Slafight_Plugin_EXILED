@@ -138,8 +138,16 @@ public static class WaypointChunkStreamer
         RequiredChunks.Clear();
         CollectRequiredChunks(position, RequiredChunks, includePreload: !IsUnderPressure());
 
-        int created = 0;
+        // Reserve the destination before neighbours can consume the last free ID.
+        Vector3Int index = GetChunkIndex(position);
+        var core = new ChunkKey(index.x, index.y, index.z);
         float now = Time.realtimeSinceStartup;
+        int created = 0;
+        if (ActiveChunks.TryGetValue(core, out var current))
+            current.LastNeededAt = now;
+        else if (TrySpawnChunk(core, now))
+            created++;
+        RequiredChunks.Remove(core);
         foreach (ChunkKey key in RequiredChunks)
         {
             if (ActiveChunks.TryGetValue(key, out ActiveChunk active))

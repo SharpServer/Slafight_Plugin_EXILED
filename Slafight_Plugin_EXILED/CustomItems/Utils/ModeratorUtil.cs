@@ -1,10 +1,12 @@
 using System;
+using System.Linq;
 using Exiled.API.Enums;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
 using InventorySystem.Items;
 using LabApi.Events.Arguments.PlayerEvents;
 using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 
@@ -246,21 +248,45 @@ public sealed class ModeratorUtil : CustomItem
     private static bool TryRaycast(Player moderator, out Player hitPlayer, out RaycastHit hit)
     {
         hitPlayer = null;
+        hit = default;
         Transform cam = moderator.CameraTransform;
         Vector3 origin = cam.position + cam.forward * 0.35f;
 
-        if (!Physics.Raycast(origin, cam.forward, out hit, RaycastDistance, ~0, QueryTriggerInteraction.Ignore))
-            return false;
-
-        ReferenceHub hub = hit.collider.GetComponentInParent<ReferenceHub>();
-        if (hub != null && hub != moderator.ReferenceHub)
+        foreach (RaycastHit candidate in Physics
+                     .RaycastAll(origin, cam.forward, RaycastDistance, ~0, QueryTriggerInteraction.Ignore)
+                     .OrderBy(h => h.distance))
         {
-            Player candidate = Player.Get(hub);
-            if (candidate.IsSafePlayer())
-                hitPlayer = candidate;
+            ReferenceHub hub = ResolveHub(candidate.collider);
+
+            // 自分自身と、名札用などの Internal NPC は素通りする。
+            if (hub != null && (hub == moderator.ReferenceHub || InternalNpcRegistry.IsManaged(hub.PlayerId)))
+                continue;
+
+            hit = candidate;
+
+            if (hub != null && Player.Get(hub) is { } player && player.IsSafePlayer())
+                hitPlayer = player;
+
+            return true;
         }
 
-        return true;
+        return false;
+    }
+
+    /// <summary>
+    /// 着せたモデルの当たり判定は ReferenceHub の子ではないので、<see cref="IDestructible"/> の netId から装着者を引きます。
+    /// </summary>
+    private static ReferenceHub ResolveHub(Collider collider)
+    {
+        ReferenceHub hub = collider.GetComponentInParent<ReferenceHub>();
+
+        if (hub != null)
+            return hub;
+
+        return collider.TryGetComponent(out IDestructible destructible) &&
+               ReferenceHub.TryGetHubNetID(destructible.NetworkId, out hub)
+            ? hub
+            : null;
     }
 
     private static string GetModeLabel(ModMode mode) => mode switch
