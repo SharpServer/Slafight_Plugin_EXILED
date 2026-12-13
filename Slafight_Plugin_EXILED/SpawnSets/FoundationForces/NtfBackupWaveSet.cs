@@ -5,6 +5,7 @@ using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.CustomRoles.FoundationForces.MTFs.Epsilon11;
+using Slafight_Plugin_EXILED.Seasons;
 
 namespace Slafight_Plugin_EXILED.SpawnSets.FoundationForces;
 
@@ -35,14 +36,14 @@ public sealed class NtfBackupWaveSet : SpawnSet
     protected override void BuildAnnouncement(SpawnAnnouncement a)
     {
         string unitCassie = a.Seasonal("Ninetailedfox Backup unit")
-            .On(SeasonTypeId.Halloween, "HALLOWEEN_GHOSTBUSTERS Backup Unit");
+            .On<HalloweenSeason>("HALLOWEEN_GHOSTBUSTERS Backup Unit");
 
         string unitName = a.Seasonal("九尾狐 予備部隊")
-            .On(SeasonTypeId.Halloween, "ゴーストバスターズ 予備部隊");
+            .On<HalloweenSeason>("ゴーストバスターズ 予備部隊");
 
         a.Cassie(unitCassie, "has entered the facility .")
             .Subtitle($"{SpawnAnnouncement.Colored(unitName, "#5bc5ff")}が施設に到着しました。")
-            .Note(SeasonTypeId.Christmas, "予備部隊はプレゼントの配達要員ではありません。");
+            .Note<ChristmasSeason>("予備部隊はプレゼントの配達要員ではありません。");
     }
 
     public override IReadOnlyList<SpawnSetRoleDefinition> SpawnRoles =>

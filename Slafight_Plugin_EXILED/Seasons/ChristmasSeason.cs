@@ -9,8 +9,5 @@ namespace Slafight_Plugin_EXILED.Seasons;
 public sealed class ChristmasSeason : CustomSeason
 {
     /// <inheritdoc />
-    public override SeasonTypeId Id => SeasonTypeId.Christmas;
-
-    /// <inheritdoc />
     public override string AccentColor => ServerColors.Red;
 }

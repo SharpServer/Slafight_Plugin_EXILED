@@ -27,7 +27,7 @@ public sealed class SpawnAnnouncement
         Players = players ?? [];
         UnitName = unitName;
         UnitCassie = TranslateUnit(unitName);
-        Season = CustomSeason.CurrentId;
+        Season = CustomSeason.Current;
     }
 
     // ===== 放送に使える値 =====
@@ -51,17 +51,17 @@ public sealed class SpawnAnnouncement
     public string UnitSuffix => string.IsNullOrEmpty(UnitName) ? string.Empty : $"-{UnitName}";
 
     /// <summary>現在の季節です。</summary>
-    public SeasonTypeId Season { get; }
+    public CustomSeason Season { get; }
 
     /// <summary>残存 SCP 数です (SCP-049-2 を除く)。</summary>
     public int RemainingScpCount => remainingScpCount ??=
         CustomTeam.Get<ScpTeam>().Members.Count(player => player.Role.Type != RoleTypeId.Scp0492);
 
-    /// <summary>いまの季節が <paramref name="season"/> か。</summary>
-    public bool Is(SeasonTypeId season) => Season == season;
+    /// <summary>いまの季節が <typeparamref name="TSeason"/> か。</summary>
+    public bool Is<TSeason>() where TSeason : CustomSeason => Season is TSeason;
 
     /// <summary>
-    /// 季節で差し替わる値を作ります。<c>a.Seasonal("通常").On(SeasonTypeId.Halloween, "ハロウィン")</c>
+    /// 季節で差し替わる値を作ります。<c>a.Seasonal("通常").On&lt;HalloweenSeason&gt;("ハロウィン")</c>
     /// </summary>
     /// <param name="normal">どの <c>On</c> にも当たらなかったときの値。</param>
     public Seasonal<T> Seasonal<T>(T normal = default) => Structs.Seasonal.Of(normal);
@@ -123,9 +123,9 @@ public sealed class SpawnAnnouncement
     public SpawnAnnouncement Note(string text, string color = null) =>
         string.IsNullOrEmpty(text) ? this : Line(Colored(text, color ?? CustomSeason.Current.AccentColor));
 
-    /// <summary><paramref name="season"/> のときだけ一言を添えます。</summary>
-    public SpawnAnnouncement Note(SeasonTypeId season, string text, string color = null) =>
-        Is(season) ? Note(text, color) : this;
+    /// <summary><typeparamref name="TSeason"/> のときだけ一言を添えます。</summary>
+    public SpawnAnnouncement Note<TSeason>(string text, string color = null) where TSeason : CustomSeason =>
+        Is<TSeason>() ? Note(text, color) : this;
 
     /// <summary>積んだものを全部捨てます。</summary>
     public SpawnAnnouncement Clear()

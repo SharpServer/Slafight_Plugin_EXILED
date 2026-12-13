@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Exiled.API.Features;
-using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 
 namespace Slafight_Plugin_EXILED.API.Core.Features;
@@ -16,28 +15,53 @@ public abstract class CustomSeason
 {
     private static readonly Regex ScpCassieWord = new Regex(@"\bSCP\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    private static Dictionary<SeasonTypeId, CustomSeason> seasons;
+    private const string TypeSuffix = "Season";
+
+    private static Dictionary<string, CustomSeason> seasons;
+
+    private static string unknownKeyWarned;
 
     /// <summary>
-    /// この季節が対応する <see cref="SeasonTypeId"/> です。
+    /// 設定 (<see cref="Config.Season"/>) で指定するときの名前です。既定はクラス名から "Season" を除いたもの
+    /// (<c>HalloweenSeason</c> → <c>Halloween</c>)。大文字小文字は区別しません。
     /// </summary>
-    public abstract SeasonTypeId Id { get; }
+    public virtual string Key =>
+        GetType().Name.EndsWith(TypeSuffix, StringComparison.Ordinal) && GetType().Name.Length > TypeSuffix.Length
+            ? GetType().Name.Substring(0, GetType().Name.Length - TypeSuffix.Length)
+            : GetType().Name;
 
     /// <summary>
     /// 設定 (<see cref="Config.Season"/>) で選ばれている季節です。
     /// 対応するクラスが無ければ <see cref="NormalSeason"/> になります。
     /// </summary>
-    public static CustomSeason Current =>
-        Seasons.TryGetValue(CurrentId, out CustomSeason season)
-            ? season
-            : Seasons[SeasonTypeId.None];
+    public static CustomSeason Current
+    {
+        get
+        {
+            string key = Plugin.Singleton?.Config?.Season;
+
+            if (string.IsNullOrEmpty(key))
+                return Seasons[NormalSeason.NormalKey];
+
+            if (Seasons.TryGetValue(key, out CustomSeason season))
+                return season;
+
+            if (unknownKeyWarned != key)
+            {
+                unknownKeyWarned = key;
+                Log.Warn($"[Slafight] 季節 '{key}' に対応する CustomSeason がありません。通常の季節として扱います。");
+            }
+
+            return Seasons[NormalSeason.NormalKey];
+        }
+    }
 
     /// <summary>
-    /// 設定で選ばれている季節の ID です。対応するクラスが無い季節でもそのまま返します。
+    /// いまの季節が <typeparamref name="TSeason"/> か。
     /// </summary>
-    public static SeasonTypeId CurrentId => Plugin.Singleton?.Config?.Season ?? SeasonTypeId.None;
+    public static bool Is<TSeason>() where TSeason : CustomSeason => Current is TSeason;
 
-    private static Dictionary<SeasonTypeId, CustomSeason> Seasons => seasons ??= Build();
+    private static Dictionary<string, CustomSeason> Seasons => seasons ??= Build();
 
     // ===== SCP の呼び名 =====
 
@@ -79,9 +103,9 @@ public abstract class CustomSeason
         return text.Replace("SCP-", $"{ScpLabel}-");
     }
 
-    private static Dictionary<SeasonTypeId, CustomSeason> Build()
+    private static Dictionary<string, CustomSeason> Build()
     {
-        var result = new Dictionary<SeasonTypeId, CustomSeason>();
+        var result = new Dictionary<string, CustomSeason>(StringComparer.OrdinalIgnoreCase);
 
         foreach (Type type in typeof(CustomSeason).Assembly.GetTypes()
                      .Where(type => typeof(CustomSeason).IsAssignableFrom(type) && !type.IsAbstract))
@@ -90,13 +114,13 @@ public abstract class CustomSeason
             {
                 var season = (CustomSeason)Activator.CreateInstance(type);
 
-                if (result.ContainsKey(season.Id))
+                if (result.ContainsKey(season.Key))
                 {
-                    Log.Warn($"[Slafight] 季節 {season.Id} が重複しています。{type.FullName} は無視します。");
+                    Log.Warn($"[Slafight] 季節 {season.Key} が重複しています。{type.FullName} は無視します。");
                     continue;
                 }
 
-                result[season.Id] = season;
+                result[season.Key] = season;
             }
             catch (Exception exception)
             {
@@ -104,8 +128,8 @@ public abstract class CustomSeason
             }
         }
 
-        if (!result.ContainsKey(SeasonTypeId.None))
-            result[SeasonTypeId.None] = new NormalSeason();
+        if (!result.ContainsKey(NormalSeason.NormalKey))
+            result[NormalSeason.NormalKey] = new NormalSeason();
 
         return result;
     }
@@ -116,8 +140,11 @@ public abstract class CustomSeason
 /// </summary>
 public sealed class NormalSeason : CustomSeason
 {
+    /// <summary>季節指定なしを表す名前です。旧設定値 <c>None</c> と同じです。</summary>
+    public const string NormalKey = "None";
+
     /// <inheritdoc />
-    public override SeasonTypeId Id => SeasonTypeId.None;
+    public override string Key => NormalKey;
 
     /// <inheritdoc />
     public override bool IsSeasonal => false;

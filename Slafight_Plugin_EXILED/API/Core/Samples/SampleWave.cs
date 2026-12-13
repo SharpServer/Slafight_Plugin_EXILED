@@ -4,6 +4,7 @@ using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
+using Slafight_Plugin_EXILED.Seasons;
 
 namespace Slafight_Plugin_EXILED.API.Core.Samples;
 
@@ -35,11 +36,11 @@ public sealed class SampleWave : SpawnSet
     protected override void BuildAnnouncement(SpawnAnnouncement a)
     {
         // 季節で変えたい語だけ Seasonal(...).On(...) で差し替える。
-        string unitName = a.Seasonal("見本部隊").On(SeasonTypeId.Halloween, "お化け見本部隊");
+        string unitName = a.Seasonal("見本部隊").On<HalloweenSeason>("お化け見本部隊");
 
         a.Cassie("MtfUnit Epsilon 11 Designated Sample", a.UnitCassie, "HasEntered AllRemaining")
             .Subtitle($"{SpawnAnnouncement.Colored(unitName + a.UnitSuffix, "#00b7eb")}が施設に到着しました。({a.SpawnCount}名)")
-            .Note(SeasonTypeId.Christmas, "見本部隊もクリスマス仕様です。");
+            .Note<ChristmasSeason>("見本部隊もクリスマス仕様です。");
     }
 
     public override IReadOnlyList<SpawnSetRoleDefinition> SpawnRoles =>

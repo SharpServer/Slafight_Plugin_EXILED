@@ -17,8 +17,8 @@ public class Config : IConfig
     [Description("サーバーが満員になった時に待機時間を飛ばしてラウンドを自動開始する処理を無効化します")]
     public bool DisableFullServerRoundStart { get; set; } = true;
 
-    [Description("SeasonTypeIdを用いた季節指定をします。デフォルトはNoneです。")]
-    public SeasonTypeId Season { get; set; } = SeasonTypeId.None;
+    [Description("季節を CustomSeason の名前で指定します (None / Halloween / Christmas など)。デフォルトはNoneです。")]
+    public string Season { get; set; } = "None";
 
     [Description("ベータモードを有効にするかどうか")]
     public bool IsBeta { get; set; } = false;

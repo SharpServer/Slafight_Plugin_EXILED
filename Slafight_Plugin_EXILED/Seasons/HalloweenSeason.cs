@@ -10,9 +10,6 @@ namespace Slafight_Plugin_EXILED.Seasons;
 public sealed class HalloweenSeason : CustomSeason
 {
     /// <inheritdoc />
-    public override SeasonTypeId Id => SeasonTypeId.Halloween;
-
-    /// <inheritdoc />
     public override string ScpCassie => "HALLOWEEN_SPECTER";
 
     /// <inheritdoc />

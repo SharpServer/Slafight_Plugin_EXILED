@@ -5,6 +5,7 @@ using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.CustomRoles.ChaosInsurgents;
+using Slafight_Plugin_EXILED.Seasons;
 
 namespace Slafight_Plugin_EXILED.SpawnSets.ChaosInsurgents;
 
@@ -37,13 +38,13 @@ public sealed class ChaosBackupWaveSet : SpawnSet
 
     protected override void BuildAnnouncement(SpawnAnnouncement a)
     {
-        string noise = a.Seasonal("").On(SeasonTypeId.Halloween, "$pitch_.3 .g4 .g6 $pitch_1");
+        string noise = a.Seasonal("").On<HalloweenSeason>("$pitch_.3 .g4 .g6 $pitch_1");
 
         a.Cassie(noise, $"Attention All personnel . Detected {a.SpawnCount} Chaos Insurgency Forces in Gate A . Please Terminate Them")
             .Subtitle($"全職員に通達。Gate Aに{a.SpawnCount}人の{SpawnAnnouncement.Colored("カオス・インサージェンシー", "#228b22")}部隊が検出されました。")
             .Line("見つけ次第終了してください。")
-            .Note(SeasonTypeId.Christmas, "煙突からの侵入にも警戒してください。")
-            .Note(SeasonTypeId.Halloween, "仮装による識別回避に警戒してください。");
+            .Note<ChristmasSeason>("煙突からの侵入にも警戒してください。")
+            .Note<HalloweenSeason>("仮装による識別回避に警戒してください。");
     }
 
     public override IReadOnlyList<SpawnSetRoleDefinition> SpawnRoles =>

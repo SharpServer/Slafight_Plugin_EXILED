@@ -9,6 +9,7 @@ using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.Extensions;
 using Slafight_Plugin_EXILED.ForceSystem;
+using Slafight_Plugin_EXILED.Seasons;
 using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.API.Core.Features;
@@ -158,12 +159,12 @@ public abstract class SpawnSet
 
         string subtitle = count == 0
             ? announcement.Seasonal("施設内に<color=#008F1E>危険な勢力</color>が存在します。警戒してください。")
-                .On(SeasonTypeId.Halloween, "施設内に潜在的な<color=#008F1E>脅威</color>が存在します。警戒してください。")
+                .On<HalloweenSeason>("施設内に潜在的な<color=#008F1E>脅威</color>が存在します。警戒してください。")
             : announcement.Seasonal($"現在、収容違反中のSCPは{count}体です。")
-                .On(SeasonTypeId.Halloween, $"{count}体の幽霊は再収容が実施されていません。");
+                .On<HalloweenSeason>($"{count}体の幽霊は再収容が実施されていません。");
 
         // バニラのクリスマス分岐と同じく、0 体でも数をそのまま読み上げる。
-        if (announcement.Is(SeasonTypeId.Christmas))
+        if (announcement.Is<ChristmasSeason>())
         {
             announcement.Say($"{count} XMAS_SCPSUBJECTS", subtitle);
 
@@ -171,7 +172,7 @@ public abstract class SpawnSet
         }
 
         string subjects = announcement.Seasonal(count == 1 ? "ScpSubject" : "ScpSubjects")
-            .On(SeasonTypeId.Halloween, "HALLOWEEN_SPECTER");
+            .On<HalloweenSeason>("HALLOWEEN_SPECTER");
 
         announcement.Say(count == 0 ? "NoScpsLeft" : $"AwaitingRecontainment {count} {subjects}", subtitle);
     }

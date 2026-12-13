@@ -5,6 +5,7 @@ using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.CustomRoles.Fifthists;
+using Slafight_Plugin_EXILED.Seasons;
 
 namespace Slafight_Plugin_EXILED.CustomTeams;
 
@@ -12,8 +13,8 @@ public sealed class FoundationTeam : CustomTeam
 {
     public override string Name => "機動部隊";
     public override string Color => ServerColors.Cyan;
-    public override string CassieName => Seasonal.Of("MtfUnit").On(SeasonTypeId.Halloween, "HALLOWEEN_GHOSTBUSTERS");
-    public override string SubtitleName => Seasonal.Of(Name).On(SeasonTypeId.Halloween, "ゴーストバスターズ");
+    public override string CassieName => Seasonal.Of("MtfUnit").On<HalloweenSeason>("HALLOWEEN_GHOSTBUSTERS");
+    public override string SubtitleName => Seasonal.Of(Name).On<HalloweenSeason>("ゴーストバスターズ");
     public override bool IsGroupOfInterest => false;
     public override RoundSummary.LeadingTeam? VanillaLeadingTeam => RoundSummary.LeadingTeam.FacilityForces;
     public override VictoryCondition Victory => VictoryCondition.LastStanding(50);
