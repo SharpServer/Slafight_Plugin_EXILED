@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using Exiled.API.Features;
+using Slafight_Plugin_EXILED.API.Core.Features;
+using ServerHandlers = Exiled.Events.Handlers.Server;
 
 namespace Slafight_Plugin_EXILED.API.Features;
 
@@ -29,7 +31,24 @@ public static class InternalNpcRegistry
 
     public static void Unregister(int npcId)
     {
+        if (!ManagedNpcs.ContainsKey(npcId))
+            return;
+
+        // Npc.Destroy() は Unity のフレーム末破棄のため、呼び出し直後の同一フレームではまだ ReferenceHub が
+        // Player.List に残っている。ここで即座に登録を消すと同一フレーム内の IsSafePlayer() が true になり、
+        // ラウンド開始時の人数集計等へ破棄待ちの演出 NPC が混入する。ハブが実際に破棄されるまで登録を維持する。
+        if (ReferenceHub.TryGetHub(npcId, out ReferenceHub hub) && hub != null)
+            return;
+
         ManagedNpcs.Remove(npcId);
+    }
+
+    internal static void HandleHubRemoved(ReferenceHub? hub)
+    {
+        if (hub == null)
+            return;
+
+        ManagedNpcs.Remove(hub.PlayerId);
     }
 
     public static bool IsManaged(int playerId)
@@ -45,5 +64,25 @@ public static class InternalNpcRegistry
     public static void Clear()
     {
         ManagedNpcs.Clear();
+    }
+}
+
+/// <summary>
+/// 内部 NPC の実体破棄・ラウンド再開に合わせて <see cref="InternalNpcRegistry"/> を確実に片付けます。
+/// </summary>
+public sealed class InternalNpcRegistryLifecycleHandler : EventHandlerBase
+{
+    public override void RegisterEvents()
+    {
+        ReferenceHub.OnPlayerRemoved += InternalNpcRegistry.HandleHubRemoved;
+        ServerHandlers.RestartingRound += InternalNpcRegistry.Clear;
+        base.RegisterEvents();
+    }
+
+    public override void UnregisterEvents()
+    {
+        ServerHandlers.RestartingRound -= InternalNpcRegistry.Clear;
+        ReferenceHub.OnPlayerRemoved -= InternalNpcRegistry.HandleHubRemoved;
+        base.UnregisterEvents();
     }
 }
