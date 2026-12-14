@@ -208,7 +208,7 @@ public class Trashbox : ObjectPrefab
                     TriggeredSecretCountsByPlayer[netId] = 0;
                     player.EnableEffect<Flashed>(255, 5);
                     PlayerScope.Of(player).Delay(5f, target =>
-                        CustomRole.Spawn<FifthistConvert>(target, RoleSpawnFlags.AssignInventory));
+                        CustomRole.Spawn<FifthistConvert>(target, RoleSpawnFlags.AssignInventory | RoleSpawnFlags.ShowIntroScreen));
                 }
                 else
                 {

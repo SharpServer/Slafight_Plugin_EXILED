@@ -319,7 +319,7 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
     }
 
     /// <summary>
-    /// ロビー中は Debug と ServerInfo 以外の HSM ヒントをすべて非表示に保ちます。
+    /// ロビー中は Debug・ServerInfo・LobbyInfo 以外の HSM ヒントをすべて非表示に保ちます。
     /// </summary>
     private static void StripNonLobbyHints(Player player)
     {
@@ -339,6 +339,7 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
                     continue;
 
                 if (string.Equals(hint.Id, HudConstId.PlayerHUD_ServerInfo, StringComparison.Ordinal) ||
+                    string.Equals(hint.Id, HudConstId.LobbyInfo, StringComparison.Ordinal) ||
                     string.Equals(hint.Id, HudConstId.PlayerHUD_Debug, StringComparison.Ordinal))
                     continue;
 

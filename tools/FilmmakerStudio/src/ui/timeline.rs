@@ -10,7 +10,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use meow_ui::prelude::*;
 
-use super::{Drag, SNAP_STEPS, StudioView, Wave, wheel_scale};
+use super::{AUTO_STEPS, ContextMenu, Drag, SNAP_STEPS, StudioView, Wave, wheel_scale};
 use crate::model::{
     AudioCue, Blend, LightKey, Segment, TransformKey, fmt_num, fmt_time, parse_time, segments,
 };
@@ -87,6 +87,7 @@ impl StudioView {
     }
 
     fn begin_seek(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.context_menu = None;
         self.focus_root(window, cx);
         let t = self.drop_time(
             self.x_to_time(ev.position.x.as_f32()),
@@ -96,6 +97,58 @@ impl StudioView {
         );
         self.drag = Some(Drag::Seek);
         self.seek(t, cx);
+    }
+
+    fn begin_pan(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.context_menu = None;
+        self.focus_root(window, cx);
+        self.drag = Some(Drag::Pan {
+            start_x: ev.position.x.as_f32(),
+            start_scroll: self.scroll_x,
+        });
+        cx.notify();
+    }
+
+    fn open_lane_menu(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        self.focus_root(window, cx);
+        let t = self.drop_time(
+            self.x_to_time(ev.position.x.as_f32()),
+            None,
+            false,
+            ev.modifiers.alt,
+        );
+        self.seek(t, cx);
+        self.context_menu = Some(ContextMenu {
+            x: ev.position.x.as_f32(),
+            y: ev.position.y.as_f32(),
+            time: t,
+            target: None,
+        });
+        cx.notify();
+    }
+
+    fn open_item_menu(
+        &mut self,
+        sel: Sel,
+        ev: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.stop_propagation();
+        self.focus_root(window, cx);
+        let t = sel.time(&self.scene).unwrap_or(self.time);
+        if !self.selected(&sel) {
+            self.select(sel.clone(), cx);
+        }
+        self.seek(t, cx);
+        self.context_menu = Some(ContextMenu {
+            x: ev.position.x.as_f32(),
+            y: ev.position.y.as_f32(),
+            time: t,
+            target: Some(sel),
+        });
+        cx.notify();
     }
 
     fn begin_lane(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -210,10 +263,26 @@ impl StudioView {
         cx: &mut Context<Self>,
     ) {
         cx.stop_propagation();
+        self.context_menu = None;
         self.focus_root(window, cx);
         let Some(t) = sel.time(&self.scene) else {
             return;
         };
+        if ev.click_count >= 2 {
+            self.select(sel.clone(), cx);
+            self.seek(t, cx);
+            if matches!(
+                sel,
+                Sel::CameraKey(_)
+                    | Sel::ActorKey(..)
+                    | Sel::LightKey(..)
+                    | Sel::Event(_)
+                    | Sel::Audio(_)
+            ) {
+                self.teleport_and_fly(sel, false, window, cx);
+            }
+            return;
+        }
         if ev.modifiers.control || ev.modifiers.shift {
             if self.selected(&sel) {
                 let items = self
@@ -610,6 +679,7 @@ impl StudioView {
                     this.prefs.cam_preview = true;
                     this.save_prefs();
                     this.push_live(cx);
+                    this.push_bridge_state(Some("<color=#55dd77>🎥 Camera Preview</color>".into()), cx);
                     cx.notify();
                 })),
             )
@@ -617,8 +687,48 @@ impl StudioView {
                 choice(p, "cam-free", "Fly free", !self.prefs.cam_preview).on_click(cx.listener(|this, _, _, cx| {
                     this.prefs.cam_preview = false;
                     this.save_prefs();
+                    this.push_bridge_state(Some("<color=#8fdcff>✈ Fly Free</color>".into()), cx);
                     cx.notify();
                 })),
+            )
+            .child(div().w(px(1.)).h(px(18.)).mx_1().bg(p.border))
+            .child(
+                button("remote-toggle")
+                    .ghost()
+                    .xsmall()
+                    .icon(Lucide::PlugZap)
+                    .label(if self.prefs.remote_control { "Remote ON" } else { "Remote" })
+                    .when(self.prefs.remote_control, |b| b.selected(true))
+                    .tooltip("In-game keybinds while SCP:SL is focused: K=Key, G=Cut, Y=Hold, MidClick=Play/Stop Rec, ←→=Seek, V=Preview/Fly")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.prefs.remote_control = !this.prefs.remote_control;
+                        this.save_prefs();
+                        this.push_bridge_state(None, cx);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                button("auto-step")
+                    .ghost()
+                    .xsmall()
+                    .label(if self.prefs.auto_step > 0. {
+                        format!("+{}s", fmt_num(self.prefs.auto_step))
+                    } else {
+                        "Auto off".to_string()
+                    })
+                    .when(self.prefs.auto_step > 0., |b| b.selected(true))
+                    .tooltip("Auto-advance playhead after in-game capture (and Shift+K/C) — click to cycle")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let cur = this.prefs.auto_step;
+                        let i = AUTO_STEPS
+                            .iter()
+                            .position(|s| (s - cur).abs() < 1e-4)
+                            .map_or(2, |i| (i + 1) % AUTO_STEPS.len());
+                        this.prefs.auto_step = AUTO_STEPS[i];
+                        this.save_prefs();
+                        this.push_bridge_state(None, cx);
+                        cx.notify();
+                    })),
             )
             .child(div().flex_1())
             .child(
@@ -717,6 +827,7 @@ impl StudioView {
                 .size_full(),
             )
             .on_mouse_down(MouseButton::Left, cx.listener(Self::begin_seek))
+            .on_mouse_down(MouseButton::Middle, cx.listener(Self::begin_pan))
             .on_scroll(cx.listener(Self::on_wheel));
         let mut m = (t0.max(0.) / minor).floor() * minor;
         while m <= t1.min(self.scene.duration) {
@@ -946,8 +1057,17 @@ impl StudioView {
                         )
                         .on_mouse_down(
                             MouseButton::Left,
+                            cx.listener({
+                                let s = s.clone();
+                                move |this, ev, window, cx| {
+                                    this.begin_item(s.clone(), ev, window, cx)
+                                }
+                            }),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
                             cx.listener(move |this, ev, window, cx| {
-                                this.begin_item(s.clone(), ev, window, cx)
+                                this.open_item_menu(s.clone(), ev, window, cx)
                             }),
                         )
                         .into_any_element(),
@@ -969,6 +1089,8 @@ impl StudioView {
             let selected = sel.track_id() == Some(id.as_str());
             let armed = self.armed.as_deref() == Some(id.as_str());
             let add_id = id.clone();
+            let rec_id = id.clone();
+            let is_rec_this = self.rec.as_ref().is_some_and(|r| r.actor == id);
             let header = self
                 .track_header(
                     p,
@@ -989,6 +1111,22 @@ impl StudioView {
                     this.focus_root(window, cx);
                     this.select(track_sel.clone(), cx)
                 }))
+                .child(disable(
+                    button(("rec-actor", i))
+                        .when(is_rec_this, |b| b.danger())
+                        .when(!is_rec_this, |b| b.ghost())
+                        .xsmall()
+                        .icon(Lucide::CircleDot)
+                        .tooltip("Record walk path for this actor (R)")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            if !is_rec_this {
+                                this.select(Sel::Actor(rec_id.clone()), cx);
+                            }
+                            this.toggle_record(window, cx);
+                        })),
+                    !self.online,
+                ))
                 .child(self.add_button(
                     ("add-actor-key", i),
                     "Walk to the floor you aim at, at the playhead (K)",
@@ -1462,7 +1600,14 @@ impl StudioView {
         }))
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(move |this, ev, window, cx| this.begin_item(s.clone(), ev, window, cx)),
+            cx.listener({
+                let s = s.clone();
+                move |this, ev, window, cx| this.begin_item(s.clone(), ev, window, cx)
+            }),
+        )
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |this, ev, window, cx| this.open_item_menu(s.clone(), ev, window, cx)),
         )
         .into_any_element()
     }
@@ -1531,7 +1676,9 @@ impl StudioView {
                             .bg(p.surface_2),
                     )
                     .children(items)
-                    .on_mouse_down(MouseButton::Left, cx.listener(Self::begin_lane)),
+                    .on_mouse_down(MouseButton::Left, cx.listener(Self::begin_lane))
+                    .on_mouse_down(MouseButton::Middle, cx.listener(Self::begin_pan))
+                    .on_mouse_down(MouseButton::Right, cx.listener(Self::open_lane_menu)),
             )
             .into_any_element()
     }
@@ -1739,8 +1886,17 @@ impl StudioView {
             )
             .on_mouse_down(
                 MouseButton::Left,
+                cx.listener({
+                    let sel = sel.clone();
+                    move |this, ev, window, cx| {
+                        this.begin_item(sel.clone(), ev, window, cx)
+                    }
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
                 cx.listener(move |this, ev, window, cx| {
-                    this.begin_item(sel.clone(), ev, window, cx)
+                    this.open_item_menu(sel.clone(), ev, window, cx)
                 }),
             )
             .into_any_element()
@@ -1788,8 +1944,17 @@ impl StudioView {
             )
             .on_mouse_down(
                 MouseButton::Left,
+                cx.listener({
+                    let sel = sel.clone();
+                    move |this, ev, window, cx| {
+                        this.begin_item(sel.clone(), ev, window, cx)
+                    }
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
                 cx.listener(move |this, ev, window, cx| {
-                    this.begin_item(sel.clone(), ev, window, cx)
+                    this.open_item_menu(sel.clone(), ev, window, cx)
                 }),
             )
     }

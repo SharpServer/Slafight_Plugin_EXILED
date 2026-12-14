@@ -23,7 +23,7 @@ public sealed class HideAdmin : CustomRole
 
     public override string Name => "Hide Admin";
     public override string Description => "完全隠密でサーバー内を監視する管理者ロール。\n透明化・観戦除外・暗視が自動で適用されます。";
-    public override string CustomInfo => "<color=#88ccff>[HIDE ADMIN]</color>";
+    public override string CustomInfo => $"<color={ServerColors.Cyan}>［HIDE ADMIN］</color>";
     public override CustomTeam Team => CustomTeam.Get<ModeratorsTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
     public override bool AllowsRpName => false;

@@ -1314,7 +1314,7 @@ public sealed class HitboxCommand : CommandBase
 
     private static IEnumerable<Collider> GetNamedColliders(string filter, int max)
     {
-        return UnityObject.FindObjectsByType<Collider>(FindObjectsSortMode.None)
+        return UnityObject.FindObjectsByType<Collider>()
             .Where(c => !IsSessionPrimitiveCollider(c))
             .Where(c => ColliderNameMatches(c, filter))
             .Where(IsDrawableCollider)

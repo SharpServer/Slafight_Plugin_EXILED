@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Exiled.API.Features;
 using Slafight_Plugin_EXILED.API.Core.Features;
 
@@ -56,6 +57,9 @@ public sealed class CustomInfoDisplayOptions
 public static class CustomInfoDisplay
 {
     private const string EmptyColorTag = "<color=#FFFFFF></color>";
+    // バニラ Misc.PlayerCustomInfoRegex で弾かれる文字（絵文字・装飾記号・タグ文字等）を名札用ニックネームから除去する。
+    private static readonly Regex UnsupportedCustomNameChars =
+        new(@"[^\p{L}\p{P}\p{Sc}\p{N} ^=+|~`\n]", RegexOptions.Compiled);
     private static readonly Dictionary<int, DisplayState> States = new();
 
     /// <summary>
@@ -194,7 +198,13 @@ public static class CustomInfoDisplay
         => string.IsNullOrEmpty(text) ? string.Empty : text.Replace("[br]", "\n");
 
     private static string ProcessCustomNameText(string? text)
-        => ProcessText(text).Replace('[', '|').Replace(']', '|');
+    {
+        if (string.IsNullOrEmpty(text))
+            return string.Empty;
+
+        string normalized = ProcessText(text).Replace('[', '|').Replace(']', '|');
+        return UnsupportedCustomNameChars.Replace(normalized, string.Empty);
+    }
 
     private static string BuildLine(string text)
         => string.IsNullOrEmpty(text) ? string.Empty : text + "\n";

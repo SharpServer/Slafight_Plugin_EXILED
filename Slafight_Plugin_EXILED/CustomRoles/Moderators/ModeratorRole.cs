@@ -21,7 +21,7 @@ public sealed class ModeratorRole : CustomRole
 
     public override string Name => "Moderator";
     public override string Description => "サーバー秩序を維持する公開モデレーター。\nGodMode / Bypass / Noclip および Moderator Utility を使用できます。";
-    public override string CustomInfo => "<color=#c0c0c0>[MODERATOR]</color>";
+    public override string CustomInfo => $"<color={ServerColors.Silver}>［MODERATOR］</color>";
     public override CustomTeam Team => CustomTeam.Get<ModeratorsTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
     public override bool AllowsRpName => false;

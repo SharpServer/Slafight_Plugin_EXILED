@@ -11,8 +11,6 @@ use crate::api::DEFAULT_SERVER;
 #[serde(default)]
 pub struct Prefs {
     pub server: String,
-    pub token: String,
-    pub token_file: String,
     pub theme: ThemeChoice,
     pub pinned: bool,
     pub sidebar: bool,
@@ -25,6 +23,10 @@ pub struct Prefs {
     pub live: bool,
     /// Drive the viewer's camera from the camera track while scrubbing (off = fly freely).
     pub cam_preview: bool,
+    /// Allow in-game keybinds (K / G / Y / MiddleClick / ← → / V) to drive Studio without Alt-Tab.
+    pub remote_control: bool,
+    /// Seconds to auto-advance the playhead after capturing a key from in-game (0 = stay).
+    pub auto_step: f32,
     pub viewport: bool,
     /// Rule-of-thirds guides over the viewport.
     pub grid: bool,
@@ -37,8 +39,6 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             server: DEFAULT_SERVER.into(),
-            token: String::new(),
-            token_file: crate::api::default_token_file(),
             theme: ThemeChoice::System,
             pinned: false,
             sidebar: true,
@@ -47,6 +47,8 @@ impl Default for Prefs {
             snap_step: 0.1,
             live: true,
             cam_preview: true,
+            remote_control: true,
+            auto_step: 1.0,
             viewport: true,
             grid: false,
             timeline_h: 300.,

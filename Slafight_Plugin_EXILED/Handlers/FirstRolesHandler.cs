@@ -41,7 +41,7 @@ public sealed class FirstRolesHandler : EventHandlerBase
     /// </summary>
     private static void CancelVanillaAssignment(ChangingRoleEventArgs ev)
     {
-        if (ev.Reason is SpawnReason.RoundStart)
+        if (!IsAssigningFirstRoles && ev.Reason is SpawnReason.RoundStart)
             ev.IsAllowed = false;
     }
 

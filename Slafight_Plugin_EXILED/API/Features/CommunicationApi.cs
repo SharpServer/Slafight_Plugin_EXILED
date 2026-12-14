@@ -14,6 +14,7 @@ using Slafight_Plugin_EXILED.CustomItems.Accesibilities.InventoryChat;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
+using Slafight_Plugin_EXILED.API.Features.DisplayKit;
 using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
@@ -489,6 +490,19 @@ public static class CommunicationApi
         if (!NetGuards.IsReadyClient(viewer))
             return;
 
+        CommunicationEntry[] entries = [.. source.Take(MaxVisibleRows)];
+
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            RemoveLegacyHsmHints(viewer);
+            var lines = new List<string>(entries.Length);
+            foreach (CommunicationEntry entry in entries)
+                lines.Add(FormatForDisplayKit(entry));
+
+            HudBackend.SetComm(viewer, new CommHudState("通信", lines, isVisible: true));
+            return;
+        }
+
         PlayerDisplay display;
         try
         {
@@ -507,7 +521,6 @@ public static class CommunicationApi
             HeaderX,
             HeaderY);
 
-        CommunicationEntry[] entries = [.. source.Take(MaxVisibleRows)];
         for (int index = 0; index < MaxVisibleRows; index++)
         {
             string id = $"{HudConstId.PlayerHUD_CommunicationRows}_{index}";
@@ -543,6 +556,12 @@ public static class CommunicationApi
         if (!NetGuards.IsReadyClient(player))
             return;
 
+        HudBackend.SetComm(player, CommHudState.Hidden);
+        RemoveLegacyHsmHints(player);
+    }
+
+    private static void RemoveLegacyHsmHints(Player player)
+    {
         try
         {
             PlayerDisplay display = PlayerDisplay.Get(player.ReferenceHub);
@@ -554,6 +573,12 @@ public static class CommunicationApi
         {
             // 切断・プラグイン停止中はクライアント側表示も失われるため続行する。
         }
+    }
+
+    private static string FormatForDisplayKit(CommunicationEntry entry)
+    {
+        string prefix = entry.Prefix.Length == 0 ? string.Empty : $"[{entry.Prefix}] ";
+        return $"<color=#7DAAD8>[{entry.Category}] {prefix}{entry.Sender}</color>: {entry.Text}";
     }
 
     private static string Format(CommunicationEntry entry)

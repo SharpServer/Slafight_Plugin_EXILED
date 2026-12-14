@@ -60,8 +60,8 @@ public sealed class PandrasBoxTriggerHandler : EventHandlerBase
             if (Random.value >= TriggerChance)
                 return;
 
-            triggeredThisRound = true;
-            SpawnSystem.TriggerWave(new PandrasBoxWaveSet());
+            WaveTriggerOutcome outcome = SpawnSystem.TriggerWave(new PandrasBoxWaveSet()).Outcome;
+            triggeredThisRound = outcome is WaveTriggerOutcome.IntroStarted or WaveTriggerOutcome.SpawnedImmediately;
         });
     }
 }

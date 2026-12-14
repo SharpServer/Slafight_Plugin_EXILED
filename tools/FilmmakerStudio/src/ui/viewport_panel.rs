@@ -168,18 +168,19 @@ impl StudioView {
             )
             .child(
                 button("vp-focus")
-                    .ghost()
+                    .outline()
                     .xsmall()
                     .icon(Lucide::MousePointer2)
-                    .tooltip("Bring the game to the front to fly the camera")
-                    .on_click(cx.listener(|this, _, window, cx| this.focus_game(window, cx))),
+                    .label("Fly in Game")
+                    .tooltip("Switch to Fly free and bring SCP:SL to the front (G)")
+                    .on_click(cx.listener(|this, _, window, cx| this.fly_in_game(window, cx))),
             )
             .child(
                 button("vp-hide")
                     .ghost()
                     .xsmall()
                     .icon(Lucide::EyeOff)
-                    .tooltip("Hide the viewport")
+                    .tooltip("Hide viewport (restore from titlebar or Ctrl+Shift+V)")
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_viewport(window, cx))),
             );
 
@@ -243,24 +244,99 @@ impl StudioView {
                             );
                     }
                 }
-                body = body.child(
-                    div()
-                        .absolute()
-                        .left(px(ox + 10.))
-                        .bottom(px(oy + 10.))
-                        .px_2()
-                        .py_0p5()
-                        .rounded(px(5.))
-                        .bg(gpui_kit::black().opacity(0.55))
-                        .font_family(FONT_MONO)
-                        .text_size(px(12.))
-                        .text_color(gpui_kit::white())
-                        .child(format!(
-                            "{}{}",
-                            fmt_time(self.time),
-                            if self.playing { "  ▶" } else { "" }
-                        )),
-                );
+                let (mode_label, mode_color) = if let Some(rec) = &self.rec {
+                    (
+                        if rec.rolling {
+                            "● REC"
+                        } else {
+                            "● REC ARMED"
+                        },
+                        p.red,
+                    )
+                } else if self.prefs.cam_preview {
+                    ("PREVIEW", p.green)
+                } else {
+                    ("FLY FREE", p.blue)
+                };
+                let target_label = self
+                    .armed_actor()
+                    .map(|a| format!("Actor: {}", a.name))
+                    .unwrap_or_else(|| "Camera".to_string());
+                let room_label = self
+                    .status
+                    .as_ref()
+                    .and_then(|s| s.target.as_ref())
+                    .map(|t| t.room.as_str())
+                    .filter(|r| !r.is_empty() && *r != "Unknown")
+                    .map(|r| format!(" · {r}"))
+                    .unwrap_or_default();
+                body = body
+                    .child(
+                        h_flex()
+                            .absolute()
+                            .left(px(ox + 10.))
+                            .top(px(oy + 10.))
+                            .px_2()
+                            .py_0p5()
+                            .gap_2()
+                            .items_center()
+                            .rounded(px(5.))
+                            .bg(gpui_kit::black().opacity(0.6))
+                            .child(
+                                h_flex()
+                                    .gap_1()
+                                    .items_center()
+                                    .child(dot(mode_color).size(px(6.)))
+                                    .child(
+                                        div()
+                                            .font_family(FONT_MONO)
+                                            .text_size(px(11.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(gpui_kit::white())
+                                            .child(mode_label),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(gpui_kit::white().opacity(0.82))
+                                    .child(format!("{target_label}{room_label}")),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(ox + 10.))
+                            .bottom(px(oy + 10.))
+                            .px_2()
+                            .py_0p5()
+                            .rounded(px(5.))
+                            .bg(gpui_kit::black().opacity(0.6))
+                            .font_family(FONT_MONO)
+                            .text_size(px(12.))
+                            .text_color(gpui_kit::white())
+                            .child(format!(
+                                "{}{}",
+                                fmt_time(self.time),
+                                if self.playing { "  ▶" } else { "" }
+                            )),
+                    )
+                    .when(self.prefs.remote_control && self.online, |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .right(px(ox + 10.))
+                                .bottom(px(oy + 10.))
+                                .px_2()
+                                .py_0p5()
+                                .rounded(px(5.))
+                                .bg(gpui_kit::black().opacity(0.55))
+                                .font_family(FONT_MONO)
+                                .text_size(px(10.5))
+                                .text_color(gpui_kit::white().opacity(0.75))
+                                .child("In-game: K Key · G Cut · Y Hold · ←→ Seek · V Mode · MidClick Play"),
+                        )
+                    });
             }
             None => {
                 body = body.child(
@@ -352,7 +428,7 @@ impl StudioView {
             .child(
                 body.on_click(cx.listener(|this, ev: &ClickEvent, window, cx| {
                     if ev.click_count() >= 2 {
-                        this.focus_game(window, cx);
+                        this.fly_in_game(window, cx);
                     }
                 })),
             )

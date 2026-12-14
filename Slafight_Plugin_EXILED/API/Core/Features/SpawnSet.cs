@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Exiled.API.Features;
 using PlayerRoles;
-using Respawning;
-using Respawning.Waves;
 using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Structs;
@@ -140,7 +138,7 @@ public abstract class SpawnSet
     public virtual string Theme => null;
 
     /// <summary>
-    /// 1 人以上割り当てたときに再生する車両演出です。既定は車両なし。
+    /// 増援キューで使うバニラの入場演出を指定します。
     /// </summary>
     public virtual SpawnVehicle Vehicle => SpawnVehicle.None;
 
@@ -260,6 +258,10 @@ public abstract class SpawnSet
     /// </summary>
     public static IReadOnlyList<SpawnSet> SpawnedThisRound => History;
 
+    /// <summary>保安部隊と先遣侵入班は両陣営で最初の増援枠を共有する。</summary>
+    protected static bool IsOpeningWave => !History.Any(set =>
+        set.RespawnFaction is Faction.FoundationStaff or Faction.FoundationEnemy);
+
     /// <summary>
     /// このラウンドでこの陣営の波が出た回数です。
     /// </summary>
@@ -330,10 +332,7 @@ public abstract class SpawnSet
             List<Player> spawned = SpawnInternal();
 
             if (spawned.Count > 0)
-            {
                 History.Add(this);
-                PlayVehicle();
-            }
 
             OnSpawned();
 
@@ -363,42 +362,6 @@ public abstract class SpawnSet
     /// </summary>
     protected virtual void OnSpawned()
     {
-    }
-
-    private void PlayVehicle()
-    {
-        // バニラの入場演出経由で既に再生済みなら重複発火しない。
-        if (WaveSpawnContext.Current is not null)
-            return;
-
-        // 15.0 のミニウェーブはヘリ・カオス車両を使わない (搬入 EV/バルクヘッドを使用)。
-        if (IsMiniWave)
-            return;
-
-        // 演出の失敗で割り当て済みプレイヤーや Spawned 通知を失わないようにする。
-        try
-        {
-            switch (Vehicle)
-            {
-                case SpawnVehicle.None:
-                    break;
-                case SpawnVehicle.NtfChopper:
-                    if (WaveManager.TryGet<NtfSpawnWave>(out NtfSpawnWave ntfWave))
-                        WaveManager.ServerPlayAnimation(ntfWave);
-                    break;
-                case SpawnVehicle.ChaosVan:
-                    if (WaveManager.TryGet<ChaosSpawnWave>(out ChaosSpawnWave chaosWave))
-                        WaveManager.ServerPlayAnimation(chaosWave);
-                    break;
-                default:
-                    Log.Warn($"[Slafight] SpawnSet '{Name}' の車両指定が不正です: {Vehicle}");
-                    break;
-            }
-        }
-        catch (Exception exception)
-        {
-            Log.Error($"[Slafight] SpawnSet '{Name}' の車両演出で例外が発生しました: {exception}");
-        }
     }
 
     private List<Player> SpawnInternal()

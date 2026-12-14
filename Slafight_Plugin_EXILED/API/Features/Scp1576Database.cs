@@ -5,6 +5,7 @@ using Exiled.Events.EventArgs.Player;
 using MEC;
 using Respawning;
 using Respawning.Waves;
+using Slafight_Plugin_EXILED.Extensions;
 using Server = Exiled.Events.Handlers.Server;
 
 namespace Slafight_Plugin_EXILED.API.Features;
@@ -77,7 +78,7 @@ public class Scp1576DatabaseHandler : Slafight_Plugin_EXILED.API.Core.Features.E
             
             foreach (var player in Player.List)
             {
-                if (player is null || player.ReferenceHub == null || !player.IsAlive) continue;
+                if (!player.IsSafePlayer() || !player.HasInitializedRole() || !player.IsAlive) continue;
                 if (Scp1576Database.Instances.Find(x => x.Player?.Id == player.Id) != null) continue;
                 if (player.IsEffectActive<CustomPlayerEffects.Scp1576>())
                 {
@@ -105,8 +106,8 @@ public class Scp1576DatabaseHandler : Slafight_Plugin_EXILED.API.Core.Features.E
     private static void PruneInvalidInstances()
     {
         Scp1576Database.Instances.RemoveAll(x =>
-            x.Player is null ||
-            x.Player.ReferenceHub is null ||
+            !x.Player.IsSafePlayer() ||
+            !x.Player.HasInitializedRole() ||
             !x.Player.IsAlive ||
             !x.Player.IsEffectActive<CustomPlayerEffects.Scp1576>());
     }

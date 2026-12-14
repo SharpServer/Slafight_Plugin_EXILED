@@ -48,7 +48,7 @@ public sealed class CaneOfTheStars : CustomItem
     {
         if (!ev.IsAllowed || !CheckHeld(ev.Attacker)) return;
 
-        if (CustomRole.Spawn<FifthistConvert>(ev.Player, RoleSpawnFlags.AssignInventory) is not null)
+        if (CustomRole.Spawn<FifthistConvert>(ev.Player, RoleSpawnFlags.AssignInventory | RoleSpawnFlags.ShowIntroScreen) is not null)
             ev.IsAllowed = false;
     }
 }

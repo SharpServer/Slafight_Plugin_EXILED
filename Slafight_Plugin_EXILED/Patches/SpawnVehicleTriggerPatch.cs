@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using Exiled.API.Features;
@@ -10,92 +11,61 @@ using Slafight_Plugin_EXILED.API.Core.Features;
 
 namespace Slafight_Plugin_EXILED.Patches;
 
-/// <summary>
-/// バニラのウェーブ入場演出 (15.0 ヘリ降下・カオス車両・ミニウェーブ搬入) を
-/// <see cref="SpawnSystem"/> の事前選定結果に合わせて通過または抑止します。
-/// </summary>
-/// <remarks>
-/// バニラ演出に乗るウェーブ (NTF / Hammer Down / SNE / Chaos 等) は <see cref="WaveManager.OnWaveAnimation"/> と
-/// <see cref="UpdateMessageFlags.Trigger"/> をそのまま通して正しいタイミングで入場させます。
-/// バニラ演出を使わないウェーブ (第五教会・別地点スポーン・一時停止中など) だけ両方を抑止し、
-/// 幽霊ヘリや空のカオス車両が飛来しないようにします。
-/// </remarks>
+/// <summary>増援キューが実際に開始した演出だけを、選ばれた SpawnSet に渡します。</summary>
 [HarmonyPatch(typeof(WaveManager), nameof(WaveManager.RefreshNextWave))]
 internal static class SpawnVehicleTriggerPatch
 {
     [ThreadStatic]
-    private static SpawnableWaveBase suppressedWave;
-
-    [ThreadStatic]
     private static SpawnableWaveBase suppressingUpdateWave;
 
     internal static bool IsTriggerUpdateSuppressed(SpawnableWaveBase wave) =>
-        SpawnSystem.ControlsVehicleEffects && ReferenceEquals(suppressingUpdateWave, wave);
+        ReferenceEquals(suppressingUpdateWave, wave);
 
-    [HarmonyPrefix]
-    private static void Prefix()
+    [HarmonyPostfix]
+    private static void Postfix()
     {
-        suppressedWave = null;
-        suppressingUpdateWave = null;
-
-        if (!SpawnSystem.ControlsVehicleEffects)
-            return;
-
-        if (WaveManager.State == WaveQueueState.WaveSpawning || !WaveSpawner.AnyPlayersAvailable)
-            return;
-
-        SpawnableWaveBase nextWave = WaveManager._nextWave;
-        if (nextWave is null)
-            return;
-
-        bool allowVanillaIntro = SpawnSystem.PrepareIncomingWave(nextWave);
-        if (!allowVanillaIntro)
-            suppressedWave = nextWave;
-    }
-
-    [HarmonyFinalizer]
-    private static void Finalizer()
-    {
-        suppressedWave = null;
-        suppressingUpdateWave = null;
+        if (SpawnSystem.ControlsVehicleEffects)
+            SpawnSystem.CancelEmptyIntro();
     }
 
     [HarmonyTranspiler]
     private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
     {
+        List<CodeInstruction> code = instructions.ToList();
         MethodInfo invoke = AccessTools.Method(typeof(Action<SpawnableWaveBase>), nameof(Action<SpawnableWaveBase>.Invoke));
-        MethodInfo animationReplacement = AccessTools.Method(typeof(SpawnVehicleTriggerPatch), nameof(InvokeWaveAnimation));
-        MethodInfo triggerReplacement = AccessTools.Method(typeof(SpawnVehicleTriggerPatch), nameof(InvokeWaveTrigger));
+        FieldInfo animation = AccessTools.Field(typeof(WaveManager), nameof(WaveManager.OnWaveAnimation));
+        FieldInfo trigger = AccessTools.Field(typeof(WaveManager), nameof(WaveManager.OnWaveTrigger));
 
-        int callIndex = 0;
-
-        foreach (CodeInstruction instruction in instructions)
+        CodeInstruction FindInvoke(FieldInfo field)
         {
-            if (instruction.Calls(invoke))
-            {
-                instruction.opcode = OpCodes.Call;
-                instruction.operand = callIndex == 0 ? animationReplacement : triggerReplacement;
-                callIndex++;
-            }
-
-            yield return instruction;
+            int fieldIndex = code.FindIndex(instruction => instruction.LoadsField(field));
+            return fieldIndex < 0 ? null : code.Skip(fieldIndex + 1).FirstOrDefault(instruction => instruction.Calls(invoke));
         }
 
-        if (callIndex < 2)
-            Log.Error($"[SpawnVehicleTriggerPatch] バニラのウェーブ演出トリガーを想定どおり検出できませんでした (検出数: {callIndex})。");
+        CodeInstruction animationCall = FindInvoke(animation);
+        CodeInstruction triggerCall = FindInvoke(trigger);
+        if (animationCall is null || triggerCall is null || animationCall == triggerCall)
+        {
+            Log.Error("[SpawnVehicleTriggerPatch] 増援キューの演出開始処理を検出できませんでした。");
+            return code;
+        }
+
+        animationCall.opcode = OpCodes.Call;
+        animationCall.operand = AccessTools.Method(typeof(SpawnVehicleTriggerPatch), nameof(InvokeWaveAnimation));
+        triggerCall.opcode = OpCodes.Call;
+        triggerCall.operand = AccessTools.Method(typeof(SpawnVehicleTriggerPatch), nameof(InvokeWaveTrigger));
+        return code;
     }
 
     private static void InvokeWaveAnimation(Action<SpawnableWaveBase> callback, SpawnableWaveBase wave)
     {
-        if (SpawnSystem.ControlsVehicleEffects && ReferenceEquals(suppressedWave, wave))
-            return;
-
-        callback.Invoke(wave);
+        if (!SpawnSystem.ControlsVehicleEffects || SpawnSystem.PrepareIncomingWave(wave))
+            callback.Invoke(wave);
     }
 
     private static void InvokeWaveTrigger(Action<SpawnableWaveBase> callback, SpawnableWaveBase wave)
     {
-        if (!SpawnSystem.ControlsVehicleEffects || !ReferenceEquals(suppressedWave, wave))
+        if (!SpawnSystem.ControlsVehicleEffects || !SpawnSystem.IsIntroSuppressed(wave))
         {
             callback.Invoke(wave);
             return;
@@ -127,5 +97,17 @@ internal static class SpawnVehicleUpdatePatch
         // Timer / Pause / Tokens / Spawn などの同期は妨げない。
         flags &= ~UpdateMessageFlags.Trigger;
         return flags != 0;
+    }
+}
+
+[HarmonyPatch(typeof(WaveManager), nameof(WaveManager.Spawn))]
+internal static class WaveSpawnParticipantsPatch
+{
+    [HarmonyTranspiler]
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        return instructions.MethodReplacer(
+            AccessTools.Method(typeof(WaveSpawner), nameof(WaveSpawner.SpawnWave)),
+            AccessTools.Method(typeof(SpawnSystem), nameof(SpawnSystem.SpawnVanillaWave)));
     }
 }

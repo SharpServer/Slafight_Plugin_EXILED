@@ -173,6 +173,14 @@ public abstract class CustomRole : IPlayerOwn
     public virtual bool CanDropItems => true;
 
     /// <summary>
+    /// スポーン時にバニラのロール紹介画面（<see cref="RoleSpawnFlags.ShowIntroScreen"/>）を表示するか。
+    /// 既定は <c>true</c> とし、バニラ同様にロール紹介画面を表示します。
+    /// 独自の演出・乗っ取りなどで紹介画面を出したくない役職だけ <c>false</c> に override してください。
+    /// 増援車両演出に乗る場合は <see cref="WaveSpawnContext.IntroScreenFlag"/> が優先されます。
+    /// </summary>
+    protected virtual bool ShowVanillaIntro => true;
+
+    /// <summary>
     /// プレイヤーが設定した RP 名をネームプレートへ反映してよいか。運営役職などで名乗りを固定するときは false にします。
     /// </summary>
     public virtual bool AllowsRpName => true;
@@ -399,7 +407,7 @@ public abstract class CustomRole : IPlayerOwn
         bool hasCustomItems = Items.Count != 0 || CustomItems.Count != 0;
 
         WaveSpawnContext waveCtx = WaveSpawnContext.Current;
-        bool ridingVanillaIntro = waveCtx is { UseVanillaIntro: true } && useSpawnpoint;
+        bool ridingVanillaIntro = useSpawnpoint && waveCtx?.CanUseIntro(BaseRole) == true;
 
         RoleSpawnFlags flags = RoleSpawnFlags.None;
 
@@ -409,11 +417,19 @@ public abstract class CustomRole : IPlayerOwn
         if (useSpawnpoint && (ridingVanillaIntro || !SpawnPosition.HasValue))
             flags |= RoleSpawnFlags.UseSpawnpoint;
 
-        if (waveCtx is { UseVanillaIntro: true, SuppressIntroScreen: false })
-            flags |= RoleSpawnFlags.ShowIntroScreen;
+        bool showIntro = spawnFlags is { } explicitFlags
+            ? (explicitFlags & RoleSpawnFlags.ShowIntroScreen) != 0
+            : ShowVanillaIntro;
 
-        SpawnReason spawnReason = ridingVanillaIntro ? waveCtx.Reason : SpawnReason.ForceClass;
-        player.Role.Set(BaseRole, spawnReason, flags);
+        if (ridingVanillaIntro)
+            waveCtx.SetRole(player, BaseRole, flags | waveCtx.IntroScreenFlag);
+        else
+        {
+            SpawnReason reason = Handlers.FirstRolesHandler.IsAssigningFirstRoles
+                ? SpawnReason.RoundStart
+                : SpawnReason.ForceClass;
+            player.Role.Set(BaseRole, reason, showIntro ? flags | RoleSpawnFlags.ShowIntroScreen : flags);
+        }
 
         if (player.Role.Type != BaseRole)
         {
@@ -433,13 +449,7 @@ public abstract class CustomRole : IPlayerOwn
         ActiveRoles[netId] = this;
         RegisterGlobalEvents();
 
-        bool attachedToHelicopter = ridingVanillaIntro && waveCtx.TryAttachToHelicopterIfNeeded(player);
-        bool skipPositionOverride = ridingVanillaIntro &&
-                                    (attachedToHelicopter ||
-                                     waveCtx.IsHelicopterIntro ||
-                                     IsWaveSpawnRole(BaseRole));
-
-        Apply(assignInventory, retainedPosition, skipPositionOverride);
+        Apply(assignInventory, retainedPosition, ridingVanillaIntro && waveCtx.UsesSequencePosition(player));
 
         try
         {
@@ -459,7 +469,7 @@ public abstract class CustomRole : IPlayerOwn
             OnSpawned();
 
             if (player.TryGetEffect(out Rappelling rappelling) && rappelling.IsEnabled)
-                DeferHintUntilRappellingEnds(rappelling);
+                Scope.Track(MEC.Timing.RunCoroutine(ShowHintAfterRappelling(rappelling)));
             else
                 ShowHint();
         }
@@ -471,18 +481,13 @@ public abstract class CustomRole : IPlayerOwn
         return true;
     }
 
-    private void DeferHintUntilRappellingEnds(Rappelling rappelling)
+    private IEnumerator<float> ShowHintAfterRappelling(Rappelling rappelling)
     {
-        float deadline = Time.time + 12f;
-        MEC.CoroutineHandle handle = default;
-        handle = Scope.RunLoop(0.25f, _ =>
-        {
-            if (rappelling == null || !rappelling.IsEnabled || Time.time >= deadline)
-            {
-                MEC.Timing.KillCoroutines(handle);
-                ShowHint();
-            }
-        });
+        while (rappelling != null && rappelling.IsEnabled)
+            yield return MEC.Timing.WaitForSeconds(0.25f);
+
+        if (Check(Player))
+            ShowHint();
     }
 
     /// <summary>役職付与後・OnSpawned の前に追加イベントを購読します。</summary>
@@ -583,14 +588,6 @@ public abstract class CustomRole : IPlayerOwn
         ownsHumeShieldSettings = true;
         Player.CustomHumeShieldStat.ShieldRegenerationMultiplier *= multiplier;
     }
-
-    /// <summary>
-    /// バニラのスポーン地点がウェーブの出現地点と一致する役職 (NTF・Chaos の各兵科) か。
-    /// FacilityGuard もチームは FoundationForces だが、スポーン地点は施設内なので含めない。
-    /// </summary>
-    private static bool IsWaveSpawnRole(RoleTypeId role) =>
-        role != RoleTypeId.FacilityGuard &&
-        PlayerRolesUtils.GetTeam(role) is PlayerRoles.Team.FoundationForces or PlayerRoles.Team.ChaosInsurgency;
 
     /// <summary>
     /// スポーン記述を実際に反映します。

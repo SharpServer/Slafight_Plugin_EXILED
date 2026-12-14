@@ -27,6 +27,7 @@ public static class EscapeZones
     /// マップ由来ではない、手で足したぶんです。読み直しのたびに積み直します。
     /// </summary>
     private static readonly List<Bounds> Added = [];
+    private static bool missingWarningLogged;
 
     /// <summary>
     /// いま脱出できる場所です。
@@ -81,11 +82,17 @@ public static class EscapeZones
         if (Escape.EscapeZones.Count == 0)
         {
             // バニラの既定ゾーンを外している以上、0 個は「誰も脱出できない」と同義。
-            Log.Warn($"[Slafight] 脱出点が 1 つもありません。マップに \"{MapTag}\" のトリガーポイントを置いてください。");
+            // 煙演出等のスキマティック増減ごとに毎度連発されないよう 1 ラウンド 1 回に抑える。
+            if (!missingWarningLogged)
+            {
+                missingWarningLogged = true;
+                Log.Warn($"[Slafight] 脱出点が 1 つもありません。マップに \"{MapTag}\" のトリガーポイントを置いてください。");
+            }
 
             return;
         }
 
+        missingWarningLogged = false;
         Log.Debug($"[Slafight] 脱出点を {Escape.EscapeZones.Count} 個登録しました (マップ {fromMap} / 追加 {Added.Count})。");
     }
 
@@ -94,6 +101,7 @@ public static class EscapeZones
     /// </summary>
     public static void Reset()
     {
+        missingWarningLogged = false;
         Added.Clear();
         Escape.EscapeZones.Clear();
         Escape.EscapeZones.Add(Escape.DefaultEscapeZone);

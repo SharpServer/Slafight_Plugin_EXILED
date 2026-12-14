@@ -408,7 +408,7 @@ window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
   }
 
   async function api(path, method = 'GET', body = null) {
-    const opts = { method, headers: { 'X-Studio-Token': window.__FILMMAKER_STUDIO_TOKEN__ || '' } };
+    const opts = { method, headers: {} };
     if (body !== null) {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);

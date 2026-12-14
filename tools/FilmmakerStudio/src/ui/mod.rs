@@ -22,7 +22,10 @@ use meow_desktop::{build_info, keep_above, window_capture::WindowInfo};
 use meow_ui::{prelude::*, theme};
 
 use crate::{
-    api::{Api, Capture, Catalog, CheckReport, SaveError, Status, Waveform},
+    api::{
+        Api, Capture, Catalog, CheckReport, RemoteEvent, SaveError, Status, StudioBridgeState,
+        Waveform,
+    },
     history::History,
     model::{
         ActionPin, Actor, AudioCue, Blend, Euler, GameEvent, LightKey, LightTrack, PathSample,
@@ -36,11 +39,16 @@ use crate::{
 use inspector::Inspector;
 
 pub const APP_ID: &str = "slafight-filmmaker-studio";
-const STATUS_EVERY: Duration = Duration::from_millis(500);
-/// Status polls while playing, so the playhead follows the game closely.
-const STATUS_PLAYING: Duration = Duration::from_millis(200);
+/// Status poll while online & idle — fast enough that in-game remote keybinds feel immediate.
+const STATUS_ONLINE: Duration = Duration::from_millis(160);
+/// Status poll while offline — gentle retry until the bridge comes up.
+const STATUS_OFFLINE: Duration = Duration::from_millis(600);
+/// Status poll while playing or recording, so the playhead follows the game closely.
+const STATUS_PLAYING: Duration = Duration::from_millis(120);
 /// Snap steps the toolbar cycles through, in seconds.
 pub const SNAP_STEPS: [f32; 6] = [0.01, 0.05, 0.1, 0.25, 0.5, 1.];
+/// Auto-advance steps after an in-game remote capture (0 = stay at playhead).
+pub const AUTO_STEPS: [f32; 6] = [0., 0.5, 1., 2., 3., 5.];
 /// How close (in pixels) a dragged item or the playhead jumps onto another item.
 const MAGNET_PX: f32 = 6.;
 /// Characters a scene (file) name cannot contain.
@@ -95,6 +103,20 @@ pub enum Drag {
         start_y: f32,
         start_h: f32,
     },
+    /// Panning the timeline horizontally with the middle mouse button.
+    Pan {
+        start_x: f32,
+        start_scroll: f32,
+    },
+}
+
+/// Right-click context menu on the timeline.
+#[derive(Clone, Debug)]
+pub struct ContextMenu {
+    pub x: f32,
+    pub y: f32,
+    pub time: f32,
+    pub target: Option<Sel>,
 }
 
 /// A clip's waveform as loaded from the bridge.
@@ -180,6 +202,12 @@ pub struct StudioView {
     pub armed: Option<String>,
     /// A path recording in progress.
     pub rec: Option<Rec>,
+    /// Last processed in-game remote event id.
+    last_remote_event_id: u64,
+    /// Open right-click menu on the timeline.
+    pub context_menu: Option<ContextMenu>,
+    /// Floating shortcuts & in-game remote controls cheat sheet.
+    pub show_help: bool,
 
     pub insp: Inspector,
     pub actions_cache: HashMap<String, Vec<String>>,
@@ -289,7 +317,7 @@ impl StudioView {
     }
 
     pub fn new(prefs: Prefs, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let api = Api::new(&prefs.server, &prefs.token, &prefs.token_file);
+        let api = Api::new(&prefs.server);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
 
@@ -300,24 +328,31 @@ impl StudioView {
             }
         })];
 
-        // Bridge status: viewer pose, players, playback position.
+        // Bridge status: viewer pose, players, playback position, and in-game remote keybinds.
         cx.spawn_in(window, async move |this, cx| {
-            let mut every = STATUS_EVERY;
+            let mut every = STATUS_OFFLINE;
             loop {
                 cx.background_executor().timer(every).await;
-                let Ok((api, playing)) = this.update(cx, |this, _| {
-                    (this.api.clone(), this.playing || this.rec.is_some())
+                let Ok((api, online, playing, since)) = this.update(cx, |this, _| {
+                    (
+                        this.api.clone(),
+                        this.online,
+                        this.playing || this.rec.is_some(),
+                        this.last_remote_event_id,
+                    )
                 }) else {
                     break;
                 };
                 every = if playing {
                     STATUS_PLAYING
+                } else if online {
+                    STATUS_ONLINE
                 } else {
-                    STATUS_EVERY
+                    STATUS_OFFLINE
                 };
                 let result = cx
                     .background_executor()
-                    .spawn(async move { api.status() })
+                    .spawn(async move { api.status(since) })
                     .await;
                 if this
                     .update_in(cx, |this, window, cx| this.on_status(result, window, cx))
@@ -376,6 +411,9 @@ impl StudioView {
             scrolled_at: None,
             armed: None,
             rec: None,
+            last_remote_event_id: 0,
+            context_menu: None,
+            show_help: false,
             scroll_x: 0.,
             lanes: Rc::new(Cell::new((0., 600.))),
             drag: None,
@@ -543,12 +581,13 @@ impl StudioView {
     fn on_status(
         &mut self,
         result: Result<Status, String>,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match result {
             Ok(st) => {
                 let was_offline = !self.online;
+                let remote_events = st.remote_events.clone();
                 self.online = true;
                 self.bridge_error = None;
                 if let Some(lobby) = st.active_lobby_animation.clone() {
@@ -576,7 +615,7 @@ impl StudioView {
                             self.play_clock = Some((Instant::now(), st.preview_time));
                         }
                         // The scene reached its end (or the viewer left): collect what was recorded.
-                        "done" => self.stop_record(_window, cx),
+                        "done" => self.stop_record(window, cx),
                         "idle" => {
                             self.rec = None;
                             self.stop_local();
@@ -586,13 +625,22 @@ impl StudioView {
                 }
                 self.status = Some(st);
                 self.polls = self.polls.wrapping_add(1);
-                if was_offline && self.catalog_gen == 0 {
-                    self.refresh_catalog_bg(cx);
-                } else if was_offline || self.polls.is_multiple_of(20) {
+                if was_offline {
+                    self.push_bridge_state(None, cx);
+                    if self.catalog_gen == 0 {
+                        self.refresh_catalog_bg(cx);
+                    } else {
+                        self.refresh_scene_list(cx);
+                    }
+                    self.run_check_bg(cx);
+                } else if self.polls.is_multiple_of(50) {
                     self.refresh_scene_list(cx);
                 }
-                if was_offline {
-                    self.run_check_bg(cx);
+                for ev in remote_events {
+                    if ev.id > self.last_remote_event_id {
+                        self.last_remote_event_id = ev.id;
+                        self.handle_remote_event(ev, window, cx);
+                    }
                 }
             }
             Err(e) => {
@@ -606,6 +654,307 @@ impl StudioView {
             }
         }
         cx.notify();
+    }
+
+    pub fn push_bridge_state(&self, hint: Option<String>, cx: &mut Context<Self>) {
+        if !self.online {
+            return;
+        }
+        let (armed_label, armed_is_actor) = match self.armed_actor() {
+            Some(a) => (a.name.clone(), true),
+            None => ("Camera".to_string(), false),
+        };
+        let state = StudioBridgeState {
+            remote_enabled: self.prefs.remote_control,
+            armed_label,
+            armed_is_actor,
+            cam_preview: self.prefs.cam_preview,
+            time: self.time,
+            duration: self.scene.duration,
+            auto_step: self.prefs.auto_step,
+            playing: self.playing,
+            hint,
+        };
+        let api = self.api.clone();
+        cx.background_executor()
+            .spawn(async move {
+                let _ = api.sync_state(&state);
+            })
+            .detach();
+    }
+
+    fn handle_remote_event(
+        &mut self,
+        ev: RemoteEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match ev.action.as_str() {
+            "key" => {
+                if let Some(c) = ev.capture.filter(|c| c.ok) {
+                    self.apply_captured_key(Blend::Smooth, c, true, window, cx);
+                } else {
+                    self.key_here(Blend::Smooth, window, cx);
+                }
+            }
+            "cut" => {
+                if let Some(c) = ev.capture.filter(|c| c.ok) {
+                    self.apply_captured_key(Blend::Cut, c, true, window, cx);
+                } else {
+                    self.key_here(Blend::Cut, window, cx);
+                }
+            }
+            "hold" => {
+                let t = self.here();
+                self.hold_here(window, cx);
+                if self.prefs.auto_step > 0. {
+                    let next = self.advance_playhead_after_capture(t, cx);
+                    self.push_bridge_state(
+                        Some(format!(
+                            "<color=#cccccc>⏸ Hold</color> @ {} → 次 {}",
+                            fmt_time(t),
+                            fmt_time(next)
+                        )),
+                        cx,
+                    );
+                } else {
+                    self.push_bridge_state(
+                        Some(format!("<color=#cccccc>⏸ Hold</color> @ {}", fmt_time(t))),
+                        cx,
+                    );
+                }
+            }
+            "play_toggle" => {
+                self.toggle_play(window, cx);
+            }
+            "stop_record" => {
+                if self.rec.is_some() {
+                    self.stop_record(window, cx);
+                }
+            }
+            "step_back" | "step_fwd" => {
+                let step = if self.prefs.auto_step > 0. {
+                    self.prefs.auto_step
+                } else {
+                    1.0
+                };
+                let delta = if ev.action == "step_back" { -step } else { step };
+                let target = ((self.time + delta).clamp(0., self.scene.duration) * 1000.).round()
+                    / 1000.;
+                self.seek(target, cx);
+                let mode = if self.prefs.cam_preview {
+                    "Preview"
+                } else {
+                    "Fly Free"
+                };
+                self.push_bridge_state(
+                    Some(format!(
+                        "<color=#8fdcff>⏱ {}</color> / {}  <color=#aaaaaa>[{mode}]</color>",
+                        fmt_time(target),
+                        fmt_time(self.scene.duration)
+                    )),
+                    cx,
+                );
+            }
+            "toggle_cam_preview" => {
+                self.toggle_cam_preview(cx);
+            }
+            _ => {}
+        }
+    }
+
+    pub fn toggle_cam_preview(&mut self, cx: &mut Context<Self>) {
+        self.prefs.cam_preview = !self.prefs.cam_preview;
+        self.save_prefs();
+        if self.prefs.cam_preview {
+            self.push_live(cx);
+        }
+        let hint = if self.prefs.cam_preview {
+            "<color=#55dd77>🎥 Camera Preview</color>"
+        } else {
+            "<color=#8fdcff>✈ Fly Free</color>"
+        };
+        self.push_bridge_state(Some(hint.to_string()), cx);
+        cx.notify();
+    }
+
+    pub fn fly_in_game(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.playing && self.prefs.cam_preview {
+            self.prefs.cam_preview = false;
+            self.save_prefs();
+            self.push_bridge_state(
+                Some("<color=#8fdcff>✈ Fly Free</color> — K=Key / G=Cut / ←→=Seek / V=Preview".into()),
+                cx,
+            );
+            cx.notify();
+        }
+        self.focus_game(window, cx);
+    }
+
+    /// Teleports the viewer to `sel` (or the evaluated camera pose at playhead if `Sel::None`),
+    /// switches to Fly free so the camera stays unlocked, and optionally raises the game window.
+    pub fn teleport_and_fly(
+        &mut self,
+        sel: Sel,
+        focus_after: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.playing && self.prefs.cam_preview {
+            self.prefs.cam_preview = false;
+            self.save_prefs();
+            self.push_bridge_state(None, cx);
+            cx.notify();
+        }
+        let target_sel = if sel == Sel::None {
+            self.scene
+                .camera_keys
+                .iter()
+                .rev()
+                .find(|k| k.time <= self.time + 5e-4)
+                .or(self.scene.camera_keys.first())
+                .map(|k| Sel::CameraKey(k.uid))
+                .unwrap_or(Sel::None)
+        } else {
+            sel
+        };
+        if target_sel != Sel::None {
+            self.teleport_to(target_sel, window, cx);
+        }
+        if focus_after {
+            self.focus_game(window, cx);
+        }
+    }
+
+    /// Advances the playhead by `prefs.auto_step` after capturing a key, extending scene duration
+    /// if needed, and pushes live entities WITHOUT snapping the viewer's camera back.
+    fn advance_playhead_after_capture(&mut self, from: f32, cx: &mut Context<Self>) -> f32 {
+        let step = self.prefs.auto_step;
+        if step <= 0. {
+            return from;
+        }
+        let next = ((from + step) * 1000.).round() / 1000.;
+        if next > self.scene.duration {
+            self.scene.duration = next;
+            self.insp.mark_stale();
+            self.bump();
+        }
+        self.time = next;
+        self.ensure_visible(next);
+        self.push_live_cam(false, cx);
+        cx.notify();
+        next
+    }
+
+    pub fn cycle_selected_blend(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let items = self.selected_items();
+        if items.is_empty() {
+            return;
+        }
+        let next_of = |b: Blend| match b {
+            Blend::Smooth => Blend::Linear,
+            Blend::Linear => Blend::Cut,
+            Blend::Cut => Blend::Smooth,
+        };
+        let mut target_blend = None;
+        let changed = self.edit(None, cx, |s| {
+            let mut any = false;
+            for item in &items {
+                let slot: Option<&mut Blend> = match item {
+                    Sel::CameraKey(u) => s
+                        .camera_keys
+                        .iter_mut()
+                        .find(|k| k.uid == *u)
+                        .map(|k| &mut k.blend),
+                    Sel::ActorKey(a, u) => s
+                        .actor_mut(a)
+                        .and_then(|a| a.keys.iter_mut().find(|k| k.uid == *u))
+                        .map(|k| &mut k.blend),
+                    Sel::LightKey(l, u) => s
+                        .light_mut(l)
+                        .and_then(|l| l.keys.iter_mut().find(|k| k.uid == *u))
+                        .map(|k| &mut k.blend),
+                    _ => None,
+                };
+                if let Some(b) = slot {
+                    let nb = *target_blend.get_or_insert_with(|| next_of(*b));
+                    *b = nb;
+                    any = true;
+                }
+            }
+            any
+        });
+        if changed && let Some(b) = target_blend {
+            self.toast(format!("Transition: {}", b.label()), window, cx);
+        }
+    }
+
+    pub fn set_selected_blend(&mut self, blend: Blend, cx: &mut Context<Self>) {
+        let items = self.selected_items();
+        if items.is_empty() {
+            return;
+        }
+        self.edit(None, cx, |s| {
+            let mut any = false;
+            for item in &items {
+                let slot: Option<&mut Blend> = match item {
+                    Sel::CameraKey(u) => s
+                        .camera_keys
+                        .iter_mut()
+                        .find(|k| k.uid == *u)
+                        .map(|k| &mut k.blend),
+                    Sel::ActorKey(a, u) => s
+                        .actor_mut(a)
+                        .and_then(|a| a.keys.iter_mut().find(|k| k.uid == *u))
+                        .map(|k| &mut k.blend),
+                    Sel::LightKey(l, u) => s
+                        .light_mut(l)
+                        .and_then(|l| l.keys.iter_mut().find(|k| k.uid == *u))
+                        .map(|k| &mut k.blend),
+                    _ => None,
+                };
+                if let Some(b) = slot {
+                    *b = blend;
+                    any = true;
+                }
+            }
+            any
+        });
+    }
+
+    /// Steps to and selects the previous/next key on the currently armed track (Camera or Actor).
+    pub fn step_track_key(&mut self, dir: i32, cx: &mut Context<Self>) {
+        let keys: Vec<(f32, Sel)> = match self.armed_actor() {
+            Some(a) => a
+                .keys
+                .iter()
+                .map(|k| (k.time, Sel::ActorKey(a.id.clone(), k.uid)))
+                .collect(),
+            None => self
+                .scene
+                .camera_keys
+                .iter()
+                .map(|k| (k.time, Sel::CameraKey(k.uid)))
+                .collect(),
+        };
+        if keys.is_empty() {
+            return;
+        }
+        let t = self.time;
+        let found = if dir < 0 {
+            keys.iter()
+                .rev()
+                .find(|(kt, _)| *kt < t - 1e-3)
+                .or_else(|| keys.first())
+        } else {
+            keys.iter()
+                .find(|(kt, _)| *kt > t + 1e-3)
+                .or_else(|| keys.last())
+        };
+        if let Some((kt, sel)) = found.cloned() {
+            self.select(sel, cx);
+            self.seek(kt, cx);
+        }
     }
 
     /// Loads the catalog and scene list; on startup also reopens the last scene.
@@ -955,8 +1304,9 @@ impl StudioView {
         };
         self.prefs.server = url.clone();
         self.save_prefs();
-        self.api = Api::new(&url, &self.prefs.token, &self.prefs.token_file);
+        self.api = Api::new(&url);
         self.online = false;
+        self.last_remote_event_id = 0;
         self.catalog_gen = 0;
         self.refresh_catalog(false, window, cx);
         self.toast(format!("Connecting to {url}"), window, cx);
@@ -1306,12 +1656,16 @@ impl StudioView {
     }
     pub fn select(&mut self, sel: Sel, cx: &mut Context<Self>) {
         self.extras.clear();
+        let prev_armed = self.armed.clone();
         match &sel {
             Sel::CameraKey(_) => self.armed = None,
             Sel::Actor(a) | Sel::ActorKey(a, _) | Sel::ActorAction(a, _) => {
                 self.armed = Some(a.clone())
             }
             _ => {}
+        }
+        if self.armed != prev_armed {
+            self.push_bridge_state(None, cx);
         }
         if self.sel != sel {
             self.sel = sel;
@@ -1355,7 +1709,9 @@ impl StudioView {
         if sel == Sel::None {
             return;
         }
-        if two_step && self.confirm != Some(Confirm::DeleteSel(sel.clone())) {
+        // Whole tracks keep a two-step confirm; individual undoable items delete immediately.
+        let need_confirm = two_step && !sel.is_item();
+        if need_confirm && self.confirm != Some(Confirm::DeleteSel(sel.clone())) {
             self.confirm = Some(Confirm::DeleteSel(sel));
             cx.notify();
             return;
@@ -1365,6 +1721,7 @@ impl StudioView {
         if items.is_empty() {
             items.push(sel);
         }
+        let n = items.len();
         if self.edit(None, cx, |s| {
             let mut changed = false;
             for item in &items {
@@ -1373,7 +1730,12 @@ impl StudioView {
             changed
         }) {
             self.select(Sel::None, cx);
-            self.toast("Selection deleted", window, cx);
+            let msg = if n > 1 {
+                format!("Deleted {n} items — Ctrl+Z to undo")
+            } else {
+                "Deleted — Ctrl+Z to undo".into()
+            };
+            self.toast(msg, window, cx);
         }
     }
 
@@ -1486,10 +1848,14 @@ impl StudioView {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(sel) = sel else { return false };
+        // Pressing K again when that exact key is already selected updates its pose in place!
+        if self.sel == sel {
+            return false;
+        }
         self.select(sel, cx);
         self.toast(
             format!(
-                "A key is already at {} — selected it. P moves it to the game, C cuts away from it",
+                "Key at {} selected — press K again (or P) to update pose, C to cut",
                 fmt_time(t)
             ),
             window,
@@ -1498,45 +1864,182 @@ impl StudioView {
         true
     }
 
-    /// Adds a camera key from the game camera at the playhead. Keys are never replaced: a cut on
-    /// top of a key goes after it (the shot arrives there, then cuts); a smooth key there would
-    /// only be a jump, so the existing key is selected instead.
+    /// Applies an already-captured pose to the armed track (Camera or Actor). Used by both
+    /// in-game remote keybinds (zero extra roundtrip!) and Studio's K / C / Shift+K / Shift+C.
+    fn apply_captured_key(
+        &mut self,
+        blend: Blend,
+        c: Capture,
+        advance: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let t = self.here();
+        if let Some(actor_id) = self.armed_actor().map(|a| a.id.clone()) {
+            let actor_name = self
+                .scene
+                .actor(&actor_id)
+                .map(|a| a.name.clone())
+                .unwrap_or_else(|| "Actor".into());
+            let taken = self
+                .scene
+                .actor(&actor_id)
+                .and_then(|a| key_at(&a.keys, t))
+                .map(|u| Sel::ActorKey(actor_id.clone(), u));
+            if blend != Blend::Cut
+                && let Some(existing) = taken.clone()
+            {
+                let sel_clone = existing.clone();
+                self.edit(None, cx, |s| set_pose(s, &sel_clone, &c, true));
+                self.select(existing, cx);
+                let next_hint = if advance && self.prefs.auto_step > 0. {
+                    let next = self.advance_playhead_after_capture(t, cx);
+                    format!(" → 次 {}", fmt_time(next))
+                } else {
+                    String::new()
+                };
+                self.toast(
+                    format!("Updated {actor_name} key at {} (Ctrl+Z to undo)", fmt_time(t)),
+                    window,
+                    cx,
+                );
+                self.push_bridge_state(
+                    Some(format!(
+                        "<color=#8fdcff>● {actor_name} 更新</color> @ {}{next_hint}",
+                        fmt_time(t)
+                    )),
+                    cx,
+                );
+                return;
+            }
+            let rotation = self.actor_facing(&actor_id, t, &c, blend);
+            let mut k = TransformKey {
+                uid: crate::model::next_uid(),
+                time: t,
+                position: c.position,
+                rotation,
+                blend,
+                room: c.room.clone(),
+                ..Default::default()
+            };
+            let uid = k.uid;
+            if !self.edit(None, cx, |s| {
+                if let Some(r) = c.room_ref.clone() {
+                    k.room_ref = s.merge_room_ref(r);
+                }
+                s.actor_mut(&actor_id).map(|a| a.keys.push(k)).is_some()
+            }) {
+                return;
+            }
+            self.select(Sel::ActorKey(actor_id, uid), cx);
+            let what = if blend == Blend::Cut { "Jump" } else { "Walk" };
+            let next_hint = if advance && self.prefs.auto_step > 0. {
+                let next = self.advance_playhead_after_capture(t, cx);
+                format!(" → 次 {}", fmt_time(next))
+            } else {
+                String::new()
+            };
+            self.toast(
+                format!("{actor_name} {what} at {}{next_hint}", fmt_time(t)),
+                window,
+                cx,
+            );
+            self.push_bridge_state(
+                Some(format!(
+                    "<color=#8fdcff>● {actor_name} {what}</color> @ {}{next_hint}",
+                    fmt_time(t)
+                )),
+                cx,
+            );
+            return;
+        }
+
+        // Camera track.
+        let taken = key_at(&self.scene.camera_keys, t).map(Sel::CameraKey);
+        if blend != Blend::Cut
+            && let Some(existing) = taken.clone()
+        {
+            let sel_clone = existing.clone();
+            self.edit(None, cx, |s| set_pose(s, &sel_clone, &c, false));
+            self.select(existing, cx);
+            let next_hint = if advance && self.prefs.auto_step > 0. {
+                let next = self.advance_playhead_after_capture(t, cx);
+                format!(" → 次 {}", fmt_time(next))
+            } else {
+                String::new()
+            };
+            self.toast(
+                format!("Updated camera key at {} (Ctrl+Z to undo)", fmt_time(t)),
+                window,
+                cx,
+            );
+            self.push_bridge_state(
+                Some(format!(
+                    "<color=#8fdcff>● Camera 更新</color> @ {}{next_hint}",
+                    fmt_time(t)
+                )),
+                cx,
+            );
+            return;
+        }
+        let mut k = TransformKey {
+            uid: crate::model::next_uid(),
+            time: t,
+            position: c.position,
+            rotation: c.rotation,
+            blend,
+            room: c.room.clone(),
+            ..Default::default()
+        };
+        let uid = k.uid;
+        self.edit(None, cx, |s| {
+            if let Some(r) = c.room_ref.clone() {
+                k.room_ref = s.merge_room_ref(r);
+            }
+            s.camera_keys.push(k);
+            true
+        });
+        self.select(Sel::CameraKey(uid), cx);
+        let what = if blend == Blend::Cut {
+            "Cut"
+        } else {
+            "Camera key"
+        };
+        let next_hint = if advance && self.prefs.auto_step > 0. {
+            let next = self.advance_playhead_after_capture(t, cx);
+            format!(" → 次 {}", fmt_time(next))
+        } else {
+            String::new()
+        };
+        self.toast(format!("{what} at {}{next_hint}", fmt_time(t)), window, cx);
+        self.push_bridge_state(
+            Some(format!(
+                "<color=#8fdcff>● {what}</color> @ {}{next_hint}",
+                fmt_time(t)
+            )),
+            cx,
+        );
+    }
+
+    /// Adds (or updates if already selected) a camera key from the game camera at the playhead.
     pub fn add_camera_key(&mut self, blend: Blend, window: &mut Window, cx: &mut Context<Self>) {
+        self.add_camera_key_opt(blend, false, window, cx);
+    }
+
+    pub fn add_camera_key_opt(
+        &mut self,
+        blend: Blend,
+        advance: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let t = self.here();
         let taken = key_at(&self.scene.camera_keys, t);
         if blend != Blend::Cut && self.key_taken(taken.map(Sel::CameraKey), t, window, cx) {
             return;
         }
         self.capture_then(false, window, cx, move |this, c, window, cx| {
-            let mut k = TransformKey {
-                uid: crate::model::next_uid(),
-                time: t,
-                position: c.position,
-                rotation: c.rotation,
-                blend,
-                room: c.room.clone(),
-                ..Default::default()
-            };
-            let uid = k.uid;
-            this.edit(None, cx, |s| {
-                if let Some(r) = c.room_ref.clone() {
-                    k.room_ref = s.merge_room_ref(r);
-                }
-                s.camera_keys.push(k);
-                true
-            });
-            this.select(Sel::CameraKey(uid), cx);
-            let what = if blend == Blend::Cut {
-                "Cut"
-            } else {
-                "Camera key"
-            };
-            let after = if taken.is_some() {
-                " (after the key there)"
-            } else {
-                ""
-            };
-            this.toast(format!("{what} at {}{after}", fmt_time(t)), window, cx);
+            this.apply_captured_key(blend, c, advance, window, cx);
         });
     }
 
@@ -1598,14 +2101,25 @@ impl StudioView {
         ) {
             self.select(Sel::None, cx);
         }
+        self.push_bridge_state(None, cx);
         cx.notify();
     }
 
     /// K / C: a camera key from the game camera, or the armed actor's next spot.
     pub fn key_here(&mut self, blend: Blend, window: &mut Window, cx: &mut Context<Self>) {
+        self.key_here_opt(blend, false, window, cx);
+    }
+
+    pub fn key_here_opt(
+        &mut self,
+        blend: Blend,
+        advance: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match self.armed_actor().map(|a| a.id.clone()) {
-            Some(id) => self.add_actor_key(id, blend, window, cx),
-            None => self.add_camera_key(blend, window, cx),
+            Some(id) => self.add_actor_key_opt(id, blend, advance, window, cx),
+            None => self.add_camera_key_opt(blend, advance, window, cx),
         }
     }
 
@@ -1668,6 +2182,17 @@ impl StudioView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.add_actor_key_opt(actor_id, blend, false, window, cx);
+    }
+
+    pub fn add_actor_key_opt(
+        &mut self,
+        actor_id: String,
+        blend: Blend,
+        advance: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let t = self.here();
         let taken = self
             .scene
@@ -1677,43 +2202,9 @@ impl StudioView {
         if blend != Blend::Cut && self.key_taken(taken.clone(), t, window, cx) {
             return;
         }
+        self.armed = Some(actor_id);
         self.capture_then(true, window, cx, move |this, c, window, cx| {
-            let rotation = this.actor_facing(&actor_id, t, &c, blend);
-            let mut k = TransformKey {
-                uid: crate::model::next_uid(),
-                time: t,
-                position: c.position,
-                rotation,
-                blend,
-                room: c.room.clone(),
-                ..Default::default()
-            };
-            let uid = k.uid;
-            if !this.edit(None, cx, |s| {
-                if let Some(r) = c.room_ref.clone() {
-                    k.room_ref = s.merge_room_ref(r);
-                }
-                s.actor_mut(&actor_id).map(|a| a.keys.push(k)).is_some()
-            }) {
-                return;
-            }
-            this.select(Sel::ActorKey(actor_id, uid), cx);
-            let what = if blend == Blend::Cut {
-                "Jumps"
-            } else {
-                "Walks"
-            };
-            let at = if c.aimed {
-                format!("to where you aimed ({:.1} m away)", c.distance)
-            } else {
-                "to your position (nothing to stand on where you aimed)".into()
-            };
-            let after = if taken.is_some() {
-                ", after the key there"
-            } else {
-                ""
-            };
-            this.toast(format!("{what} {at} at {}{after}", fmt_time(t)), window, cx);
+            this.apply_captured_key(blend, c, advance, window, cx);
         });
     }
 
@@ -2411,6 +2902,11 @@ impl StudioView {
 
     /// Sends the scene and playhead to the game. One request in flight; the newest state wins.
     pub fn push_live(&mut self, cx: &mut Context<Self>) {
+        let cam = self.prefs.cam_preview && !self.scene.camera_keys.is_empty();
+        self.push_live_cam(cam, cx);
+    }
+
+    pub fn push_live_cam(&mut self, apply_camera: bool, cx: &mut Context<Self>) {
         if !self.prefs.live || !self.online || self.playing || self.rec.is_some() {
             return;
         }
@@ -2420,7 +2916,7 @@ impl StudioView {
         }
         self.scrub_busy = true;
         let (api, t, rev) = (self.api.clone(), self.time, self.live_rev);
-        let cam = self.prefs.cam_preview && !self.scene.camera_keys.is_empty();
+        let cam = apply_camera && !self.scene.camera_keys.is_empty();
         // Only the playhead moved since the last sync: send the time, not the whole scene. A bridge
         // without a preview (or an older plugin without /seek) gets the full scrub instead.
         let only_time = self.synced_rev == Some(rev);
@@ -2501,6 +2997,12 @@ impl StudioView {
             return;
         }
         if key == "escape" {
+            if self.context_menu.take().is_some() || self.show_help {
+                self.show_help = false;
+                cx.notify();
+                cx.stop_propagation();
+                return;
+            }
             if !self.focus.is_focused(window) {
                 self.focus_root(window, cx);
             } else {
@@ -2518,6 +3020,9 @@ impl StudioView {
         // Typing in a field: leave every other key to it.
         if !self.focus.is_focused(window) {
             return;
+        }
+        if self.context_menu.take().is_some() {
+            cx.notify();
         }
         let step = if m.shift {
             1.0
@@ -2539,11 +3044,11 @@ impl StudioView {
                 true
             }
             ("k", false, false) => {
-                self.key_here(Blend::Smooth, window, cx);
+                self.key_here_opt(Blend::Smooth, m.shift, window, cx);
                 true
             }
             ("c", false, false) => {
-                self.key_here(Blend::Cut, window, cx);
+                self.key_here_opt(Blend::Cut, m.shift, window, cx);
                 true
             }
             ("p", false, false) => {
@@ -2556,6 +3061,32 @@ impl StudioView {
             }
             ("h", false, false) => {
                 self.hold_here(window, cx);
+                true
+            }
+            ("v", false, false) => {
+                self.toggle_cam_preview(cx);
+                true
+            }
+            ("v", true, false) if m.shift => {
+                self.toggle_viewport(window, cx);
+                true
+            }
+            ("g", false, false) if m.shift => {
+                let sel = self.sel.clone();
+                self.teleport_and_fly(sel, true, window, cx);
+                true
+            }
+            ("g", false, false) => {
+                self.fly_in_game(window, cx);
+                true
+            }
+            ("b", false, false) => {
+                self.cycle_selected_blend(window, cx);
+                true
+            }
+            ("f1" | "?", false, false) => {
+                self.show_help = !self.show_help;
+                cx.notify();
                 true
             }
             ("left", _, true) => {
@@ -2572,6 +3103,14 @@ impl StudioView {
             }
             ("right", _, false) => {
                 self.seek(((self.time + step) * 1000.).round() / 1000., cx);
+                true
+            }
+            ("[" | "{", false, false) if m.shift => {
+                self.step_track_key(-1, cx);
+                true
+            }
+            ("]" | "}", false, false) if m.shift => {
+                self.step_track_key(1, cx);
                 true
             }
             ("[", false, false) => {
@@ -2693,7 +3232,12 @@ impl StudioView {
         let Some(drag) = self.drag.clone() else {
             return;
         };
-        if ev.pressed_button != Some(MouseButton::Left) {
+        let expected_btn = if matches!(drag, Drag::Pan { .. }) {
+            MouseButton::Middle
+        } else {
+            MouseButton::Left
+        };
+        if ev.pressed_button != Some(expected_btn) {
             self.end_drag(cx);
             return;
         }
@@ -2702,6 +3246,13 @@ impl StudioView {
             self.edge_scroll(x);
         }
         match drag {
+            Drag::Pan {
+                start_x,
+                start_scroll,
+            } => {
+                self.set_scroll(start_scroll - (x - start_x));
+                cx.notify();
+            }
             Drag::Seek => {
                 let t = self.drop_time(self.x_to_time(x), None, false, ev.modifiers.alt);
                 self.seek(t, cx);
@@ -2804,14 +3355,6 @@ impl StudioView {
     fn render_titlebar(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (toggle, next) = theme_toggle(self.prefs.theme);
         let (pill_color, pill_text) = match (&self.status, self.online) {
-            (_, false)
-                if self
-                    .bridge_error
-                    .as_deref()
-                    .is_some_and(|e| e.starts_with("Auth failed")) =>
-            {
-                (p.red, "Auth failed · check token file".to_string())
-            }
             (_, false) => (p.red, "Offline".to_string()),
             (Some(st), true) if st.protocol < 3 => (
                 p.amber,
@@ -2829,6 +3372,7 @@ impl StudioView {
             (None, true) => (p.amber, "Connecting…".to_string()),
         };
         let pinned = self.prefs.pinned;
+        let vp_on = self.prefs.viewport;
         title_bar(
             p,
             Lucide::Clapperboard,
@@ -2837,12 +3381,41 @@ impl StudioView {
             h_flex()
                 .gap_1()
                 .items_center()
-                .child(pill(p, pill_text, pill_color).mr_2())
+                .child(pill(p, pill_text, pill_color).mr_1())
+                .when(!vp_on, |d| {
+                    d.child(
+                        button("tb-fly-game")
+                            .outline()
+                            .xsmall()
+                            .icon(Lucide::MousePointer2)
+                            .label("Fly in Game")
+                            .tooltip("Switch to Fly free and bring SCP:SL to the front (G)")
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.fly_in_game(window, cx)),
+                            ),
+                    )
+                })
+                .child(
+                    button("tb-viewport")
+                        .ghost()
+                        .xsmall()
+                        .icon(Lucide::MonitorPlay)
+                        .when(vp_on, |b| b.selected(true))
+                        .tooltip(if vp_on {
+                            "Hide viewport (Ctrl+Shift+V)"
+                        } else {
+                            "Show viewport (Ctrl+Shift+V)"
+                        })
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.toggle_viewport(window, cx)),
+                        ),
+                )
                 .child(
                     button("tb-sidebar")
                         .ghost()
                         .xsmall()
                         .icon(Lucide::PanelLeft)
+                        .when(self.prefs.sidebar, |b| b.selected(true))
                         .tooltip(if self.prefs.sidebar {
                             "Hide scenes (Ctrl+B)"
                         } else {
@@ -2867,12 +3440,377 @@ impl StudioView {
                         })
                         .on_click(cx.listener(|this, _, window, cx| this.toggle_pin(window, cx))),
                 )
+                .child(
+                    button("tb-help")
+                        .ghost()
+                        .xsmall()
+                        .icon(Lucide::BookOpen)
+                        .when(self.show_help, |b| b.selected(true))
+                        .tooltip("In-game remote controls & shortcuts (F1)")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.show_help = !this.show_help;
+                            cx.notify();
+                        })),
+                )
                 .child(toggle.on_click(cx.listener(move |this, _, window, cx| {
                     this.prefs.theme = next;
                     this.save_prefs();
                     theme::apply(next, Some(window), cx);
                     cx.notify();
                 }))),
+        )
+    }
+
+    fn render_context_menu(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let menu = self.context_menu.clone()?;
+        let online = self.online;
+        let mut items: Vec<AnyElement> = Vec::new();
+        let row_btn = |id: &'static str, label: &'static str, ico: Lucide| {
+            button(id)
+                .ghost()
+                .xsmall()
+                .w_full()
+                .justify_start()
+                .icon(ico)
+                .label(label)
+        };
+        if let Some(target) = menu.target.clone() {
+            let is_key = matches!(
+                target,
+                Sel::CameraKey(_) | Sel::ActorKey(..) | Sel::LightKey(..)
+            );
+            let has_pose = matches!(
+                target,
+                Sel::CameraKey(_)
+                    | Sel::ActorKey(..)
+                    | Sel::LightKey(..)
+                    | Sel::Event(_)
+                    | Sel::Audio(_)
+            );
+            if has_pose {
+                let t_go = target.clone();
+                items.push(
+                    disable(
+                        row_btn("ctx-place", "Update pose from game (P)", Lucide::Crosshair)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.context_menu = None;
+                                this.place_selected(window, cx);
+                            })),
+                        !online,
+                    )
+                    .into_any_element(),
+                );
+                items.push(
+                    disable(
+                        row_btn("ctx-goto", "Go there & Fly in Game (Shift+G)", Lucide::Navigation)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.context_menu = None;
+                                this.teleport_and_fly(t_go.clone(), true, window, cx);
+                            })),
+                        !online,
+                    )
+                    .into_any_element(),
+                );
+            }
+            if is_key {
+                items.push(div().h(px(1.)).my_0p5().bg(p.border).into_any_element());
+                items.push(
+                    h_flex()
+                        .px_1()
+                        .gap_1()
+                        .children([
+                            ("Smooth", Blend::Smooth, "ctx-b-smooth"),
+                            ("Linear", Blend::Linear, "ctx-b-linear"),
+                            ("Cut", Blend::Cut, "ctx-b-cut"),
+                        ].map(|(lbl, b, id)| {
+                            button(id)
+                                .ghost()
+                                .xsmall()
+                                .label(lbl)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.context_menu = None;
+                                    this.set_selected_blend(b, cx);
+                                }))
+                        }))
+                        .into_any_element(),
+                );
+            }
+            items.push(div().h(px(1.)).my_0p5().bg(p.border).into_any_element());
+            items.push(
+                row_btn("ctx-move-ph", "Move to playhead (M)", Lucide::Locate)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.context_menu = None;
+                        this.move_selected_to_playhead(cx);
+                    }))
+                    .into_any_element(),
+            );
+            items.push(
+                row_btn("ctx-dup", "Duplicate at playhead (Ctrl+D)", Lucide::CopyPlus)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.context_menu = None;
+                        this.duplicate_selected(cx);
+                    }))
+                    .into_any_element(),
+            );
+            items.push(
+                row_btn("ctx-del", "Delete (Del)", Lucide::Trash)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.context_menu = None;
+                        this.delete_selected(false, window, cx);
+                    }))
+                    .into_any_element(),
+            );
+        } else {
+            let t = menu.time;
+            items.push(
+                div()
+                    .px_2()
+                    .py_0p5()
+                    .text_size(px(11.))
+                    .font_family(FONT_MONO)
+                    .text_color(p.faint)
+                    .child(format!("Add at {}", fmt_time(t)))
+                    .into_any_element(),
+            );
+            items.push(
+                disable(
+                    row_btn("ctx-add-key", "Key here (K)", Lucide::Camera).on_click(cx.listener(
+                        |this, _, window, cx| {
+                            this.context_menu = None;
+                            this.key_here(Blend::Smooth, window, cx);
+                        },
+                    )),
+                    !online,
+                )
+                .into_any_element(),
+            );
+            items.push(
+                disable(
+                    row_btn("ctx-add-cut", "Cut here (C)", Lucide::Scissors).on_click(cx.listener(
+                        |this, _, window, cx| {
+                            this.context_menu = None;
+                            this.key_here(Blend::Cut, window, cx);
+                        },
+                    )),
+                    !online,
+                )
+                .into_any_element(),
+            );
+            items.push(
+                row_btn("ctx-add-hold", "Hold until here (H)", Lucide::Timer)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.context_menu = None;
+                        this.hold_here(window, cx);
+                    }))
+                    .into_any_element(),
+            );
+            items.push(div().h(px(1.)).my_0p5().bg(p.border).into_any_element());
+            items.push(
+                disable(
+                    row_btn("ctx-add-actor", "Add Actor here", Lucide::PersonStanding).on_click(
+                        cx.listener(|this, _, window, cx| {
+                            this.context_menu = None;
+                            this.add_actor(window, cx);
+                        }),
+                    ),
+                    !online,
+                )
+                .into_any_element(),
+            );
+            items.push(
+                disable(
+                    row_btn("ctx-add-light", "Add Light here", Lucide::Lightbulb).on_click(
+                        cx.listener(|this, _, window, cx| {
+                            this.context_menu = None;
+                            this.add_light(window, cx);
+                        }),
+                    ),
+                    !online,
+                )
+                .into_any_element(),
+            );
+            items.push(
+                row_btn("ctx-add-event", "Add Game event", Lucide::Zap)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.context_menu = None;
+                        this.add_event(cx);
+                    }))
+                    .into_any_element(),
+            );
+            items.push(
+                row_btn("ctx-add-audio", "Add Audio cue", Lucide::Volume2)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.context_menu = None;
+                        this.add_audio(cx);
+                    }))
+                    .into_any_element(),
+            );
+            items.push(
+                row_btn("ctx-add-room", "Add Room lights cue", Lucide::Lamp)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.context_menu = None;
+                        this.add_room_light(cx);
+                    }))
+                    .into_any_element(),
+            );
+            items.push(
+                row_btn("ctx-add-marker", "Add Marker (Shift+M)", Lucide::Pin)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.context_menu = None;
+                        let uid = crate::model::next_uid();
+                        let label = format!("Marker {}", this.scene.markers.len() + 1);
+                        this.edit(None, cx, |s| {
+                            s.markers.push(crate::model::Marker {
+                                uid,
+                                time: t,
+                                label,
+                            });
+                            true
+                        });
+                        this.select(Sel::Marker(uid), cx);
+                    }))
+                    .into_any_element(),
+            );
+        }
+
+        Some(
+            div()
+                .id("ctx-backdrop")
+                .absolute()
+                .inset_0()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.context_menu = None;
+                        cx.notify();
+                    }),
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|this, _, _, cx| {
+                        this.context_menu = None;
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    v_flex()
+                        .id("ctx-panel")
+                        .absolute()
+                        .left(px(menu.x.max(8.)))
+                        .top(px(menu.y.max(40.)))
+                        .w(px(236.))
+                        .p_1()
+                        .gap_0p5()
+                        .rounded(px(8.))
+                        .border_1()
+                        .border_color(p.border_strong)
+                        .bg(p.surface)
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .children(items),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn render_help_overlay(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.show_help {
+            return None;
+        }
+        let ingame: &[(&str, &str)] = &[
+            ("K", "Capture Key (Smooth) for armed track + auto-advance"),
+            ("G", "Capture Cut for armed track + auto-advance"),
+            ("Y", "Hold previous pose until playhead (or Stop recording)"),
+            ("Middle Click", "Play / Pause (or Stop walk recording)"),
+            ("← / →", "Step playhead back / forward (uses Auto step size)"),
+            ("V", "Toggle Camera Preview ↔ Fly Free"),
+            ("Left Alt", "Vanilla Noclip toggle (never intercepted)"),
+        ];
+        let studio: &[(&str, &str)] = &[
+            ("G / Shift+G", "Fly in Game / Teleport to selected key & Fly"),
+            ("V", "Toggle Camera Preview ↔ Fly Free"),
+            ("Space", "Play / Pause"),
+            ("K / C / H", "Key / Cut / Hold (Shift+K/C also auto-advances)"),
+            ("P / B", "Update pose from game / Cycle transition blend"),
+            ("R", "Record armed actor's walk path"),
+            ("← / →", "Step 0.1 s (Shift: 1 s, Ctrl: 0.01 s)"),
+            ("[ / ]", "Prev / next item (Shift: select prev / next key on track)"),
+            ("Del", "Delete selected item immediately (Ctrl+Z to undo)"),
+            ("Double-click key", "Teleport viewer to key in Fly Free mode"),
+            ("Right-click lane", "Context menu (quick add / edit / blend)"),
+            ("Middle-drag", "Pan timeline horizontally"),
+            ("Ctrl+Shift+V", "Show / hide game viewport"),
+            ("Ctrl+S / Ctrl+Z", "Save / Undo (Ctrl+Shift+Z: Redo)"),
+        ];
+        let section = |title: &'static str, rows: &[(&'static str, &'static str)]| {
+            v_flex()
+                .gap_1()
+                .child(eyebrow(p, title).pb_1())
+                .children(rows.iter().map(|&(k, d)| {
+                    h_flex()
+                        .gap_3()
+                        .items_center()
+                        .child(h_flex().w(px(110.)).flex_shrink_0().child(tag(p, k)))
+                        .child(div().text_size(px(12.)).text_color(p.fg_2).child(d))
+                }))
+        };
+        Some(
+            div()
+                .id("help-backdrop")
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(gpui_kit::black().opacity(0.45))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.show_help = false;
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    v_flex()
+                        .id("help-card")
+                        .w(px(620.))
+                        .max_h(px(640.))
+                        .overflow_y_scroll()
+                        .p_5()
+                        .gap_4()
+                        .rounded(px(12.))
+                        .border_1()
+                        .border_color(p.border_strong)
+                        .bg(p.surface)
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(
+                            h_flex()
+                                .justify_between()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .text_size(px(15.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child("Controls & In-Game Remote"),
+                                )
+                                .child(
+                                    button("help-close")
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(Lucide::X)
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.show_help = false;
+                                            cx.notify();
+                                        })),
+                                ),
+                        )
+                        .child(section(
+                            "In-Game Remote (while SCP:SL is focused & Remote is ON)",
+                            ingame,
+                        ))
+                        .child(div().h(px(1.)).bg(p.border))
+                        .child(section("Studio Shortcuts", studio)),
+                )
+                .into_any_element(),
         )
     }
 
@@ -3245,15 +4183,20 @@ impl Render for StudioView {
             );
 
         root(&p, &self.focus)
+            .relative()
             .key_context("Studio")
             .on_key_down(cx.listener(Self::on_key))
             .on_mouse_move(cx.listener(Self::on_drag_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_drag_end))
+            .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_drag_end))
             .when(matches!(self.drag, Some(Drag::Split { .. })), |d| {
                 d.cursor_row_resize()
             })
             .when(
-                matches!(self.drag, Some(Drag::Item { moved: true, .. })),
+                matches!(
+                    self.drag,
+                    Some(Drag::Item { moved: true, .. } | Drag::Pan { .. })
+                ),
                 |d| d.cursor_ew_resize(),
             )
             .child(self.render_titlebar(&p, cx))
@@ -3266,6 +4209,8 @@ impl Render for StudioView {
                     .child(center)
                     .child(self.render_inspector(&p, window, cx)),
             )
+            .children(self.render_context_menu(&p, cx))
+            .children(self.render_help_overlay(&p, cx))
     }
 }
 

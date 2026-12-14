@@ -44,6 +44,8 @@ public static class FilmmakerStudioServer
     };
 
     private static readonly ConcurrentQueue<Action> MainThreadQueue = new();
+    private static readonly object RemoteLock = new();
+    private static readonly List<RemoteEventPayload> RemoteEvents = [];
 
     private static HttpListener listener;
     private static CancellationTokenSource cts;
@@ -52,6 +54,15 @@ public static class FilmmakerStudioServer
     private static uint targetPlayerNetId;
     private static int activePort;
     private static string cachedStudioHtml;
+    private static long nextRemoteEventId;
+    private static bool remoteControlEnabled = true;
+    private static string remoteArmedLabel = "Camera";
+    private static bool remoteArmedIsActor;
+    private static bool remoteCamPreview = true;
+    private static float remotePlayhead;
+    private static float remoteDuration = 15f;
+    private static float remoteAutoStep = 1f;
+    private static bool remoteStudioPlaying;
 
     public static bool IsRunning => listener is { IsListening: true };
     public static int Port => activePort;
@@ -83,7 +94,8 @@ public static class FilmmakerStudioServer
 
             listener = http;
             activePort = port;
-            FilmmakerStudioSecurity.Start();
+            CleanupLegacyTokenFile();
+            ResetRemoteState();
             cts = new CancellationTokenSource();
 
             if (initialTarget.IsSafePlayer())
@@ -96,7 +108,8 @@ public static class FilmmakerStudioServer
 
             response =
                 $"Filmmaker Studio を起動しました: {Url}\n" +
-                "デスクトップ版 Filmmaker Studio (AppImage) を開くと自動で接続します（ブラウザ版は上記 URL）。\n" +
+                "デスクトップ版 Filmmaker Studio (AppImage) を開くと自動で接続します（認証不要 / ブラウザ版は上記 URL）。\n" +
+                "ゲーム内リモコン: K=キー / G=カット / Y=ホールド / 中クリック=再生・録画終了 / ←→=シーク / V=視点切替\n" +
                 "停止: slc cs studio stop";
             return true;
         }
@@ -110,7 +123,8 @@ public static class FilmmakerStudioServer
 
     public static void Stop()
     {
-        FilmmakerStudioSecurity.Stop();
+        CleanupLegacyTokenFile();
+        ResetRemoteState();
         try { cts?.Cancel(); } catch { /* ignored */ }
         try { listener?.Stop(); } catch { /* ignored */ }
         try { listener?.Close(); } catch { /* ignored */ }
@@ -208,30 +222,35 @@ public static class FilmmakerStudioServer
             if (string.IsNullOrEmpty(path)) path = "/";
             string method = req.HttpMethod.ToUpperInvariant();
 
-            string origin = req.Headers["Origin"];
-            if (!string.IsNullOrEmpty(origin) && !IsAllowedOrigin(origin))
+            if (method == "OPTIONS")
             {
-                WriteJson(res, 403, new { ok = false, error = "origin" });
-                return;
-            }
-
-            if (path.StartsWith("/api/", StringComparison.Ordinal) &&
-                !FilmmakerStudioSecurity.IsAuthorized(req.Headers["X-Studio-Token"]))
-            {
-                WriteJson(res, 401, new { ok = false, error = "auth" });
+                res.Headers["Access-Control-Allow-Origin"] = "*";
+                res.Headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS";
+                res.Headers["Access-Control-Allow-Headers"] = "Content-Type";
+                res.StatusCode = 204;
                 return;
             }
 
             if (method == "GET" && (path == "/" || path == "/index.html"))
             {
-                WriteText(res, 200, "text/html; charset=utf-8", LoadStudioHtml().Replace("'__FILMMAKER_STUDIO_TOKEN__'", "'" + (FilmmakerStudioSecurity.Token ?? string.Empty) + "'"));
+                WriteText(res, 200, "text/html; charset=utf-8", LoadStudioHtml());
                 return;
             }
 
             if (method == "GET" && path == "/api/status")
             {
-                object payload = await RunOnMainThreadAsync(BuildStatusPayload, token).ConfigureAwait(false);
+                long.TryParse(req.QueryString["since"], out long sinceId);
+                object payload = await RunOnMainThreadAsync(() => BuildStatusPayload(sinceId), token).ConfigureAwait(false);
                 WriteJson(res, 200, payload);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/studio/state")
+            {
+                string body = await ReadBodyAsync(req).ConfigureAwait(false);
+                var reqDto = JsonConvert.DeserializeObject<StudioStateRequest>(body, JsonSettings);
+                object result = await RunOnMainThreadAsync(() => ApplyStudioState(reqDto), token).ConfigureAwait(false);
+                WriteJson(res, 200, result);
                 return;
             }
 
@@ -474,7 +493,10 @@ public static class FilmmakerStudioServer
                     if (previewSession == null || previewSession.IsDisposed)
                         return (object)new { ok = false, error = "no-session" };
 
-                    previewSession.Seek(reqDto?.Time ?? 0f, reqDto?.ApplyCamera ?? true);
+                    bool applyCam = reqDto?.ApplyCamera ?? true;
+                    previewSession.ApplyCamera = applyCam;
+                    previewSession.SetMovementLock(false);
+                    previewSession.Seek(reqDto?.Time ?? 0f, applyCam);
                     return new { ok = true, time = previewSession.CurrentTime };
                 }, token).ConfigureAwait(false);
                 WriteJson(res, 200, result);
@@ -578,7 +600,7 @@ public static class FilmmakerStudioServer
                         return (object)new { ok = false, error = "Scene または Event が空です。" };
 
                     Player target = ResolveTargetPlayer();
-                    EnsurePreviewSession(reqDto.Scene, target, lockMovement: false);
+                    EnsurePreviewSession(reqDto.Scene, target, lockMovement: false, applyCamera: false);
                     previewSession.ExecuteGameEvent(reqDto.Event);
                     return new { ok = true, message = $"イベント '{reqDto.Event.Type}' をテスト発火しました。" };
                 }, token).ConfigureAwait(false);
@@ -625,7 +647,7 @@ public static class FilmmakerStudioServer
         return fallback;
     }
 
-    private static object BuildStatusPayload()
+    private static object BuildStatusPayload(long sinceEventId)
     {
         Player target = ResolveTargetPlayer();
         List<object> players =
@@ -656,6 +678,15 @@ public static class FilmmakerStudioServer
             };
         }
 
+        List<RemoteEventPayload> pendingRemoteEvents;
+        lock (RemoteLock)
+        {
+            if (sinceEventId > 0)
+                RemoteEvents.RemoveAll(e => e.Id <= sinceEventId);
+
+            pendingRemoteEvents = [.. RemoteEvents];
+        }
+
         return new
         {
             ok = true,
@@ -668,7 +699,153 @@ public static class FilmmakerStudioServer
             recording = FilmmakerStudioRecorder.PhaseName,
             target = targetPose,
             players,
+            remoteEvents = pendingRemoteEvents,
         };
+    }
+
+    private static object ApplyStudioState(StudioStateRequest req)
+    {
+        if (req == null)
+            return new { ok = true };
+
+        remoteControlEnabled = req.RemoteEnabled;
+        remoteArmedLabel = string.IsNullOrWhiteSpace(req.ArmedLabel) ? "Camera" : req.ArmedLabel;
+        remoteArmedIsActor = req.ArmedIsActor;
+        remoteCamPreview = req.CamPreview;
+        remotePlayhead = req.Time;
+        remoteDuration = req.Duration > 0f ? req.Duration : 15f;
+        remoteAutoStep = req.AutoStep;
+        remoteStudioPlaying = req.Playing;
+
+        if (!string.IsNullOrWhiteSpace(req.Hint))
+        {
+            Player target = ResolveTargetPlayer();
+            target?.ShowHint($"<size=22>{req.Hint}</size>", 2.2f);
+        }
+
+        return new { ok = true };
+    }
+
+    /// <summary>
+    /// Studio 稼働中にゲーム内から直接キーフレーム操作・再生・シークを行うリモコン入力。
+    /// Noclip の既定キー (LeftAlt) には干渉しません。
+    /// </summary>
+    internal static bool TryHandleRemoteKeybind(Player player, int settingId)
+    {
+        if (!IsRunning || !remoteControlEnabled || !player.IsSafePlayer() || player.IsNPC)
+            return false;
+
+        Player target = ResolveTargetPlayer();
+        if (target == null || target.GetNetId() != player.GetNetId())
+            return false;
+
+        bool isRecording = FilmmakerStudioRecorder.Phase is FilmmakerStudioRecorder.RecordPhase.Armed
+            or FilmmakerStudioRecorder.RecordPhase.Recording;
+
+        string action = null;
+        object capture = null;
+        string feedback = null;
+
+        if (settingId == ServerSpecifics.SuicideButtonKeybindSettingId)
+        {
+            action = "key";
+            capture = CaptureTargetPose(string.Empty, remoteArmedIsActor);
+            feedback = $"<color=#8fdcff>● Key</color> ({remoteArmedLabel})";
+        }
+        else if (settingId == ServerSpecifics.ItemModeSwitchKeybindSettingId)
+        {
+            action = "cut";
+            capture = CaptureTargetPose(string.Empty, remoteArmedIsActor);
+            feedback = $"<color=#ffaa33>✂ Cut</color> ({remoteArmedLabel})";
+        }
+        else if (settingId == ServerSpecifics.CannedChatKeybindSettingId)
+        {
+            if (isRecording)
+            {
+                action = "stop_record";
+                feedback = "<color=#ff6666>■ 録画停止</color>";
+            }
+            else
+            {
+                action = "hold";
+                feedback = $"<color=#cccccc>⏸ Hold</color> ({remoteArmedLabel})";
+            }
+        }
+        else if (settingId == ServerSpecifics.AbilitySwitchKeybindSettingId)
+        {
+            if (isRecording)
+            {
+                action = "stop_record";
+                feedback = "<color=#ff6666>■ 録画停止</color>";
+            }
+            else
+            {
+                action = "play_toggle";
+                feedback = remoteStudioPlaying ? "<color=#cccccc>⏸ 一時停止</color>" : "<color=#55dd77>▶ 再生</color>";
+            }
+        }
+        else if (settingId == ServerSpecifics.AbilityOptionPreviousKeybindSettingId)
+        {
+            action = "step_back";
+        }
+        else if (settingId == ServerSpecifics.AbilityOptionNextKeybindSettingId)
+        {
+            action = "step_fwd";
+        }
+        else if (settingId == ServerSpecifics.ProximityChatKeybindSettingId)
+        {
+            action = "toggle_cam_preview";
+            feedback = remoteCamPreview ? "<color=#8fdcff>✈ Fly Free</color>" : "<color=#55dd77>🎥 Camera Preview</color>";
+        }
+
+        if (action == null)
+            return false;
+
+        lock (RemoteLock)
+        {
+            nextRemoteEventId++;
+            RemoteEvents.Add(new RemoteEventPayload
+            {
+                Id = nextRemoteEventId,
+                Action = action,
+                Capture = capture,
+            });
+            if (RemoteEvents.Count > 64)
+                RemoteEvents.RemoveRange(0, RemoteEvents.Count - 64);
+        }
+
+        if (!string.IsNullOrEmpty(feedback))
+            player.ShowHint($"<size=23>[Studio] {feedback}</size>", 1.8f);
+
+        return true;
+    }
+
+    private static void ResetRemoteState()
+    {
+        lock (RemoteLock)
+        {
+            RemoteEvents.Clear();
+            nextRemoteEventId = 0;
+        }
+        remoteControlEnabled = true;
+        remoteArmedLabel = "Camera";
+        remoteArmedIsActor = false;
+        remoteCamPreview = true;
+        remotePlayhead = 0f;
+        remoteDuration = 15f;
+        remoteAutoStep = 1f;
+        remoteStudioPlaying = false;
+    }
+
+    private static void CleanupLegacyTokenFile()
+    {
+        try
+        {
+            string legacyPath = Path.Combine(FilmmakerAnimationStorage.DirectoryPath, ".studio-token");
+            if (File.Exists(legacyPath))
+                File.Delete(legacyPath);
+        }
+        catch { /* ignored */ }
     }
 
     private static object BuildCatalogPayload()
@@ -856,7 +1033,9 @@ public static class FilmmakerStudioServer
         if (target == null)
             return new { ok = false, error = "操作対象のプレイヤーがサーバーに接続されていません。" };
 
-        EnsurePreviewSession(req.Scene, target, lockMovement: false);
+        EnsurePreviewSession(req.Scene, target, lockMovement: false, applyCamera: false);
+        previewSession.ApplyCamera = false;
+        previewSession.SetMovementLock(false);
         previewSession.Scrub(req.Scene, req.FromTime, applyCamera: false);
         FilmmakerStudioRecorder.Arm(previewSession, target, req.ActorId, req.FromTime);
         return new { ok = true };
@@ -885,8 +1064,7 @@ public static class FilmmakerStudioServer
         else tempScene.ToWorld(lp, lr, req.Room, out wp, out wr);
 
         target.IsNoclipEnabled = true;
-        target.Position = wp;
-        target.Rotation = wr;
+        FilmmakerScenePlayer.ApplyPoseToPlayer(target, wp, wr);
 
         return new { ok = true };
     }
@@ -897,7 +1075,9 @@ public static class FilmmakerStudioServer
             return new { ok = false, error = "Scene payload is missing." };
 
         Player target = ResolveTargetPlayer();
-        EnsurePreviewSession(req.Scene, target, lockMovement: false);
+        EnsurePreviewSession(req.Scene, target, lockMovement: false, applyCamera: req.ApplyCamera);
+        previewSession.ApplyCamera = req.ApplyCamera;
+        previewSession.SetMovementLock(false);
         previewSession.Scrub(req.Scene, req.Time, applyCamera: req.ApplyCamera);
 
         return new { ok = true, time = previewSession.CurrentTime };
@@ -910,14 +1090,17 @@ public static class FilmmakerStudioServer
 
         Player target = ResolveTargetPlayer();
         FilmmakerStudioRecorder.Cancel();
-        EnsurePreviewSession(req.Scene, target, lockMovement: req.LockCamera);
+        bool shouldLock = req.LockCamera && req.ApplyCamera;
+        EnsurePreviewSession(req.Scene, target, lockMovement: shouldLock, applyCamera: req.ApplyCamera);
+        previewSession.ApplyCamera = req.ApplyCamera;
+        previewSession.SetMovementLock(shouldLock);
         previewSession.Scrub(req.Scene, req.FromTime, applyCamera: req.ApplyCamera);
         previewSession.Play(req.FromTime);
 
         return new { ok = true, time = previewSession.CurrentTime };
     }
 
-    private static void EnsurePreviewSession(FilmmakerScene scene, Player target, bool lockMovement)
+    private static void EnsurePreviewSession(FilmmakerScene scene, Player target, bool lockMovement, bool applyCamera)
     {
         if (previewSession != null && !previewSession.IsDisposed)
         {
@@ -925,7 +1108,7 @@ public static class FilmmakerStudioServer
             {
                 if (!target.IsNoclipEnabled)
                     target.IsNoclipEnabled = true;
-                previewSession.AddViewer(target);
+                previewSession.AddViewer(target, applyCamera);
             }
             return;
         }
@@ -935,10 +1118,13 @@ public static class FilmmakerStudioServer
 
         previewSession = FilmmakerScenePlayer.Start(
             scene,
-            target != null ? [target] : [],
+            [],
             loop: scene.Loop,
             lockMovement: lockMovement,
             autoPlay: false);
+        previewSession.ApplyCamera = applyCamera;
+        if (target != null)
+            previewSession.AddViewer(target, applyCamera);
     }
 
     private static object ListActorActions(ActorActionListRequest req)
@@ -1016,12 +1202,6 @@ public static class FilmmakerStudioServer
             }
             return output.ToArray();
         }
-    }
-
-    private static bool IsAllowedOrigin(string origin)
-    {
-        return string.Equals(origin, $"http://127.0.0.1:{activePort}", StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(origin, $"http://localhost:{activePort}", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string TemplatesDirectory => Path.Combine(FilmmakerAnimationStorage.DirectoryPath, "templates");
@@ -1190,6 +1370,24 @@ public static class FilmmakerStudioServer
     private sealed class ActorActionListRequest { public string ActorId { get; set; } }
     private sealed class FireActionRequest { public string ActorId { get; set; } public string Path { get; set; } }
     private sealed class TestEventRequest { public FilmmakerScene Scene { get; set; } public SceneGameEvent Event { get; set; } }
+    private sealed class StudioStateRequest
+    {
+        public bool RemoteEnabled { get; set; } = true;
+        public string ArmedLabel { get; set; }
+        public bool ArmedIsActor { get; set; }
+        public bool CamPreview { get; set; } = true;
+        public float Time { get; set; }
+        public float Duration { get; set; } = 15f;
+        public float AutoStep { get; set; } = 1f;
+        public bool Playing { get; set; }
+        public string Hint { get; set; }
+    }
+    private sealed class RemoteEventPayload
+    {
+        public long Id { get; set; }
+        public string Action { get; set; }
+        public object Capture { get; set; }
+    }
 }
 
 /// <summary>

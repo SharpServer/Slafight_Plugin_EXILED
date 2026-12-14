@@ -1493,10 +1493,10 @@ impl StudioView {
                     .ghost()
                     .small()
                     .icon(Lucide::Navigation)
-                    .label("Go there")
-                    .tooltip("Teleport the viewer to this position")
+                    .label("Go & Fly")
+                    .tooltip("Teleport viewer here in Fly free mode and focus SCP:SL (Shift+G)")
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.teleport_to(this.sel.clone(), window, cx)
+                        this.teleport_and_fly(this.sel.clone(), true, window, cx)
                     })),
                 !online,
             ))
@@ -1690,31 +1690,22 @@ impl StudioView {
         let is_lobby = self.lobby.as_deref() == Some(self.scene.name.as_str());
         let looping = self.scene.looping;
         let shortcuts: &[(&str, &str)] = &[
+            ("G / Shift+G", "Fly in Game / Teleport to key & Fly"),
+            ("V", "Toggle Preview ↔ Fly free"),
             ("Space", "Play / pause"),
-            ("K", "Key: camera, or actor walks to aim"),
-            ("C", "Cut: camera, or actor jumps to aim"),
-            ("H", "Hold still until the playhead"),
-            ("P", "Move the selected key to the game"),
+            ("K / C / H", "Key / Cut / Hold (Shift+K/C auto-advances)"),
+            ("P / B", "Update pose from game / Cycle transition"),
             ("R", "Record the actor's walk"),
             ("← →", "Step 0.1 s (Shift 1 s, Ctrl 0.01 s)"),
-            ("[ ]", "Previous / next item"),
-            ("T", "Type a time"),
-            ("M", "Move the selection to the playhead"),
-            ("Alt ← →", "Nudge the selection (Ctrl: 0.01 s)"),
-            ("Wheel", "Adjust a number or a bar's length"),
-            ("Del", "Delete the selection"),
-            ("Ctrl D", "Duplicate at the playhead"),
-            ("Ctrl A", "Select all timeline items"),
-            ("Ctrl C / V", "Copy / paste at playhead"),
-            ("Ctrl / Shift click", "Toggle selection"),
-            ("Shift drag", "Box select timeline items"),
-            ("Shift M", "Add marker"),
-            ("Ctrl Z", "Undo (Shift: redo)"),
-            ("Ctrl S", "Save"),
-            ("F  − =", "Fit · zoom"),
-            ("Ctrl wheel", "Zoom the timeline"),
-            ("Shift wheel", "Scroll the timeline"),
-            ("Esc", "Deselect · leave a field"),
+            ("[ ]", "Prev / next item (Shift: on armed track)"),
+            ("T / M", "Type a time / Move selection to playhead"),
+            ("Alt ← →", "Nudge selection (Ctrl: 0.01 s)"),
+            ("Del", "Delete item immediately (Ctrl+Z to undo)"),
+            ("Double-click", "Go to key in Fly free mode"),
+            ("Right-click", "Timeline context menu"),
+            ("Middle-drag", "Pan timeline horizontally"),
+            ("Ctrl+Shift+V", "Toggle game viewport"),
+            ("F1", "Full shortcuts & in-game remote keys"),
         ];
         v_flex()
             .child(field(p, "Name", Some("animations/<name>.scene.json"), self.inp(F::SceneName)))
@@ -1752,9 +1743,40 @@ impl StudioView {
             })
             .child(
                 h_flex()
-                    .gap_3()
+                    .gap_2()
                     .items_end()
                     .child(self.fld(p, "Duration (s)", F::SceneDuration))
+                    .child(
+                        button("fit-duration")
+                            .ghost()
+                            .xsmall()
+                            .label("Fit")
+                            .tooltip("Set duration to the latest timeline item / audio end")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                let last_item = this
+                                    .scene
+                                    .item_times()
+                                    .into_iter()
+                                    .fold(0.0_f32, f32::max);
+                                let last_audio = this
+                                    .scene
+                                    .audio
+                                    .iter()
+                                    .filter(|a| !a.looping)
+                                    .map(|a| this.audio_end(a).1)
+                                    .fold(0.0_f32, f32::max);
+                                let end = last_item.max(last_audio).max(1.);
+                                this.edit(None, cx, |s| {
+                                    s.duration = (end * 100.).ceil() / 100.;
+                                    true
+                                });
+                                this.toast(
+                                    format!("Duration fitted to {}", fmt_time(this.scene.duration)),
+                                    window,
+                                    cx,
+                                );
+                            })),
+                    )
                     .child(
                         h_flex()
                             .h(px(28.))
@@ -2032,6 +2054,42 @@ impl StudioView {
                 "Rotation",
                 [("P", F::Pitch), ("Y", F::Yaw), ("R", F::Roll)],
             ))
+            .child({
+                let sel_level = self.sel.clone();
+                let sel_flip = self.sel.clone();
+                h_flex()
+                    .gap_1p5()
+                    .child(
+                        button("rot-level")
+                            .ghost()
+                            .xsmall()
+                            .label("Level (P=0, R=0)")
+                            .tooltip("Zero pitch and roll for a level horizon")
+                            .on_click(Self::edit_on_click(cx, move |s| {
+                                rot_mut(s, &sel_level)
+                                    .map(|r| {
+                                        r.pitch = 0.;
+                                        r.roll = 0.;
+                                    })
+                                    .is_some()
+                            })),
+                    )
+                    .child(
+                        button("rot-flip")
+                            .ghost()
+                            .xsmall()
+                            .icon(Lucide::RotateCw)
+                            .label("Flip 180°")
+                            .tooltip("Rotate yaw by 180°")
+                            .on_click(Self::edit_on_click(cx, move |s| {
+                                rot_mut(s, &sel_flip)
+                                    .map(|r| {
+                                        r.yaw = (r.yaw + 180.).rem_euclid(360.);
+                                    })
+                                    .is_some()
+                            })),
+                    )
+            })
             .when(matches!(self.sel, Sel::CameraKey(_)), |d| d
                 .child(field(p, "Look at", None, self.pick(P::LookAt)))
                 .child(self.fld(p, "Shake", F::Shake))

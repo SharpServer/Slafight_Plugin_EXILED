@@ -70,9 +70,9 @@ public sealed class Scp035ChamberController : EventHandlerBase
     private static readonly Vector3 LeverInteractOffset = new(0f, 0.14f, 0.05f);
     private static readonly Vector3 PurgeInteractOffset = new(0f, 0.06f, 0f);
 
-    private static readonly Dictionary<int, SchematicObject> ActiveChambers = new();
+    private static readonly Dictionary<EntityId, SchematicObject> ActiveChambers = new();
 
-    private readonly Dictionary<int, ChamberInstance> chambers = new();
+    private readonly Dictionary<EntityId, ChamberInstance> chambers = new();
     private readonly Dictionary<uint, ToyBinding> toyBindings = new();
     private bool maskSpawnedThisRound;
     private bool breachModeThisRound;
@@ -88,7 +88,7 @@ public sealed class Scp035ChamberController : EventHandlerBase
     /// <summary>
     /// <c>Scp035Chamber</c> スキマティックが破棄または解除された際に通知されます。
     /// </summary>
-    internal static event Action<int>? ChamberUnbound;
+    internal static event Action<EntityId>? ChamberUnbound;
 
     /// <summary>
     /// 現在バインド済みの有効な <c>Scp035Chamber</c> スキマティック一覧を取得します。
@@ -225,7 +225,7 @@ public sealed class Scp035ChamberController : EventHandlerBase
         if (ev.Schematic == null)
             return;
 
-        UnbindSchematic(ev.Schematic.GetInstanceID());
+        UnbindSchematic(ev.Schematic.GetEntityId());
     }
 
     private void OnRestartingRound()
@@ -343,7 +343,7 @@ public sealed class Scp035ChamberController : EventHandlerBase
 
     private ChamberInstance BindSchematic(SchematicObject schematic)
     {
-        int id = schematic.GetInstanceID();
+        EntityId id = schematic.GetEntityId();
         if (chambers.ContainsKey(id))
             UnbindSchematic(id);
 
@@ -355,22 +355,22 @@ public sealed class Scp035ChamberController : EventHandlerBase
         return instance;
     }
 
-    private void UnbindSchematic(int schematicInstanceId)
+    private void UnbindSchematic(EntityId schematicEntityId)
     {
-        if (!chambers.TryGetValue(schematicInstanceId, out ChamberInstance chamber))
+        if (!chambers.TryGetValue(schematicEntityId, out ChamberInstance chamber))
             return;
 
-        chambers.Remove(schematicInstanceId);
-        ActiveChambers.Remove(schematicInstanceId);
+        chambers.Remove(schematicEntityId);
+        ActiveChambers.Remove(schematicEntityId);
         chamber.Dispose(UnregisterToy);
-        NotifyChamberUnbound(schematicInstanceId);
+        NotifyChamberUnbound(schematicEntityId);
     }
 
     private void ClearAllInstances()
     {
         foreach (ChamberInstance chamber in new List<ChamberInstance>(chambers.Values))
         {
-            int id = chamber.SchematicInstanceId;
+            EntityId id = chamber.SchematicInstanceId;
             chambers.Remove(id);
             ActiveChambers.Remove(id);
             chamber.Dispose(UnregisterToy);
@@ -394,11 +394,11 @@ public sealed class Scp035ChamberController : EventHandlerBase
         }
     }
 
-    private static void NotifyChamberUnbound(int schematicInstanceId)
+    private static void NotifyChamberUnbound(EntityId schematicEntityId)
     {
         try
         {
-            ChamberUnbound?.Invoke(schematicInstanceId);
+            ChamberUnbound?.Invoke(schematicEntityId);
         }
         catch (Exception ex)
         {
@@ -494,13 +494,13 @@ public sealed class Scp035ChamberController : EventHandlerBase
         private float purgeCooldownUntil;
         private bool promotedWholeSchematic;
 
-        public ChamberInstance(SchematicObject schematic, int instanceId)
+        public ChamberInstance(SchematicObject schematic, EntityId entityId)
         {
             this.schematic = schematic;
-            SchematicInstanceId = instanceId;
+            SchematicInstanceId = entityId;
         }
 
-        public int SchematicInstanceId { get; }
+        public EntityId SchematicInstanceId { get; }
         public bool IsValid => schematic != null;
         private bool IsEffectivelyLocked => manualLockdown || purgeLockdown;
         private string PurgeSoundId => $"scp035_purge_{SchematicInstanceId}";

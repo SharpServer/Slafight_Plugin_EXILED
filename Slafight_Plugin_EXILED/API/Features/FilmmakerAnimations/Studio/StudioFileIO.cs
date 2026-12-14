@@ -1,8 +1,6 @@
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace Slafight_Plugin_EXILED.API.Features.FilmmakerAnimations;
 
@@ -68,43 +66,4 @@ internal static class StudioFileIO
         using (var sha = SHA256.Create())
             return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", string.Empty).ToLowerInvariant();
     }
-}
-
-internal static class FilmmakerStudioSecurity
-{
-    private const string TokenFileName = ".studio-token";
-    private static string activeToken;
-
-    public static string Token => activeToken;
-    public static string TokenPath => Path.Combine(FilmmakerAnimationStorage.DirectoryPath, TokenFileName);
-
-    public static void Start()
-    {
-        byte[] bytes = new byte[32];
-        using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(bytes);
-        activeToken = BitConverter.ToString(bytes).Replace("-", string.Empty).ToLowerInvariant();
-        Directory.CreateDirectory(FilmmakerAnimationStorage.DirectoryPath);
-        File.WriteAllText(TokenPath, activeToken, new UTF8Encoding(false));
-        try { chmod(TokenPath, Convert.ToUInt32("600", 8)); } catch { }
-    }
-
-    public static void Stop()
-    {
-        activeToken = null;
-        try { if (File.Exists(TokenPath)) File.Delete(TokenPath); } catch { }
-    }
-
-    public static bool IsAuthorized(string candidate)
-    {
-        string expected = activeToken;
-        if (expected == null || candidate == null) return false;
-        int diff = expected.Length ^ candidate.Length;
-        int max = Math.Max(expected.Length, candidate.Length);
-        for (int i = 0; i < max; i++)
-            diff |= (i < expected.Length ? expected[i] : 0) ^ (i < candidate.Length ? candidate[i] : 0);
-        return diff == 0;
-    }
-
-    [DllImport("libc", EntryPoint = "chmod", SetLastError = true)]
-    private static extern int chmod(string pathname, uint mode);
 }

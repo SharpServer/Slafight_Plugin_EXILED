@@ -92,6 +92,9 @@ internal static class FilmmakerStudioRecorder
     {
         // 録る対象のアクターはその場で止めておく (ビューアと重ならないように動かさない)。
         preview.HeldActorId = actorId;
+        Find(netId)?.ShowHint(
+            "<size=24><color=#ffaa33>● 経路録画 待機中</color></size>\n<size=19>動き出すと録画開始 / 中クリック or Y で終了</size>",
+            4f);
 
         while (Phase == RecordPhase.Armed)
         {
@@ -109,7 +112,11 @@ internal static class FilmmakerStudioRecorder
 
         Phase = RecordPhase.Recording;
         preview.ApplyCamera = false;
+        preview.SetMovementLock(false);
         preview.Play(fromTime);
+        Find(netId)?.ShowHint(
+            "<size=24><color=#ff4444>● 経路録画中…</color></size>\n<size=19>中クリック or Y で録画終了</size>",
+            3f);
 
         float nextSample = float.NegativeInfinity;
         while (Phase == RecordPhase.Recording)

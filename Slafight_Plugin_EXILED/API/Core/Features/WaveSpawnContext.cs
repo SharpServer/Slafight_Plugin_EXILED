@@ -1,90 +1,90 @@
 #nullable enable
 using System;
-using Exiled.API.Enums;
 using Exiled.API.Features;
+using LabApi.Events.Arguments.PlayerEvents;
+using LabApi.Events.Handlers;
 using PlayerRoles;
-using PlayerRoles.FirstPersonControl;
 using PlayerRoles.FirstPersonControl.Spawnpoints.SpawnSequences.NtfHelicopter;
+using Respawning.Waves;
+using Respawning.Waves.Generic;
 
 namespace Slafight_Plugin_EXILED.API.Core.Features;
 
-/// <summary>
-/// ウェーブ割り当て中に <see cref="SpawnSystem"/> から <see cref="SpawnSet"/>・<see cref="CustomRole"/> へ
-/// バニラ 15.0 の入場演出 (ヘリ降下・カオス車両・ミニウェーブ搬入) コンテキストを伝播するスコープです。
-/// </summary>
-internal sealed class WaveSpawnContext
+/// <summary>実際にバニラの入場演出を開始したウェーブの役職割り当てスコープです。</summary>
+internal sealed class WaveSpawnContext(SpawnableWaveBase wave)
 {
     [ThreadStatic]
     private static WaveSpawnContext? current;
 
-    internal WaveSpawnContext(
-        SpawnReason reason,
-        bool useVanillaIntro,
-        bool playedVanillaIntro,
-        bool isHelicopterIntro,
-        bool suppressIntroScreen)
-    {
-        Reason = reason;
-        UseVanillaIntro = useVanillaIntro;
-        PlayedVanillaIntro = playedVanillaIntro;
-        IsHelicopterIntro = isHelicopterIntro;
-        SuppressIntroScreen = suppressIntroScreen;
-    }
-
-    /// <summary>現在実行中のウェーブ割り当てコンテキストです。ウェーブ外なら null。</summary>
     internal static WaveSpawnContext? Current => current;
 
-    /// <summary><see cref="PlayerRoleManager.ServerSetRole"/> へ渡すスポーン理由です。</summary>
-    internal SpawnReason Reason { get; }
+    private RoleChangeReason Reason => wave is IMiniWave ? RoleChangeReason.RespawnMiniwave : RoleChangeReason.Respawn;
 
-    /// <summary>バニラの条件付きスポーン地点 (ヘリ・ミニウェーブ EV/バルクヘッド・カオス車両地点) を使うか。</summary>
-    internal bool UseVanillaIntro { get; }
-
-    /// <summary>既にバニラの車両/入場演出が再生済みか。true なら <see cref="SpawnSet.PlayVehicle"/> の重複再生を抑止します。</summary>
-    internal bool PlayedVanillaIntro { get; }
-
-    /// <summary>現在 NTF ヘリコプターの降下シーケンス中かどうか。</summary>
-    internal bool IsHelicopterIntro { get; }
-
-    /// <summary>バニラの <see cref="RoleSpawnFlags.ShowIntroScreen"/> を抑えるか (降下完了後に <see cref="Rappelling"/> 側が出すため)。</summary>
-    internal bool SuppressIntroScreen { get; }
-
-    /// <summary>バニラ役職割り当て時に渡す <see cref="RoleSpawnFlags"/> です。</summary>
-    internal RoleSpawnFlags ResolveVanillaFlags()
+    internal static HelicopterSequenceSpawner? ArrivingHelicopter
     {
-        RoleSpawnFlags flags = RoleSpawnFlags.All;
-        if (SuppressIntroScreen)
-            flags &= ~RoleSpawnFlags.ShowIntroScreen;
-
-        return flags;
+        get
+        {
+            HelicopterSequenceSpawner? spawner = HelicopterSequenceSpawner.Singleton;
+            return spawner != null && spawner._sequenceAnimator != null &&
+                   spawner._sequenceAnimator._serverIsArriving
+                ? spawner
+                : null;
+        }
     }
 
-    /// <summary>
-    /// NTF ヘリ降下ウェーブで、NTF 以外の <see cref="IFpcRole"/> (例: FacilityGuard / Tutorial 基盤のカスタム役職) を
-    /// ヘリの降下キューへ乗せます。既に降下登録済みなら何もしません。
-    /// </summary>
-    internal bool TryAttachToHelicopterIfNeeded(Player player)
+    internal bool CanUseIntro(RoleTypeId role) => wave switch
     {
-        if (!IsHelicopterIntro || player?.ReferenceHub is not { } hub)
-            return false;
+        NtfSpawnWave => ArrivingHelicopter != null && role.GetTeam() == Team.FoundationForces,
+        NtfMiniWave => role != RoleTypeId.FacilityGuard && role.GetTeam() == Team.FoundationForces,
+        ChaosSpawnWave or ChaosMiniWave => role.GetTeam() == Team.ChaosInsurgency,
+        _ => false,
+    };
 
-        HelicopterSequenceSpawner? spawner = HelicopterSequenceSpawner.Singleton;
-        if (spawner == null || !HelicopterSequenceAnimator.IsAnimationPlaying)
-            return false;
+    internal RoleSpawnFlags IntroScreenFlag => wave is NtfSpawnWave
+        ? RoleSpawnFlags.None
+        : wave.SpawnFlags & RoleSpawnFlags.ShowIntroScreen;
 
-        if (player.TryGetEffect(out Rappelling rappelling) && rappelling.IsEnabled)
-            return true;
+    internal void SetRole(Player player, RoleTypeId role, RoleSpawnFlags flags)
+    {
+        ReferenceHub hub = player.ReferenceHub;
+        if (role != RoleTypeId.FacilityGuard || wave is not NtfSpawnWave || ArrivingHelicopter is not { } helicopter)
+        {
+            hub.roleManager.ServerSetRole(role, Reason, flags);
+            return;
+        }
 
-        if (hub.roleManager?.CurrentRole is not IFpcRole)
-            return false;
+        // 本体の NTF 兵科と同じく、スポーン保護が付く前に降下を登録する。
+        void SetHelicopterSpawnpoint(PlayerSpawningEventArgs ev)
+        {
+            if (!ev.IsAllowed || !ev.UseSpawnPoint || ev.Player?.ReferenceHub != hub ||
+                ev.Role.RoleTypeId != role || ev.Role.ServerSpawnReason != Reason || IsRappelling(player))
+                return;
 
-        if (spawner.IsReset)
-            spawner.ServerStartSpawnSequence(Faction.FoundationStaff);
+            if (helicopter.IsReset)
+                helicopter.ServerStartSpawnSequence(Faction.FoundationStaff);
 
-        hub.transform.position = spawner.Position;
-        spawner.ServerRegisterSpawnedPlayer(hub.roleManager.CurrentRole);
-        return true;
+            helicopter.ServerRegisterSpawnedPlayer(ev.Role);
+            if (IsRappelling(player))
+                ev.SetSpawnpoint(helicopter.Position);
+            else
+                helicopter._playersToDeploy.RemoveAll(entry => entry.Player == hub);
+        }
+
+        PlayerEvents.Spawning += SetHelicopterSpawnpoint;
+        try
+        {
+            hub.roleManager.ServerSetRole(role, Reason, flags);
+        }
+        finally
+        {
+            PlayerEvents.Spawning -= SetHelicopterSpawnpoint;
+        }
     }
+
+    internal static bool IsRappelling(Player player) =>
+        player.TryGetEffect(out Rappelling rappelling) && rappelling.IsEnabled;
+
+    internal bool UsesSequencePosition(Player player) => wave is not NtfSpawnWave || IsRappelling(player);
 
     internal static IDisposable Push(WaveSpawnContext? context)
     {
@@ -95,15 +95,6 @@ internal sealed class WaveSpawnContext
 
     private sealed class Scope(WaveSpawnContext? previous) : IDisposable
     {
-        private bool disposed;
-
-        public void Dispose()
-        {
-            if (disposed)
-                return;
-
-            disposed = true;
-            current = previous;
-        }
+        public void Dispose() => current = previous;
     }
 }

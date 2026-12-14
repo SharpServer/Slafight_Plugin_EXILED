@@ -46,6 +46,7 @@ public sealed class ChaosUndercoverAgent : CustomRole
 
     public override IReadOnlyList<Type> CustomItems =>
     [
+        typeof(KeycardConscripts),
         typeof(CuaSpyKit),
         typeof(GunSuppressiver),
     ];
@@ -71,9 +72,15 @@ public sealed class ChaosUndercoverAgent : CustomRole
     {
         Scope.Delay(0.25f, p =>
         {
-            if (Check(p))
-                p.ChangeAppearance(RoleTypeId.FacilityGuard);
+            if (Check(p) && !CuaSpyKit.HasControlledAppearance(p))
+                p.SetAppearance(RoleTypeId.FacilityGuard, showIntroScreen: false, skipJump: true);
         });
+    }
+
+    protected override void OnRemoved()
+    {
+        CuaSpyKit.ClearPlayerState(NetId);
+        base.OnRemoved();
     }
 
     private void OnVerified(VerifiedEventArgs ev)
@@ -83,8 +90,17 @@ public sealed class ChaosUndercoverAgent : CustomRole
 
         Scope.Delay(0.5f, p =>
         {
-            if (Check(p) && ev.Player.IsSafePlayer())
-                p.ChangeAppearance(RoleTypeId.FacilityGuard, [ev.Player]);
+            if (!Check(p) || !ev.Player.IsSafePlayer())
+                return;
+
+            if (CuaSpyKit.HasControlledAppearance(p))
+            {
+                if (CuaSpyKit.TryGetActiveDisguise(p, out RoleTypeId disguiseRole))
+                    p.SetAppearance(disguiseRole, [ev.Player], showIntroScreen: false, skipJump: true);
+                return;
+            }
+
+            p.SetAppearance(RoleTypeId.FacilityGuard, [ev.Player], showIntroScreen: false, skipJump: true);
         });
     }
 

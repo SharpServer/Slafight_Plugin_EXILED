@@ -65,12 +65,14 @@ public sealed class WaveCommand : CommandBase
 
         response = result.Outcome switch
         {
-            WaveTriggerOutcome.IntroStarted => $"'{wave.Name}' の入場演出を開始しました。",
+            WaveTriggerOutcome.IntroStarted => $"'{wave.Name}' を増援キューに登録しました。",
+            WaveTriggerOutcome.Busy => "別の増援が進行中です。即時に割り当てるには now を指定してください。",
+            WaveTriggerOutcome.None => $"'{wave.Name}' を増援キューに登録できませんでした。",
             WaveTriggerOutcome.SpawnedImmediately => $"'{wave.Name}' で {result.AssignedCount} 人に割り当てました。",
             _ => $"'{wave.Name}' を実行しましたが、対象になる観戦者が居ませんでした。",
         };
 
-        return true;
+        return result.Outcome is WaveTriggerOutcome.IntroStarted or WaveTriggerOutcome.SpawnedImmediately;
     }
 
     private bool HandleContext(out string response)

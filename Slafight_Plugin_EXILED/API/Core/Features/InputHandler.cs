@@ -7,6 +7,7 @@ using Exiled.Permissions.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Commands;
 using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.API.Features.FilmmakerAnimations;
 using Slafight_Plugin_EXILED.CustomItems.Accesibilities.InventoryChat;
 using Slafight_Plugin_EXILED.Extensions;
 using Slafight_Plugin_EXILED.ProximityChat;
@@ -85,6 +86,10 @@ public sealed class InputHandler : EventHandlerBase
         }
 
         if (setting is not SSKeybindSetting { SyncIsPressed: true } keybind) return;
+
+        // Filmmaker Studio 稼働中は対象プレイヤーの操作キーを Studio リモコンとして優先処理する。
+        if (FilmmakerStudioServer.TryHandleRemoteKeybind(player, keybind.SettingId))
+            return;
 
         // ボイスの切り替えは死んでいても許可する。
         if (keybind.SettingId == ServerSpecifics.ProximityChatKeybindSettingId)

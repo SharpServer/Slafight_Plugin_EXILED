@@ -10,7 +10,7 @@ using Slafight_Plugin_EXILED.CustomTeams;
 namespace Slafight_Plugin_EXILED.SpawnSets.FoundationForces;
 
 /// <summary>
-/// 財団側の初回の波でだけ抽選に出る保安部隊です。
+/// ラウンド最初の増援でだけ抽選に出る保安部隊です。
 /// </summary>
 public sealed class SecurityTeamWaveSet : SpawnSet
 {
@@ -26,7 +26,7 @@ public sealed class SecurityTeamWaveSet : SpawnSet
 
     public override SpawnVehicle Vehicle => SpawnVehicle.NtfChopper;
 
-    protected override bool TriggerCondition() => WaveCount(Faction.FoundationStaff) == 0;
+    protected override bool TriggerCondition() => IsOpeningWave;
 
     public override string Theme => API.Constants.AudioPaths.WaveThemes.Security;
 

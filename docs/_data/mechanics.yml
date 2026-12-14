@@ -133,3 +133,15 @@
   source: EventHandler.DoorGet
   summary: デバッグモードのプレイヤーがドアに触ると、ドア種別、部屋種別、ローカル座標などをDebugModeHandlerへ記録する。
   tags: [debug, door]
+
+- id: void-fall-pocket-rescue
+  name: 虚空落下からのPocket Dimension救出
+  category: プレイヤー状態 / 落下
+  source: VoidFallRescueHandler.Scan
+  summary: マップ外へ落ちて戻れなくなったプレイヤーをPocket Dimensionへ救出する。
+  details:
+    - Y座標のしきい値ではなく、着地できない自由落下が続いているかで判定する。
+    - 2.5秒以上の連続落下、下向き速度14m/s以上、400m以内に床が無い、周囲3mに障害物が無い状態が1.5秒以上、部屋の外に居ることを同時に満たした場合のみ発動する。
+    - 通常の落下、縦穴、リフト、部屋の中では発動しない。
+    - 無敵、noclip、Pocket Dimension内、SCP-079などの非FPC役職、NPCは対象外。
+  tags: [pocket, fall, rescue]

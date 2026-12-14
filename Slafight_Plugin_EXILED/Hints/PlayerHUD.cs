@@ -16,6 +16,7 @@ using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.API.Features.DisplayKit;
 using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
@@ -65,6 +66,8 @@ public class PlayerHUD : EventHandlerBase
     private CoroutineHandle _abilityHudLoop;
     private CoroutineHandle _taskSyncLoop;
     private CoroutineHandle _debugHudLoop;
+    private CoroutineHandle _lobbyInfoLoop;
+    private bool _wasLobbyInfoActive;
 
     // 観戦者ID → 現在見ているプレイヤー
     private readonly Dictionary<int, Player> _spectateTargets = new();
@@ -89,6 +92,7 @@ public class PlayerHUD : EventHandlerBase
         _abilityHudLoop = Timing.RunCoroutine(AbilityHudLoop());
         _taskSyncLoop = Timing.RunCoroutine(TaskSync());
         _debugHudLoop = Timing.RunCoroutine(DebugHudLoop());
+        _lobbyInfoLoop = Timing.RunCoroutine(LobbyInfoHudLoop());
 
         base.RegisterEvents();
     }
@@ -121,9 +125,13 @@ public class PlayerHUD : EventHandlerBase
         if (_forceHudLoop.IsRunning)
             Timing.KillCoroutines(_forceHudLoop);
 
+        if (_lobbyInfoLoop.IsRunning)
+            Timing.KillCoroutines(_lobbyInfoLoop);
+
         if (_bulkSetupHandle.IsRunning)
             Timing.KillCoroutines(_bulkSetupHandle);
 
+        _wasLobbyInfoActive = false;
         _spectateTargets.Clear();
 
         base.UnregisterEvents();
@@ -195,10 +203,21 @@ public class PlayerHUD : EventHandlerBase
     {
         if (ev?.Player == null) return; // FIX: nullガード
 
-        var display = TryGetDisplay(ev.Player);
-        if (display == null) return;
-
-        EnsureServerInfoHint(display);
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            HudBackend.SetFooter(ev.Player, BuildDisplayKitFooterState());
+            RemoveLegacyDisplayKitManagedHints(ev.Player, includeServerInfo: true);
+        }
+        else
+        {
+            var display = TryGetDisplay(ev.Player);
+            if (display == null) return;
+            EnsureServerInfoHint(display);
+            if (Round.IsLobby && !Round.IsStarted)
+                EnsureLobbyInfoHint(display, BuildLobbyInfoText());
+            else
+                RemoveLobbyInfoHint(display);
+        }
 
         // ラウンド中に途中参加した場合は HUD も作る + ロール同期
         if (!Round.IsLobby && Round.IsStarted)
@@ -214,6 +233,19 @@ public class PlayerHUD : EventHandlerBase
         if (Round.IsLobby || !Round.IsStarted) return; // Waiting中(Tutorial含む)はRoundStartまで通常HUD群を作らない
 
         var display = TryGetDisplay(player);
+
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            HudBackend.SetFooter(player, new FooterHudState(BuildDisplayKitFooterText()));
+            RemoveLegacyDisplayKitManagedHints(player, includeServerInfo: true);
+            if (display != null)
+            {
+                EnsurePlayerHudHint(display, HudConstId.PlayerHUD_EffectedInfo, string.Empty, HintAlignment.Center, HintSyncSpeed.Fast, 22, 0, 930);
+                EnsureDebugHudHint(display, DebugHudOptions.Of(player));
+            }
+            return;
+        }
+
         if (display == null) return;
 
         int XCordinate = -350;
@@ -230,6 +262,113 @@ public class PlayerHUD : EventHandlerBase
         EnsurePlayerHudHint(display, HudConstId.PlayerHUD_Ability, string.Empty, HintAlignment.Left, HintSyncSpeed.Fast, 22, XCordinate + 350, 800);
         EnsurePlayerHudHint(display, HudConstId.PlayerHUD_EffectedInfo, string.Empty, HintAlignment.Center, HintSyncSpeed.Fast, 22, 0, 930);
         EnsureDebugHudHint(display, DebugHudOptions.Of(player));
+    }
+
+    private static string BuildDisplayKitFooterText()
+    {
+        string versionInfoString = PluginInfoUtils.GetVersionString();
+        return Plugin.Singleton.Config.IsBeta
+            ? $"SHARP SERVER  //  BETA  |  {versionInfoString}"
+            : $"SHARP SERVER  //  {versionInfoString}";
+    }
+
+    private static FooterHudState BuildDisplayKitFooterState(string? lobbyInfoOverride = null)
+    {
+        string footerText = BuildDisplayKitFooterText();
+        if (Round.IsLobby && !Round.IsStarted)
+            return new FooterHudState(footerText, isVisible: true, lobbyInfoText: lobbyInfoOverride ?? BuildLobbyInfoText());
+
+        return new FooterHudState(footerText);
+    }
+
+    private static string BuildLobbyInfoText()
+    {
+        int playerCount = Player.List.Count(p => !p.IsNPC && p.IsSafePlayer());
+        int maxPlayers = Server.MaxPlayerCount;
+
+        string countdownText;
+        if (Round.IsLobbyLocked)
+        {
+            countdownText = "<color=#ffaa66>ロビーロック中</color>";
+        }
+        else
+        {
+            int waitTime = Round.LobbyWaitingTime;
+            countdownText = waitTime > 0
+                ? $"開始まで: <color=#88ffaa>{waitTime}秒</color>"
+                : waitTime == 0
+                    ? "<color=#88ffaa>まもなく開始</color>"
+                    : "<color=#aaaaaa>プレイヤー待機中</color>";
+        }
+
+        GameMode? nextMode = GameMode.Next;
+        string nextEventName = nextMode?.Name ?? NoGameModeText;
+        string nextEventColor = nextMode is not null ? "#ffd966" : "#cccccc";
+
+        return $"プレイヤー: <color=#88ddff>{playerCount}</color>/{maxPlayers}  |  {countdownText}  |  次のイベント: <color={nextEventColor}>{nextEventName}</color>";
+    }
+
+    private static void RemoveLegacyDisplayKitManagedHints(Player player, bool includeServerInfo)
+    {
+        var display = TryGetDisplay(player);
+        if (display == null)
+            return;
+
+        if (includeServerInfo)
+        {
+            display.RemoveHint(HudConstId.PlayerHUD_ServerInfo);
+            display.RemoveHint(HudConstId.LobbyInfo);
+        }
+
+        display.RemoveHint(HudConstId.PlayerHUD_Role);
+        display.RemoveHint(HudConstId.PlayerHUD_Team);
+        display.RemoveHint(HudConstId.PlayerHUD_Objective);
+        display.RemoveHint(HudConstId.PlayerHUD_Event);
+        display.RemoveHint(HudConstId.PlayerHUD_Specific);
+        display.RemoveHint(HudConstId.PlayerHUD_Ability);
+        for (int i = 0; i < ForceHudMaxRows; i++)
+            display.RemoveHint(ForceRowId(i));
+    }
+
+    /// <summary>DisplayKit ↔ HSM 切替時に全プレイヤーのライブ HUD を即時再同期します。</summary>
+    public void ResyncAllPlayersForBackendSwitch()
+    {
+        bool isLobby = Round.IsLobby && !Round.IsStarted;
+        string? lobbyInfo = isLobby ? BuildLobbyInfoText() : null;
+
+        foreach (Player player in Player.List)
+        {
+            if (!IsPlayerValid(player))
+                continue;
+
+            if (HudBackend.UseDisplayKitPrimary)
+            {
+                HudBackend.SetFooter(player, BuildDisplayKitFooterState(lobbyInfo));
+                RemoveLegacyDisplayKitManagedHints(player, includeServerInfo: true);
+            }
+            else
+            {
+                var display = TryGetDisplay(player);
+                if (display != null)
+                {
+                    EnsureServerInfoHint(display);
+                    if (isLobby)
+                        EnsureLobbyInfoHint(display, lobbyInfo!);
+                    else
+                        RemoveLobbyInfoHint(display);
+                }
+            }
+
+            if (Round.IsStarted && !Round.IsLobby)
+            {
+                PlayerHUDSetup(player);
+                Player hudTarget = ResolveHudTarget(player);
+                if (hudTarget.Role?.Team != Team.Dead)
+                    ApplyRoleInfo(hudTarget, player);
+                ForceAbilityHudSyncForViewer(player, hudTarget);
+                SyncSquadHud(player, hudTarget);
+            }
+        }
     }
 
     /// <summary>デバッグ表示のヒントを用意し、位置を個人設定へ合わせます。</summary>
@@ -266,6 +405,36 @@ public class PlayerHUD : EventHandlerBase
         hint.Text = BuildServerInfoText();
         display.AddHint(hint);
         return hint;
+    }
+
+    private static AbstractHint EnsureLobbyInfoHint(PlayerDisplay display, string lobbyInfoText)
+    {
+        var existing = display.GetHint(HudConstId.LobbyInfo);
+        if (existing != null)
+        {
+            SetTextIfChanged(existing, lobbyInfoText);
+            return existing;
+        }
+
+        var hint = new Hint
+        {
+            Id = HudConstId.LobbyInfo,
+            Alignment = HintAlignment.Center,
+            SyncSpeed = HintSyncSpeed.Fast,
+            FontSize = 18,
+            XCoordinate = 0,
+            YCoordinate = 1024,
+            ResolutionBasedAlign = true
+        };
+        hint.Text = lobbyInfoText;
+        display.AddHint(hint);
+        return hint;
+    }
+
+    private static void RemoveLobbyInfoHint(PlayerDisplay display)
+    {
+        if (display.GetHint(HudConstId.LobbyInfo) is { } existing)
+            display.RemoveHint(existing);
     }
 
     private static void EnsurePlayerHudHint(
@@ -346,10 +515,22 @@ public class PlayerHUD : EventHandlerBase
         {
             if (!IsPlayerValid(player)) continue;
 
-            var display = TryGetDisplay(player);
-            if (display == null) continue;
+            if (HudBackend.UseDisplayKitPrimary)
+            {
+                HudBackend.SetFooter(player, BuildDisplayKitFooterState());
+                RemoveLegacyDisplayKitManagedHints(player, includeServerInfo: true);
+            }
+            else
+            {
+                var display = TryGetDisplay(player);
+                if (display == null) continue;
 
-            EnsureServerInfoHint(display);
+                EnsureServerInfoHint(display);
+                if (Round.IsLobby && !Round.IsStarted)
+                    EnsureLobbyInfoHint(display, BuildLobbyInfoText());
+                else
+                    RemoveLobbyInfoHint(display);
+            }
 
             if (!Round.IsLobby && Round.IsStarted)
             {
@@ -471,10 +652,24 @@ public class PlayerHUD : EventHandlerBase
                 (roleText, teamText, objectiveText) = GetTeamFallback(sourcePlayer);
             }
 
+            string eventName = GameMode.Current?.Name ?? NoGameModeText;
+            if (HudBackend.UseDisplayKitPrimary)
+            {
+                string roleSpecific = string.Empty;
+                try { roleSpecific = RoleSpecificTextProvider.GetFor(sourcePlayer) ?? string.Empty; }
+                catch { /* ignore */ }
+
+                Color accent = ResolveRoleAccentColor(sourcePlayer);
+                HudBackend.SetRole(targetForHint, new RoleHudState(roleText, teamText, objectiveText, roleSpecific, accent, isVisible: true));
+                bool hasActiveEvent = GameMode.Current != null;
+                HudBackend.SetEvent(targetForHint, new EventHudState("FACILITY STATUS", eventName, isEmergency: hasActiveEvent, isVisible: true));
+                return;
+            }
+
             HintSync(SyncType.PHUD_Role,      roleText,      targetForHint);
             HintSync(SyncType.PHUD_Objective, objectiveText, targetForHint);
             HintSync(SyncType.PHUD_Team,      teamText,      targetForHint);
-            HintSync(SyncType.PHUD_Event,     GameMode.Current?.Name ?? NoGameModeText, targetForHint);
+            HintSync(SyncType.PHUD_Event,     eventName,     targetForHint);
         }
         catch (Exception e)
         {
@@ -549,8 +744,23 @@ public class PlayerHUD : EventHandlerBase
             if (Round.IsLobby || !Round.IsStarted) return; // RoundStartまでは通常HUD群を同期しない
             var player = Player.List.FirstOrDefault(p => p?.Id == playerId);
             if (player == null || !IsPlayerValid(player)) return; // FIX: 遅延後の生存確認
-            if (player.Role?.Team == Team.Dead) return;
+            if (player.Role?.Team == Team.Dead)
+            {
+                if (HudBackend.UseDisplayKitPrimary && !_spectateTargets.ContainsKey(player.Id))
+                {
+                    HudBackend.SetRole(player, RoleHudState.Hidden);
+                    HudBackend.SetAbility(player, AbilityHudState.Hidden);
+                    HudBackend.SetSquad(player, SquadHudState.Hidden);
+                }
+                return;
+            }
+
             ApplyRoleInfo(player, player);
+            if (HudBackend.UseDisplayKitPrimary)
+            {
+                ForceAbilityHudSyncForViewer(player, player);
+                SyncSquadHud(player, player);
+            }
         });
     }
 
@@ -566,18 +776,144 @@ public class PlayerHUD : EventHandlerBase
         if (Round.IsLobby || !Round.IsStarted) return;
         if (!IsPlayerValid(player)) return;
 
-        var display = TryGetDisplay(player);
+        ForceAbilityHudSyncForViewer(player, player);
+    }
+
+    private void ForceAbilityHudSyncForViewer(Player viewer, Player target)
+    {
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            HudBackend.SetAbility(viewer, BuildDisplayKitAbilityState(target));
+            return;
+        }
+
+        var display = TryGetDisplay(viewer);
         if (display == null) return;
 
         var abilityHint = display.GetHint(HudConstId.PlayerHUD_Ability);
         if (abilityHint == null)
         {
-            PlayerHUDSetup(player);
+            PlayerHUDSetup(viewer);
             abilityHint = display.GetHint(HudConstId.PlayerHUD_Ability);
             if (abilityHint == null) return;
         }
 
-        ApplyAbilityHud(abilityHint, player);
+        ApplyAbilityHud(abilityHint, target);
+    }
+
+    private Player ResolveHudTarget(Player viewer)
+    {
+        if (viewer.Role?.Team == Team.Dead &&
+            _spectateTargets.TryGetValue(viewer.Id, out var spectated) &&
+            IsPlayerValid(spectated) && spectated.IsAlive)
+            return spectated;
+
+        return viewer;
+    }
+
+    private static Color ResolveRoleAccentColor(Player source)
+    {
+        if (source.Role == null)
+            return UiColors.UnitBlue;
+
+        return source.Role.Team switch
+        {
+            Team.SCPs => UiColors.AlertCrimson,
+            Team.ChaosInsurgency => UiColors.StatusSage,
+            Team.ClassD => UiColors.AlertAmber,
+            Team.Scientists => new Color(0.86f, 0.80f, 0.52f, 1f),
+            Team.FoundationForces => UiColors.UnitBlue,
+            _ => UiColors.UnitBlue,
+        };
+    }
+
+    private static AbilityHudState BuildDisplayKitAbilityState(Player target)
+    {
+        if (!IsPlayerValid(target) || !target.IsAlive)
+            return AbilityHudState.Hidden;
+
+        IReadOnlyList<AbilityBase> entries = AbilityBase.Of(target);
+        if (entries.Count == 0)
+            return AbilityHudState.Hidden;
+
+        int activeIdx = AbilityBase.ActiveIndexOf(target);
+        var slots = new List<AbilitySlotState>(entries.Count);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            AbilityBase ab = entries[i];
+            bool depleted = ab.MaxUses >= 0 && ab.RemainingUses <= 0;
+            bool ready = !depleted && ab.IsReady;
+            float charge = depleted
+                ? 0f
+                : ready
+                    ? 1f
+                    : (ab.Cooldown > 0.01f ? Mathf.Clamp01(1f - (ab.RemainingCooldown / ab.Cooldown)) : 0f);
+
+            string stateLabel = depleted
+                ? "DONE"
+                : ready
+                    ? "READY"
+                    : $"CD {Mathf.CeilToInt(ab.RemainingCooldown)}s";
+
+            string usesLabel = ab.MaxUses < 0 ? "∞" : Math.Max(0, ab.RemainingUses).ToString();
+            slots.Add(new AbilitySlotState(
+                ab.DisplayName,
+                ab.SelectedOption?.Name ?? string.Empty,
+                stateLabel,
+                usesLabel,
+                charge,
+                ready,
+                depleted,
+                i == activeIdx));
+        }
+
+        AbilityBase active = entries[Mathf.Clamp(activeIdx, 0, entries.Count - 1)];
+        string controls = entries.Count > 1
+            ? (active.HasSelectableOptions ? "使用 / 切替 / オプション" : "使用 / 切替")
+            : (active.HasSelectableOptions ? "使用 / オプション" : "使用");
+
+        return new AbilityHudState(slots, activeIdx, controls, isVisible: true);
+    }
+
+    private void SyncSquadHud(Player viewer, Player hudTarget)
+    {
+        IReadOnlyList<string> rows = ForceHud.Rows(hudTarget);
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            if (rows.Count == 0)
+            {
+                HudBackend.SetSquad(viewer, SquadHudState.Hidden);
+                return;
+            }
+
+            string header = StripSizeTags(rows[0]).Replace("━━", string.Empty).Trim();
+            var lines = new List<string>(Math.Max(0, rows.Count - 1));
+            for (int i = 1; i < rows.Count; i++)
+                lines.Add(StripSizeTags(rows[i]));
+
+            HudBackend.SetSquad(viewer, new SquadHudState(header, lines, isVisible: true));
+            return;
+        }
+
+        HintSync(SyncType.PHUD_Forces, string.Join("\n", rows), viewer);
+    }
+
+    private static string StripSizeTags(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return string.Empty;
+
+        string s = text.Replace("</size>", string.Empty);
+        int idx;
+        while ((idx = s.IndexOf("<size=", StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            int end = s.IndexOf('>', idx);
+            if (end < 0)
+                break;
+            s = s.Remove(idx, end - idx + 1);
+        }
+
+        return s.Trim();
     }
 
     public bool ForceDebugHudSync(Player player, bool logException = false)
@@ -648,7 +984,17 @@ public class PlayerHUD : EventHandlerBase
 
             // 自分自身の HUD を戻す
             if (IsPlayerValid(spectator) && spectator.Role?.Team != Team.Dead)
+            {
                 ApplyRoleInfo(spectator, spectator);
+                ForceAbilityHudSyncForViewer(spectator, spectator);
+                SyncSquadHud(spectator, spectator);
+            }
+            else if (HudBackend.UseDisplayKitPrimary)
+            {
+                HudBackend.SetRole(spectator, RoleHudState.Hidden);
+                HudBackend.SetAbility(spectator, AbilityHudState.Hidden);
+                HudBackend.SetSquad(spectator, SquadHudState.Hidden);
+            }
 
             return;
         }
@@ -662,6 +1008,13 @@ public class PlayerHUD : EventHandlerBase
 
         // 1. ロール HUD 同期
         SyncTexts(spectator, target);
+
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            ForceAbilityHudSyncForViewer(spectator, target);
+            SyncSquadHud(spectator, target);
+            return;
+        }
 
         // FIX: PlayerDisplay 取得を安全なヘルパーで実施
         var display = TryGetDisplay(spectator);
@@ -880,6 +1233,84 @@ public class PlayerHUD : EventHandlerBase
     // コルーチン
     // =========================================================
 
+    private IEnumerator<float> LobbyInfoHudLoop()
+    {
+        yield return Timing.WaitForSeconds(0.5f);
+
+        for (;;)
+        {
+            if (Round.IsLobby && !Round.IsStarted)
+            {
+                string lobbyInfoText = BuildLobbyInfoText();
+                string footerText = BuildDisplayKitFooterText();
+
+                foreach (Player player in Player.List)
+                {
+                    if (!IsPlayerValid(player) || player.IsNPC)
+                        continue;
+
+                    try
+                    {
+                        if (HudBackend.UseDisplayKitPrimary)
+                        {
+                            HudBackend.SetFooter(player, new FooterHudState(footerText, isVisible: true, lobbyInfoText: lobbyInfoText));
+                            RemoveLegacyDisplayKitManagedHints(player, includeServerInfo: true);
+                        }
+                        else
+                        {
+                            var display = TryGetDisplay(player);
+                            if (display == null)
+                                continue;
+
+                            EnsureServerInfoHint(display);
+                            EnsureLobbyInfoHint(display, lobbyInfoText);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Log.Debug($"[LobbyInfoHudLoop] Exception for {player.Nickname}: {e.Message}");
+                    }
+                }
+
+                _wasLobbyInfoActive = true;
+                yield return Timing.WaitForSeconds(0.5f);
+                continue;
+            }
+
+            if (_wasLobbyInfoActive)
+            {
+                string footerText = BuildDisplayKitFooterText();
+                foreach (Player player in Player.List)
+                {
+                    if (!IsPlayerValid(player) || player.IsNPC)
+                        continue;
+
+                    try
+                    {
+                        if (HudBackend.UseDisplayKitPrimary)
+                        {
+                            HudBackend.SetFooter(player, new FooterHudState(footerText));
+                        }
+                        else
+                        {
+                            var display = TryGetDisplay(player);
+                            if (display != null)
+                                RemoveLobbyInfoHint(display);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Log.Debug($"[LobbyInfoHudLoop] Clear exception for {player.Nickname}: {e.Message}");
+                    }
+                }
+
+                _wasLobbyInfoActive = false;
+            }
+
+            yield return Timing.WaitForSeconds(1f);
+        }
+    }
+
     private IEnumerator<float> TaskSync()
     {
         yield return Timing.WaitForSeconds(2f);
@@ -914,27 +1345,12 @@ public class PlayerHUD : EventHandlerBase
                 // FIX: IsPlayerValid で一括確認
                 if (!IsPlayerValid(player)) continue;
 
-                var display = TryGetDisplay(player);
-                if (display == null) continue;
-
-                var abilityHint = display.GetHint("PlayerHUD_Ability");
-                if (abilityHint == null)
-                {
-                    PlayerHUDSetup(player);
-                    abilityHint = display.GetHint("PlayerHUD_Ability");
-                    if (abilityHint == null) continue;
-                }
-
                 // 観戦者ならターゲット側の Ability を見る
-                var hudTarget = player;
-                if (player.Role?.Team == Team.Dead &&
-                    _spectateTargets.TryGetValue(player.Id, out var t) &&
-                    IsPlayerValid(t) && t.IsAlive) // FIX: IsPlayerValid で一括確認
-                    hudTarget = t;
+                var hudTarget = ResolveHudTarget(player);
 
                 try
                 {
-                    ApplyAbilityHud(abilityHint, hudTarget);
+                    ForceAbilityHudSyncForViewer(player, hudTarget);
                 }
                 catch (Exception e)
                 {
@@ -974,7 +1390,7 @@ public class PlayerHUD : EventHandlerBase
 
                 try
                 {
-                    HintSync(SyncType.PHUD_Forces, string.Join("\n", ForceHud.Rows(hudTarget)), player);
+                    SyncSquadHud(player, hudTarget);
                 }
                 catch (Exception e)
                 {
@@ -1038,11 +1454,14 @@ public class PlayerHUD : EventHandlerBase
                 if (!IsPlayerValid(player)) continue; // FIX: IsPlayerValid で一括確認
 
                 // 観戦者ならターゲット側の情報を見る
-                var hudTarget = player;
-                if (player.Role?.Team == Team.Dead &&
-                    _spectateTargets.TryGetValue(player.Id, out var t) &&
-                    IsPlayerValid(t) && t.IsAlive) // FIX: IsPlayerValid で一括確認
-                    hudTarget = t;
+                var hudTarget = ResolveHudTarget(player);
+
+                if (HudBackend.UseDisplayKitPrimary)
+                {
+                    if (hudTarget.Role?.Team != Team.Dead)
+                        ApplyRoleInfo(hudTarget, player);
+                    continue;
+                }
 
                 var display = TryGetDisplay(player);
                 if (display == null) continue;

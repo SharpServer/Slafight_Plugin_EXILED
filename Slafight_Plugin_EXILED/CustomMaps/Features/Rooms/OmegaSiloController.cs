@@ -84,7 +84,7 @@ public sealed class OmegaSiloController : EventHandlerBase
         @"^(<size\s*=\s*[^>]+>)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    private readonly Dictionary<int, SiloInstance> silos = new();
+    private readonly Dictionary<EntityId, SiloInstance> silos = new();
     private readonly Dictionary<uint, ToyBinding> toyBindings = new();
 
     /// <summary>現在有効な <see cref="OmegaSiloController"/> インスタンス（運営コマンドからの参照用）。</summary>
@@ -182,7 +182,7 @@ public sealed class OmegaSiloController : EventHandlerBase
         if (ev.Schematic == null)
             return;
 
-        UnbindSchematic(ev.Schematic.GetInstanceID());
+        UnbindSchematic(ev.Schematic.GetEntityId());
     }
 
     private void OnRestartingRound()
@@ -216,7 +216,7 @@ public sealed class OmegaSiloController : EventHandlerBase
 
     private SiloInstance BindSchematic(SchematicObject schematic)
     {
-        int id = schematic.GetInstanceID();
+        EntityId id = schematic.GetEntityId();
         if (silos.ContainsKey(id))
             UnbindSchematic(id);
 
@@ -425,12 +425,12 @@ public sealed class OmegaSiloController : EventHandlerBase
         return list;
     }
 
-    private void UnbindSchematic(int schematicInstanceId)
+    private void UnbindSchematic(EntityId schematicEntityId)
     {
-        if (!silos.TryGetValue(schematicInstanceId, out SiloInstance silo))
+        if (!silos.TryGetValue(schematicEntityId, out SiloInstance silo))
             return;
 
-        silos.Remove(schematicInstanceId);
+        silos.Remove(schematicEntityId);
         silo.Dispose(UnregisterToy);
     }
 
@@ -669,13 +669,13 @@ public sealed class OmegaSiloController : EventHandlerBase
         private bool promotedWholeSchematic;
         private bool fastBeaconMode;
 
-        public SiloInstance(SchematicObject schematic, int instanceId)
+        public SiloInstance(SchematicObject schematic, EntityId entityId)
         {
             this.schematic = schematic;
-            SchematicInstanceId = instanceId;
+            SchematicInstanceId = entityId;
         }
 
-        public int SchematicInstanceId { get; }
+        public EntityId SchematicInstanceId { get; }
         public bool IsValid => schematic != null;
         public Vector3 SiloCenterPosition => schematic != null ? schematic.transform.TransformPoint(new Vector3(0f, 3f, 13f)) : Vector3.zero;
         public bool AdminSlotA { get; private set; }
@@ -854,25 +854,7 @@ public sealed class OmegaSiloController : EventHandlerBase
 
         public void OnExternalOmegaSequenceStarted(OmegaWarheadSequence sequence, SequenceRun? run)
         {
-            SetSiloLightsOmegaBlue(true);
-            run?.OnEnd(() =>
-            {
-                if (!IsValid)
-                    return;
-
-                if (run.EndReason is SequenceEndReason.Cancelled or SequenceEndReason.Overridden)
-                {
-                    SetFastBeaconMode(false);
-                    SetSiloLightsOmegaBlue(false);
-                }
-                else if (run.EndReason == SequenceEndReason.Completed && sequence.SuppressDetonationKill)
-                {
-                    ResetState();
-                }
-            });
-
-            if (!Armed)
-                Arm(sequence, run);
+            Arm(sequence, run);
         }
 
         public void Arm(OmegaWarheadSequence sequence, SequenceRun? run)
@@ -894,18 +876,8 @@ public sealed class OmegaSiloController : EventHandlerBase
 
             run?.OnEnd(() =>
             {
-                if (!IsValid)
-                    return;
-
-                if (run.EndReason is SequenceEndReason.Cancelled or SequenceEndReason.Overridden)
-                {
-                    SetFastBeaconMode(false);
-                    SetSiloLightsOmegaBlue(false);
-                }
-                else if (run.EndReason == SequenceEndReason.Completed && sequence.SuppressDetonationKill)
-                {
+                if (IsValid && run.EndReason != SequenceEndReason.RoundEnded)
                     ResetState();
-                }
             });
 
             statusBoard?.SetText("OMEGA WARHEAD — ARMED", "#1E5BFF");

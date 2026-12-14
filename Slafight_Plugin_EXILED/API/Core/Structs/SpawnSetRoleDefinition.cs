@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using Exiled.API.Enums;
 using Exiled.API.Features;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.Handlers;
 
 namespace Slafight_Plugin_EXILED.API.Core.Structs;
 
@@ -64,17 +66,23 @@ public readonly struct SpawnSetRoleDefinition
         return new SpawnSetRoleDefinition(
             player =>
             {
-                if (WaveSpawnContext.Current is { UseVanillaIntro: true } waveCtx)
+                int previousLife = player.LifeIdentifier;
+
+                if (WaveSpawnContext.Current is { } context && context.CanUseIntro(role))
                 {
-                    player.Role.Set(role, waveCtx.Reason, waveCtx.ResolveVanillaFlags());
-                    waveCtx.TryAttachToHelicopterIfNeeded(player);
+                    RoleSpawnFlags flags = RoleSpawnFlags.AssignInventory | RoleSpawnFlags.UseSpawnpoint |
+                                           context.IntroScreenFlag;
+                    context.SetRole(player, role, flags);
                 }
                 else
                 {
-                    player.Role.Set(role);
+                    SpawnReason reason = FirstRolesHandler.IsAssigningFirstRoles
+                        ? SpawnReason.RoundStart
+                        : SpawnReason.ForceClass;
+                    player.Role.Set(role, reason, RoleSpawnFlags.All);
                 }
 
-                return true;
+                return player.Role.Type == role && player.LifeIdentifier != previousLife;
             },
             count,
             isForced,

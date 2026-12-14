@@ -1,4 +1,3 @@
-using Exiled.API.Extensions;
 using Exiled.Events.EventArgs.Player;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
@@ -38,7 +37,7 @@ public sealed class HideWatch : CustomRole
         Scope.Delay(0.25f, p =>
         {
             if (Check(p))
-                p.ChangeAppearance(RoleTypeId.Spectator);
+                p.SetAppearance(RoleTypeId.Spectator, showIntroScreen: false, skipJump: true);
         });
     }
 
@@ -51,7 +50,7 @@ public sealed class HideWatch : CustomRole
         Scope.Delay(0.5f, p =>
         {
             if (Check(p) && ev.Player.IsSafePlayer())
-                p.ChangeAppearance(RoleTypeId.Spectator, [ev.Player]);
+                p.SetAppearance(RoleTypeId.Spectator, [ev.Player], showIntroScreen: false, skipJump: true);
         });
     }
 }

@@ -28,8 +28,8 @@ public sealed class ProjectMERBridgeHandler : EventHandlerBase, IObjectPrefabInf
     private const double MarkerBudgetMilliseconds = 3.0;
 
     private readonly List<PendingMarker> pendingMarkers = [];
-    private readonly HashSet<int> pendingMarkerIds = [];
-    private readonly Dictionary<int, MarkerBinding> markerBindings = [];
+    private readonly HashSet<EntityId> pendingMarkerIds = [];
+    private readonly Dictionary<EntityId, MarkerBinding> markerBindings = [];
     private readonly Dictionary<string, Type?> customItemTypes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IReadOnlyList<ObjectPrefabOptionInfo>> optionDefinitions =
         new(StringComparer.OrdinalIgnoreCase);
@@ -63,7 +63,7 @@ public sealed class ProjectMERBridgeHandler : EventHandlerBase, IObjectPrefabInf
 
         // プラグインの再読込時だけ既存マーカーを一度回収する。通常経路は Spawned イベントのみ。
         foreach (SchematicObjectPrefabObject marker in
-                 UnityEngine.Object.FindObjectsByType<SchematicObjectPrefabObject>(FindObjectsSortMode.None))
+                 UnityEngine.Object.FindObjectsByType<SchematicObjectPrefabObject>())
             QueueMarker(marker);
     }
 
@@ -267,7 +267,7 @@ public sealed class ProjectMERBridgeHandler : EventHandlerBase, IObjectPrefabInf
         if (marker == null)
             return;
 
-        int id = marker.GetInstanceID();
+        EntityId id = marker.GetEntityId();
         if (!pendingMarkerIds.Add(id))
             return;
 
@@ -289,7 +289,7 @@ public sealed class ProjectMERBridgeHandler : EventHandlerBase, IObjectPrefabInf
             {
                 PendingMarker pending = pendingMarkers[pendingMarkerIndex++];
                 pendingMarkerIds.Remove(pending.Id);
-                if (pending.Marker != null && pending.Marker.GetInstanceID() == pending.Id)
+                if (pending.Marker != null && pending.Marker.GetEntityId() == pending.Id)
                     ApplyMarker(pending.Id, pending.Marker);
             }
             while (pendingMarkerIndex < pendingMarkers.Count &&
@@ -304,7 +304,7 @@ public sealed class ProjectMERBridgeHandler : EventHandlerBase, IObjectPrefabInf
         markerWorker = default;
     }
 
-    private void ApplyMarker(int markerId, SchematicObjectPrefabObject marker)
+    private void ApplyMarker(EntityId markerId, SchematicObjectPrefabObject marker)
     {
         if (!ObjectPrefabRegistry.TryResolveExact(marker.PrefabType, out ObjectPrefabDescriptor descriptor, out string error))
         {
@@ -390,12 +390,12 @@ public sealed class ProjectMERBridgeHandler : EventHandlerBase, IObjectPrefabInf
         if (ReferenceEquals(marker, null))
             return;
 
-        int markerId = marker.GetInstanceID();
+        EntityId markerId = marker.GetEntityId();
         pendingMarkerIds.Remove(markerId);
         RemoveBinding(markerId, destroyPrefab: true);
     }
 
-    private void RemoveBinding(int markerId, bool destroyPrefab)
+    private void RemoveBinding(EntityId markerId, bool destroyPrefab)
     {
         if (!markerBindings.TryGetValue(markerId, out MarkerBinding binding))
             return;
@@ -426,9 +426,9 @@ public sealed class ProjectMERBridgeHandler : EventHandlerBase, IObjectPrefabInf
         markerWorker = default;
     }
 
-    private readonly struct PendingMarker(int id, SchematicObjectPrefabObject marker)
+    private readonly struct PendingMarker(EntityId id, SchematicObjectPrefabObject marker)
     {
-        public int Id { get; } = id;
+        public EntityId Id { get; } = id;
         public SchematicObjectPrefabObject Marker { get; } = marker;
     }
 

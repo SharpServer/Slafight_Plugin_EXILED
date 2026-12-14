@@ -137,7 +137,7 @@ public sealed class Scp610 : CustomRole
                 return;
 
             target.DisableEffect<Scp610Infection>();
-            Spawn<Scp610>(target, RoleSpawnFlags.AssignInventory);
+            Spawn<Scp610>(target, RoleSpawnFlags.AssignInventory | RoleSpawnFlags.ShowIntroScreen);
         });
     }
 

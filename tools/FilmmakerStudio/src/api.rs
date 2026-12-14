@@ -1,11 +1,7 @@
 //! Blocking client for the plugin's Studio bridge (`slc cs studio start`, `127.0.0.1:7799`).
 //! Call it from background tasks only.
 
-use std::{
-    path::PathBuf,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
@@ -18,36 +14,6 @@ pub const DEFAULT_SERVER: &str = "http://127.0.0.1:7799";
 pub struct Api {
     base: String,
     agent: ureq::Agent,
-    token: Arc<Mutex<TokenConfig>>,
-}
-
-#[derive(Clone, Default)]
-struct TokenConfig {
-    override_token: String,
-    token_file: String,
-}
-
-pub fn default_token_file() -> String {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("~/.config"))
-        .join("EXILED/Configs/Slafight_Plugin_EXILED/animations/.studio-token")
-        .to_string_lossy()
-        .into_owned()
-}
-
-pub fn resolve_token(override_token: &str, token_file: &str) -> String {
-    if !override_token.trim().is_empty() {
-        return override_token.trim().to_owned();
-    }
-    let path = if token_file.trim().is_empty() {
-        default_token_file()
-    } else {
-        token_file.trim().to_owned()
-    };
-    std::fs::read_to_string(path)
-        .unwrap_or_default()
-        .trim()
-        .to_owned()
 }
 
 /// Any bridge reply: `ok` plus an optional message or error.
@@ -94,6 +60,31 @@ pub struct TargetPose {
     pub rotation: Euler,
 }
 
+/// An in-game remote keybind triggered by the Studio target player.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RemoteEvent {
+    pub id: u64,
+    pub action: String,
+    pub capture: Option<Capture>,
+}
+
+/// Compact editor context mirrored to the plugin so in-game remote keys and HUD feedback stay in sync.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioBridgeState {
+    pub remote_enabled: bool,
+    pub armed_label: String,
+    pub armed_is_actor: bool,
+    pub cam_preview: bool,
+    pub time: f32,
+    pub duration: f32,
+    pub auto_step: f32,
+    pub playing: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Status {
@@ -106,6 +97,8 @@ pub struct Status {
     pub recording: String,
     pub target: Option<TargetPose>,
     pub players: Vec<PlayerInfo>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub remote_events: Vec<RemoteEvent>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -253,7 +246,7 @@ fn enc(name: &str) -> String {
 }
 
 impl Api {
-    pub fn new(base: &str, token: &str, token_file: &str) -> Self {
+    pub fn new(base: &str) -> Self {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(Duration::from_secs(5)))
@@ -262,14 +255,6 @@ impl Api {
         Self {
             base: base.trim().trim_end_matches('/').to_string(),
             agent,
-            token: Arc::new(Mutex::new(TokenConfig {
-                override_token: token.to_string(),
-                token_file: if token_file.is_empty() {
-                    default_token_file()
-                } else {
-                    token_file.to_string()
-                },
-            })),
         }
     }
 
@@ -298,56 +283,31 @@ impl Api {
     }
 
     fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, String> {
-        let mut token = self.current_token();
-        for attempt in 0..2 {
-            let res = self
-                .agent
-                .get(format!("{}{path}", self.base))
-                .header("X-Studio-Token", &token)
-                .call();
-            if res.as_ref().is_ok_and(|r| r.status().as_u16() == 401) {
-                if attempt == 0 {
-                    token = self.reread_token();
-                    continue;
-                }
-                return Err(self.auth_message());
-            }
-            return Self::read(res);
-        }
-        Err(self.auth_message())
+        let res = self.agent.get(format!("{}{path}", self.base)).call();
+        Self::read(res)
     }
 
     fn post<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T, String> {
         let encoded = serde_json::to_vec(body).map_err(|e| e.to_string())?;
-        let mut token = self.current_token();
-        for attempt in 0..2 {
-            let res = self
-                .agent
-                .post(format!("{}{path}", self.base))
-                .header("X-Studio-Token", &token)
-                .send(&encoded);
-            if res.as_ref().is_ok_and(|r| r.status().as_u16() == 401) {
-                if attempt == 0 {
-                    token = self.reread_token();
-                    continue;
-                }
-                return Err(self.auth_message());
-            }
-            return Self::read(res);
+        let res = self
+            .agent
+            .post(format!("{}{path}", self.base))
+            .header("Content-Type", "application/json")
+            .send(&encoded);
+        Self::read(res)
+    }
+
+    pub fn status(&self, since_event_id: u64) -> Result<Status, String> {
+        if since_event_id == 0 {
+            self.get("/api/status")
+        } else {
+            self.get(&format!("/api/status?since={since_event_id}"))
         }
-        Err(self.auth_message())
     }
 
-    fn current_token(&self) -> String {
-        let cfg = self.token.lock().expect("token mutex");
-        resolve_token(&cfg.override_token, &cfg.token_file)
-    }
-    fn reread_token(&self) -> String {
-        self.current_token()
-    }
-
-    pub fn status(&self) -> Result<Status, String> {
-        self.get("/api/status")
+    pub fn sync_state(&self, state: &StudioBridgeState) -> Result<(), String> {
+        let _ = self.post::<Reply>("/api/studio/state", state)?;
+        Ok(())
     }
 
     pub fn catalog(&self) -> Result<Catalog, String> {
@@ -381,14 +341,6 @@ impl Api {
         parse_save_reply(r)
     }
 
-    pub fn auth_message(&self) -> String {
-        if self.current_token().is_empty() {
-            "Auth failed — token file is empty or missing".into()
-        } else {
-            "Auth failed — check the Studio token".into()
-        }
-    }
-
     pub fn check(&self, scene: &Scene) -> Result<CheckReport, String> {
         self.post("/api/studio/check", &json!({"scene":scene}))
     }
@@ -401,11 +353,13 @@ impl Api {
         }
         Ok(self.get::<R>("/api/templates")?.templates)
     }
+
     pub fn template(&self, name: &str) -> Result<Scene, String> {
         let r: SceneReply = self.get(&format!("/api/templates/{}", enc(name)))?;
         r.scene
             .ok_or_else(|| r.error.unwrap_or_else(|| "Template not found".into()))
     }
+
     pub fn save_template(&self, name: &str, scene: &Scene) -> Result<(), String> {
         self.post::<Reply>(
             &format!("/api/templates/{}", enc(name)),
@@ -414,59 +368,36 @@ impl Api {
         .into_result()
         .map(|_| ())
     }
+
     pub fn export(&self, name: &str) -> Result<Vec<u8>, String> {
         self.binary_get(&format!("/api/scenes/{}/export", enc(name)))
     }
+
     pub fn import(&self, name: &str, bytes: &[u8]) -> Result<ImportReport, String> {
-        let mut token = self.current_token();
-        for attempt in 0..2 {
-            let mut res = self
-                .agent
-                .post(format!(
-                    "{}/api/scenes/import?name={}",
-                    self.base,
-                    enc(name)
-                ))
-                .header("X-Studio-Token", &token)
-                .header("Content-Type", "application/zip")
-                .send(bytes)
-                .map_err(|e| e.to_string())?;
-            if res.status().as_u16() == 401 {
-                if attempt == 0 {
-                    token = self.reread_token();
-                    continue;
-                }
-                return Err(self.auth_message());
-            }
-            return res.body_mut().read_json().map_err(|e| e.to_string());
-        }
-        Err(self.auth_message())
+        let mut res = self
+            .agent
+            .post(format!(
+                "{}/api/scenes/import?name={}",
+                self.base,
+                enc(name)
+            ))
+            .header("Content-Type", "application/zip")
+            .send(bytes)
+            .map_err(|e| e.to_string())?;
+        res.body_mut().read_json().map_err(|e| e.to_string())
     }
 
     fn binary_get(&self, path: &str) -> Result<Vec<u8>, String> {
-        let mut token = self.current_token();
-        for attempt in 0..2 {
-            let mut r = self
-                .agent
-                .get(format!("{}{path}", self.base))
-                .header("X-Studio-Token", &token)
-                .call()
-                .map_err(|e| e.to_string())?;
-            if r.status().as_u16() == 401 {
-                if attempt == 0 {
-                    token = self.reread_token();
-                    continue;
-                }
-                return Err(self.auth_message());
-            }
-            return r
-                .body_mut()
-                .with_config()
-                .limit(64 * 1024 * 1024)
-                .read_to_vec()
-                .map_err(|e| e.to_string());
-        }
-        Err(self.auth_message())
+        let mut r = self
+            .agent
+            .get(format!("{}{path}", self.base))
+            .call()
+            .map_err(|e| e.to_string())?;
+        r.body_mut()
+            .with_config()
+            .limit(64 * 1024 * 1024)
+            .read_to_vec()
+            .map_err(|e| e.to_string())
     }
 
     /// Renames a saved scene on the bridge (the lobby setting follows). Returns the new file's revision.
@@ -483,45 +414,21 @@ impl Api {
     }
 
     pub fn delete(&self, name: &str) -> Result<(), String> {
-        let mut token = self.current_token();
-        for attempt in 0..2 {
-            let res = self
-                .agent
-                .delete(format!("{}/api/scenes/{}", self.base, enc(name)))
-                .header("X-Studio-Token", &token)
-                .call();
-            if res.as_ref().is_ok_and(|r| r.status().as_u16() == 401) {
-                if attempt == 0 {
-                    token = self.reread_token();
-                    continue;
-                }
-                return Err(self.auth_message());
-            }
-            let r: Reply = Self::read(res)?;
-            return r.into_result().map(|_| ());
-        }
-        Err(self.auth_message())
+        let res = self
+            .agent
+            .delete(format!("{}/api/scenes/{}", self.base, enc(name)))
+            .call();
+        let r: Reply = Self::read(res)?;
+        r.into_result().map(|_| ())
     }
 
     pub fn set_lobby(&self, name: &str) -> Result<String, String> {
-        let mut token = self.current_token();
-        for attempt in 0..2 {
-            let res = self
-                .agent
-                .post(format!("{}/api/scenes/{}/set-lobby", self.base, enc(name)))
-                .header("X-Studio-Token", &token)
-                .send_empty();
-            if res.as_ref().is_ok_and(|r| r.status().as_u16() == 401) {
-                if attempt == 0 {
-                    token = self.reread_token();
-                    continue;
-                }
-                return Err(self.auth_message());
-            }
-            let r: Reply = Self::read(res)?;
-            return r.into_result();
-        }
-        Err(self.auth_message())
+        let res = self
+            .agent
+            .post(format!("{}/api/scenes/{}/set-lobby", self.base, enc(name)))
+            .send_empty();
+        let r: Reply = Self::read(res)?;
+        r.into_result()
     }
 
     pub fn set_target(&self, player_id: i32) -> Result<(), String> {
@@ -671,21 +578,6 @@ mod tests {
     }
 
     #[test]
-    fn manual_token_overrides_token_file_and_file_is_trimmed() {
-        let path = std::env::temp_dir().join(format!("studio-token-test-{}", std::process::id()));
-        std::fs::write(&path, " file-token \n").unwrap();
-        assert_eq!(
-            super::resolve_token("manual-token", path.to_str().unwrap()),
-            "manual-token"
-        );
-        assert_eq!(
-            super::resolve_token("", path.to_str().unwrap()),
-            "file-token"
-        );
-        let _ = std::fs::remove_file(path);
-    }
-
-    #[test]
     fn parses_conflict_revision_from_save_reply() {
         let reply: super::SceneReply =
             serde_json::from_str(r#"{"ok":false,"error":"conflict","revision":"abc123"}"#).unwrap();
@@ -720,6 +612,10 @@ mod check_tests {
         let json = r#"{"ok":true,"protocol":3,"refs":[{"id":"r3","status":"skipped","resolvedType":null,"coords":null,"candidates":0}],"missingClips":null}"#;
         let r: super::CheckReport = serde_json::from_str(json).unwrap();
         assert_eq!(r.refs[0].status, "skipped");
-        assert!(r.refs[0].resolved_type.is_empty() && r.refs[0].coords.is_none() && r.missing_clips.is_empty());
+        assert!(
+            r.refs[0].resolved_type.is_empty()
+                && r.refs[0].coords.is_none()
+                && r.missing_clips.is_empty()
+        );
     }
 }

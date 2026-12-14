@@ -17,7 +17,7 @@ public sealed class KeycardSecurityChief : CustomKeycard
     protected override string Label => "SECURITY CHIEF";
     protected override Color32? LabelColor => new(235, 245, 255, 255);
     protected override Color32? TintColor => new(56, 98, 134, 255);
-    protected override Color32? PermissionsColor => new(140, 210, 255, 255);
+    protected override Color32? PermissionsColor => new(0, 0, 0, 255);
     protected override KeycardPermissions Permissions =>
         KeycardPermissions.ContainmentLevelOne |
         KeycardPermissions.ContainmentLevelTwo |

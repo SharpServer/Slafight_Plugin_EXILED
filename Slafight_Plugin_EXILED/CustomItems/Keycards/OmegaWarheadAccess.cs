@@ -19,7 +19,7 @@ public sealed class OmegaWarheadAccess : CustomKeycard
     protected override string Label => "OMEGA WARHEAD";
     protected override Color32? LabelColor => new(235, 244, 255, 255);
     protected override Color32? TintColor => new(30, 91, 255, 255);
-    protected override Color32? PermissionsColor => new(140, 200, 255, 255);
+    protected override Color32? PermissionsColor => new(0, 0, 0, 255);
     protected override KeycardPermissions Permissions => KeycardPermissions.ContainmentLevelThree;
 
     protected override bool PickupLightEnabled => true;

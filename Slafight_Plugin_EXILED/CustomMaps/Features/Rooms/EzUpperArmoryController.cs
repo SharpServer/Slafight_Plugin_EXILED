@@ -101,7 +101,7 @@ public sealed class EzUpperArmoryController : EventHandlerBase
         new("Anchor_Bench_Flashlight", ItemType.Flashlight, jitterXZ: 0f, randomYaw: false),
     ];
 
-    private readonly Dictionary<int, ArmoryInstance> armories = new();
+    private readonly Dictionary<EntityId, ArmoryInstance> armories = new();
     private readonly Dictionary<uint, ArmorStandBinding> armorStandBindings = new();
 
     public override void RegisterEvents()
@@ -204,7 +204,7 @@ public sealed class EzUpperArmoryController : EventHandlerBase
         if (ev.Schematic == null)
             return;
 
-        UnbindSchematic(ev.Schematic.GetInstanceID());
+        UnbindSchematic(ev.Schematic.GetEntityId());
     }
 
     private void OnRestartingRound()
@@ -235,7 +235,7 @@ public sealed class EzUpperArmoryController : EventHandlerBase
 
     private ArmoryInstance BindSchematic(SchematicObject schematic)
     {
-        int id = schematic.GetInstanceID();
+        EntityId id = schematic.GetEntityId();
         if (armories.ContainsKey(id))
             UnbindSchematic(id);
 
@@ -246,7 +246,7 @@ public sealed class EzUpperArmoryController : EventHandlerBase
         return instance;
     }
 
-    private void UnbindSchematic(int id)
+    private void UnbindSchematic(EntityId id)
     {
         if (!armories.TryGetValue(id, out ArmoryInstance instance))
             return;

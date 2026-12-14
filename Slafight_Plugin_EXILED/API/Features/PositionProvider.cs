@@ -1,4 +1,5 @@
 using PlayerRoles;
+using PlayerRoles.FirstPersonControl;
 using PlayerRoles.FirstPersonControl.Spawnpoints;
 using UnityEngine;
 
@@ -12,9 +13,10 @@ public static class PositionProvider
 
     public static Vector3 GetForcesSpawnPosition()
     {
-        if (RoleSpawnpointManager.TryGetSpawnpointForRole(RoleTypeId.NtfPrivate, out ISpawnpointHandler handler) &&
-            handler != null &&
-            handler.TryGetSpawnpoint(out Vector3 position, out _))
+        if (RoleTypeId.NtfPrivate.TryGetRoleTemplate(out PlayerRoleBase template) &&
+            template is IFpcRole { SpawnpointHandler: StandardSpawnpointHandler handler } &&
+            StandardSpawnpointHandler.GetValidSpawnpoints(handler.Spawnpoints) is { Length: > 0 } spawnpoints &&
+            spawnpoints.RandomItem().TryGetSpawnpoint(out Vector3 position, out _))
         {
             return position;
         }

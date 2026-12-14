@@ -17,7 +17,7 @@ public sealed class KeycardConscripts : CustomKeycard
     protected override string Label => "CI CONSCRIPT";
     protected override Color32? LabelColor => new(200, 255, 200, 255);
     protected override Color32? TintColor => new(32, 74, 38, 255);
-    protected override Color32? PermissionsColor => new(110, 220, 120, 255);
+    protected override Color32? PermissionsColor => new(0, 0, 0, 255);
     protected override KeycardPermissions Permissions =>
         KeycardPermissions.Checkpoints |
         KeycardPermissions.ArmoryLevelOne |

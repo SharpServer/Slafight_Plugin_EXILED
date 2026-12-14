@@ -17,7 +17,7 @@ public sealed class KeycardChaosIntruder : CustomKeycard
     protected override string Label => "CI INTRUDER";
     protected override Color32? LabelColor => new(215, 255, 215, 255);
     protected override Color32? TintColor => new(24, 96, 40, 255);
-    protected override Color32? PermissionsColor => new(90, 255, 110, 255);
+    protected override Color32? PermissionsColor => new(0, 0, 0, 255);
     protected override KeycardPermissions Permissions =>
         KeycardPermissions.Checkpoints |
         KeycardPermissions.ExitGates |

@@ -96,7 +96,7 @@ public sealed class Scp1425 : CustomUsableItem
         PlayerScope.Of(reader).Delay(2.5f, player =>
         {
             if (ReadCounts.TryGetValue(netId, out ReadingProgress current) && ReferenceEquals(current, progress))
-                CustomRole.Spawn<T>(player, RoleSpawnFlags.AssignInventory);
+                CustomRole.Spawn<T>(player, RoleSpawnFlags.AssignInventory | RoleSpawnFlags.ShowIntroScreen);
         });
     }
 

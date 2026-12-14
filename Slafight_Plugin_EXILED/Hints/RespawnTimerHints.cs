@@ -227,7 +227,7 @@ public sealed class RespawnTimerHints : EventHandlerBase
             return "一時停止中";
 
         if (IsSelectedWave(wave))
-            return "到着中";
+            return Respawn.CurrentState == WaveQueueState.WaveSpawning ? "到着中" : "出撃待機中";
 
         if (timeSpan == TimeSpan.Zero)
             return "利用不可";

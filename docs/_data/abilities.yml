@@ -6,6 +6,7 @@
     - SCP-106
   notes:
     - Sinkholeの中心に立ったプレイヤーはポケットディメンションへ送られる。
+    - SCP陣営と第五教会陣営、無敵・noclip中のプレイヤーは対象外。
   tags: [scp106, sinkhole]
 
 - id: mindblaster

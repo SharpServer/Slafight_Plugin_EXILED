@@ -12,6 +12,7 @@ using MEC;
 using ProjectMER.Features.Objects;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.API.Features.DisplayKit;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using Hint = HintServiceMeow.Core.Models.Hints.Hint;
@@ -57,14 +58,14 @@ public sealed class InteractableHints : EventHandlerBase
                 {
                     if (!player.IsSafePlayer() || !NetGuards.IsReadyClient(player) || !player.IsAlive)
                     {
-                        RemoveHint(player.Id);
+                        RemoveHint(player);
                         continue;
                     }
 
                     var toy = FindLookTarget(player);
                     if (toy == null)
                     {
-                        RemoveHint(player.Id);
+                        RemoveHint(player);
                         continue;
                     }
 
@@ -140,6 +141,16 @@ public sealed class InteractableHints : EventHandlerBase
 
     private void ShowHint(Player player, string name)
     {
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            RemoveLegacyHint(player.Id);
+            string cleanName = name.Replace('\r', ' ').Replace('\n', ' ').Replace('<', '＜').Replace('>', '＞');
+            string action = cleanName.Length == 0 ? "インタラクト" : cleanName;
+            string sub = cleanName.Length == 0 ? string.Empty : "インタラクト可能";
+            HudBackend.SetInteract(player, new InteractHudState("E", action, sub, true));
+            return;
+        }
+
         if (!_visibleHints.TryGetValue(player.Id, out var display))
         {
             display = PlayerDisplay.Get(player.ReferenceHub);
@@ -174,9 +185,20 @@ public sealed class InteractableHints : EventHandlerBase
         });
     }
 
-    private void OnLeft(LeftEventArgs ev) => RemoveHint(ev.Player.Id);
+    private void OnLeft(LeftEventArgs ev) => RemoveHint(ev.Player);
 
-    private void RemoveHint(int playerId)
+    private void RemoveHint(Player? player)
+    {
+        if (player == null)
+            return;
+
+        if (HudBackend.UseDisplayKitPrimary)
+            HudBackend.SetInteract(player, InteractHudState.Hidden);
+
+        RemoveLegacyHint(player.Id);
+    }
+
+    private void RemoveLegacyHint(int playerId)
     {
         if (!_visibleHints.TryGetValue(playerId, out var display))
             return;
@@ -187,6 +209,12 @@ public sealed class InteractableHints : EventHandlerBase
 
     private void ClearHints()
     {
+        foreach (Player player in Player.List)
+        {
+            if (player != null && player.IsSafePlayer())
+                HudBackend.SetInteract(player, InteractHudState.Hidden);
+        }
+
         foreach (var display in _visibleHints.Values)
             display.RemoveHint(HintId);
         _visibleHints.Clear();

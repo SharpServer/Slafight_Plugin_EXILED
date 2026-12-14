@@ -85,9 +85,9 @@ public sealed class RiftLiftController : EventHandlerBase
     private static readonly Vector3 WaypointBoundsSize = new(4.3f, 2.8f, 1.9f);
     private static readonly Vector3 TerminalControlInteractOffset = new(0f, 0.55f, 0.18f);
 
-    private readonly Dictionary<int, TerminalControlBinding> hczControls = new();
+    private readonly Dictionary<EntityId, TerminalControlBinding> hczControls = new();
     private readonly Dictionary<uint, ToyBinding> toyBindings = new();
-    private readonly HashSet<int> managed035RiftIds = new();
+    private readonly HashSet<EntityId> managed035RiftIds = new();
     private readonly List<CoroutineHandle> activeCoroutines = new();
 
     private HczLiftEnd? hczEnd;
@@ -173,7 +173,7 @@ public sealed class RiftLiftController : EventHandlerBase
         if (string.Equals(ev.Name, RiftSchematicName, StringComparison.OrdinalIgnoreCase))
         {
             // 035 収容室側へ自前で生成した Rift は HCZ 側として誤検出させない。
-            if (spawningManagedRift || managed035RiftIds.Contains(ev.Schematic.GetInstanceID()))
+            if (spawningManagedRift || managed035RiftIds.Contains(ev.Schematic.GetEntityId()))
                 return;
 
             if (IsInHczTestRoom(ev.Schematic))
@@ -194,7 +194,7 @@ public sealed class RiftLiftController : EventHandlerBase
         if (ev.Schematic == null)
             return;
 
-        int id = ev.Schematic.GetInstanceID();
+        EntityId id = ev.Schematic.GetEntityId();
 
         if (hczEnd != null && hczEnd.SchematicInstanceId == id)
         {
@@ -223,9 +223,9 @@ public sealed class RiftLiftController : EventHandlerBase
         BindChamberEnd(chamberSchematic);
     }
 
-    private void OnChamberUnbound(int chamberSchematicInstanceId)
+    private void OnChamberUnbound(EntityId chamberSchematicEntityId)
     {
-        UnbindChamberEnd(chamberSchematicInstanceId);
+        UnbindChamberEnd(chamberSchematicEntityId);
     }
 
     private void OnRestartingRound()
@@ -250,11 +250,14 @@ public sealed class RiftLiftController : EventHandlerBase
         if (ev.Player == null || !ev.IsAllowed || !ev.Player.IsSafePlayer())
             return;
 
-        if (!IsInProtectedLiftArea(ev.Player))
+        if (!ev.Player.HasInitializedRole())
             return;
 
         try
         {
+            if (!IsInProtectedLiftArea(ev.Player))
+                return;
+
             ev.Player.DisableEffect<PitDeath>();
             if (IsLivingRole(ev.NewRole))
                 ev.Player.EnableEffect(EffectType.SpawnProtected, 3.5f);
@@ -294,7 +297,7 @@ public sealed class RiftLiftController : EventHandlerBase
 
                 if (string.Equals(schematic.Name, RiftSchematicName, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!managed035RiftIds.Contains(schematic.GetInstanceID()) && IsInHczTestRoom(schematic))
+                    if (!managed035RiftIds.Contains(schematic.GetEntityId()) && IsInHczTestRoom(schematic))
                         BindHczRift(schematic);
                 }
                 else if (string.Equals(schematic.Name, TerminalControlSchematicName, StringComparison.OrdinalIgnoreCase))
@@ -311,7 +314,7 @@ public sealed class RiftLiftController : EventHandlerBase
         if (schematic == null || !NetworkServer.active)
             return;
 
-        int id = schematic.GetInstanceID();
+        EntityId id = schematic.GetEntityId();
         if (hczEnd != null)
         {
             if (hczEnd.SchematicInstanceId == id && hczEnd.IsValid)
@@ -341,7 +344,7 @@ public sealed class RiftLiftController : EventHandlerBase
         if (schematic == null || !NetworkServer.active)
             return;
 
-        int id = schematic.GetInstanceID();
+        EntityId id = schematic.GetEntityId();
         if (hczControls.ContainsKey(id))
             UnbindHczControl(id);
 
@@ -357,12 +360,12 @@ public sealed class RiftLiftController : EventHandlerBase
         toyBindings[netId] = new ToyBinding(InteractableKind.HczTerminalControl);
     }
 
-    private void UnbindHczControl(int schematicInstanceId)
+    private void UnbindHczControl(EntityId schematicEntityId)
     {
-        if (!hczControls.TryGetValue(schematicInstanceId, out TerminalControlBinding binding))
+        if (!hczControls.TryGetValue(schematicEntityId, out TerminalControlBinding binding))
             return;
 
-        hczControls.Remove(schematicInstanceId);
+        hczControls.Remove(schematicEntityId);
         toyBindings.Remove(binding.ToyNetId);
         DestroyToySafe(binding.Toy);
     }
@@ -372,7 +375,7 @@ public sealed class RiftLiftController : EventHandlerBase
         if (chamberSchematic == null || !NetworkServer.active)
             return;
 
-        int chamberId = chamberSchematic.GetInstanceID();
+        EntityId chamberId = chamberSchematic.GetEntityId();
         if (chamberEnd != null)
         {
             if (chamberEnd.ChamberInstanceId == chamberId && chamberEnd.IsValid)
@@ -410,7 +413,7 @@ public sealed class RiftLiftController : EventHandlerBase
             return;
         }
 
-        int riftId = spawnedRift.GetInstanceID();
+        EntityId riftId = spawnedRift.GetEntityId();
         managed035RiftIds.Add(riftId);
 
         MovablePlatform? platform = MovablePlatform.CreateForExisting(spawnedRift);
@@ -449,9 +452,9 @@ public sealed class RiftLiftController : EventHandlerBase
             callToy);
     }
 
-    private void UnbindChamberEnd(int chamberSchematicInstanceId)
+    private void UnbindChamberEnd(EntityId chamberSchematicEntityId)
     {
-        if (chamberEnd == null || chamberEnd.ChamberInstanceId != chamberSchematicInstanceId)
+        if (chamberEnd == null || chamberEnd.ChamberInstanceId != chamberSchematicEntityId)
             return;
 
         if (isMoving)
@@ -1231,29 +1234,29 @@ public sealed class RiftLiftController : EventHandlerBase
 
     private sealed class TerminalControlBinding
     {
-        public TerminalControlBinding(int schematicInstanceId, uint toyNetId, InteractableToy toy)
+        public TerminalControlBinding(EntityId schematicEntityId, uint toyNetId, InteractableToy toy)
         {
-            SchematicInstanceId = schematicInstanceId;
+            SchematicInstanceId = schematicEntityId;
             ToyNetId = toyNetId;
             Toy = toy;
         }
 
-        public int SchematicInstanceId { get; }
+        public EntityId SchematicInstanceId { get; }
         public uint ToyNetId { get; }
         public InteractableToy Toy { get; }
     }
 
     private sealed class HczLiftEnd
     {
-        public HczLiftEnd(int schematicInstanceId, MovablePlatform platform, Vector3 homePosition, Quaternion homeRotation)
+        public HczLiftEnd(EntityId schematicEntityId, MovablePlatform platform, Vector3 homePosition, Quaternion homeRotation)
         {
-            SchematicInstanceId = schematicInstanceId;
+            SchematicInstanceId = schematicEntityId;
             Platform = platform;
             HomePosition = homePosition;
             HomeRotation = homeRotation;
         }
 
-        public int SchematicInstanceId { get; }
+        public EntityId SchematicInstanceId { get; }
         public MovablePlatform Platform { get; }
         public Vector3 HomePosition { get; }
         public Quaternion HomeRotation { get; }
@@ -1265,8 +1268,8 @@ public sealed class RiftLiftController : EventHandlerBase
     private sealed class ChamberLiftEnd
     {
         public ChamberLiftEnd(
-            int chamberInstanceId,
-            int spawnedRiftInstanceId,
+            EntityId chamberEntityId,
+            EntityId spawnedRiftEntityId,
             MovablePlatform platform,
             Vector3 liftBottomPosition,
             Vector3 liftTopPosition,
@@ -1274,8 +1277,8 @@ public sealed class RiftLiftController : EventHandlerBase
             uint callToyNetId,
             InteractableToy? callToy)
         {
-            ChamberInstanceId = chamberInstanceId;
-            SpawnedRiftInstanceId = spawnedRiftInstanceId;
+            ChamberInstanceId = chamberEntityId;
+            SpawnedRiftInstanceId = spawnedRiftEntityId;
             Platform = platform;
             LiftBottomPosition = liftBottomPosition;
             LiftTopPosition = liftTopPosition;
@@ -1284,8 +1287,8 @@ public sealed class RiftLiftController : EventHandlerBase
             CallToy = callToy;
         }
 
-        public int ChamberInstanceId { get; }
-        public int SpawnedRiftInstanceId { get; }
+        public EntityId ChamberInstanceId { get; }
+        public EntityId SpawnedRiftInstanceId { get; }
         public MovablePlatform Platform { get; }
         public Vector3 LiftBottomPosition { get; }
         public Vector3 LiftTopPosition { get; }

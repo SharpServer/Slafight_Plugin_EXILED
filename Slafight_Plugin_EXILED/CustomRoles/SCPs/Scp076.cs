@@ -59,8 +59,8 @@ public sealed class Scp076 : CustomRole
         ? "抑制装置の起爆までに、視界に入る全ての敵を切り刻め。"
         : "Omega-7 と共闘し、財団の敵対勢力を殲滅せよ。";
     public override string CustomInfo => isRebelling
-        ? "<color=#ff2222>SCP-076 [反逆]</color>"
-        : "<color=#ff8844>SCP-076 (Omega-7)</color>";
+        ? $"<color={ServerColors.Red}>SCP-076 ［反逆］</color>"
+        : $"<color={ServerColors.Orange}>SCP-076 (Omega-7)</color>";
     public override CustomTeam Team => isRebelling
         ? CustomTeam.Get<ScpTeam>()
         : CustomTeam.Get<FoundationTeam>();

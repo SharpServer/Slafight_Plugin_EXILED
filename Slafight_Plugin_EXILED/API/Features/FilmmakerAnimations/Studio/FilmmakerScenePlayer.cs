@@ -154,7 +154,7 @@ public sealed class FilmmakerScenePlayer : IDisposable
     /// <summary>
     /// 再生中のセッションへ途中から視聴プレイヤーを追加します（WaitingForPlayers の途中参加向け）。
     /// </summary>
-    public void AddViewer(Player viewer)
+    public void AddViewer(Player viewer, bool applyCamera = true)
     {
         if (disposed || !viewer.IsSafePlayer())
             return;
@@ -164,10 +164,23 @@ public sealed class FilmmakerScenePlayer : IDisposable
             return;
 
         viewerNetIds.Add(netId);
-        if (lockCameraMovement)
+        if (isPlaying && lockCameraMovement)
             TryLockViewer(viewer, netId);
 
-        ApplyCameraToViewer(viewer, currentTime);
+        if (applyCamera && scene?.HasCameraMotion == true)
+            ApplyCameraToViewer(viewer, currentTime);
+    }
+
+    public void SetMovementLock(bool locked)
+    {
+        lockCameraMovement = locked && (scene?.HasCameraMotion ?? true);
+        if (disposed)
+            return;
+
+        if (isPlaying && lockCameraMovement)
+            LockAllViewers();
+        else
+            UnlockAllViewers();
     }
 
     public void RemoveViewer(Player viewer)
@@ -233,6 +246,10 @@ public sealed class FilmmakerScenePlayer : IDisposable
         }
 
         isPlaying = true;
+        if (lockCameraMovement && scene.HasCameraMotion && ApplyCamera)
+            LockAllViewers();
+        else
+            UnlockAllViewers();
         playbackCoroutine = Timing.RunCoroutine(PlaybackLoop());
     }
 
@@ -243,6 +260,7 @@ public sealed class FilmmakerScenePlayer : IDisposable
             Timing.KillCoroutines(playbackCoroutine);
 
         playbackCoroutine = default;
+        UnlockAllViewers();
         StopAllAudio();
     }
 
@@ -476,6 +494,7 @@ public sealed class FilmmakerScenePlayer : IDisposable
                     currentTime = scene.Duration;
                     EvaluateAt(currentTime, fireEvents: false, applyCamera: ApplyCamera);
                     isPlaying = false;
+                    UnlockAllViewers();
                     try { onCompleted?.Invoke(); } catch (Exception ex) { Log.Error($"[FilmmakerScenePlayer] onCompleted 例外: {ex}"); }
                     yield break;
                 }
@@ -761,7 +780,7 @@ public sealed class FilmmakerScenePlayer : IDisposable
         module.SyncMovementState = state;
     }
 
-    private static void ApplyPoseToPlayer(Player target, Vector3 worldPos, Quaternion worldRot, bool clearVelocity = true)
+    internal static void ApplyPoseToPlayer(Player target, Vector3 worldPos, Quaternion worldRot, bool clearVelocity = true)
     {
         if (target?.ReferenceHub?.roleManager?.CurrentRole is not IFpcRole fpcRole ||
             fpcRole.FpcModule?.ModuleReady != true)
@@ -1093,6 +1112,22 @@ public sealed class FilmmakerScenePlayer : IDisposable
         }
 
         auxCoroutines.Clear();
+    }
+
+    private void LockAllViewers()
+    {
+        foreach (uint netId in viewerNetIds.ToArray())
+        {
+            Player viewer = Player.List.FirstOrDefault(p => p.IsSafePlayer() && p.GetNetId() == netId);
+            if (viewer != null)
+                TryLockViewer(viewer, netId);
+        }
+    }
+
+    private void UnlockAllViewers()
+    {
+        foreach (uint netId in movementLocks.Keys.ToArray())
+            UnlockViewer(netId);
     }
 
     private void TryLockViewer(Player viewer, uint netId)
