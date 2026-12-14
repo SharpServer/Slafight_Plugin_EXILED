@@ -453,6 +453,7 @@ public class PlayerHUD : EventHandlerBase
                     RoleTypeId.Scientist => CustomTeam.Get<ScientistTeam>(),
                     _ when disguise.TargetTeam == Team.FoundationForces => CustomTeam.Get<FoundationTeam>(),
                     _ when disguise.TargetTeam == Team.ChaosInsurgency => CustomTeam.Get<ChaosTeam>(),
+                    _ when disguise.TargetTeam == Team.SCPs => CustomTeam.Get<ScpTeam>(),
                     _ => null,
                 };
                 roleText = $"<color=#{ColorUtility.ToHtmlStringRGB(disguise.PrimaryColor)}>{disguise.DisplayName}</color>";

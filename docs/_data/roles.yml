@@ -158,6 +158,20 @@
     - scp966
     - sleep
     - invisible
+- id: scp-953
+  name: SCP-953
+  side: SCP
+  team: SCP
+  base: SCP-953
+  summary: 人間からSCPまで任意の姿に化ける九尾狐。他者向けの名札とHUDは変装先を名乗るが、判定は常に本物のSCP-953。
+  abilities:
+    - 任意の役職へ変装し、解除できる。変装中も勝敗・敵味方・SCP残数・体力・所持品は本物のSCP-953として扱われる。
+    - 変装中は名札・観戦HUD・部隊表示が変装先を名乗り、SCP無線は使えない。近接チャットで会話できる。
+  tags:
+    - scp
+    - scp953
+    - disguise
+    - proximity-chat
 - id: scp-999
   name: SCP-999
   side: SCP

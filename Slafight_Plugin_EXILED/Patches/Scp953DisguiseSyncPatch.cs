@@ -2,6 +2,8 @@ using Exiled.API.Features;
 using HarmonyLib;
 using Mirror;
 using PlayerRoles.PlayableScps.Scp953;
+using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.ForceSystem;
 using Slafight_Plugin_EXILED.Hints;
 
@@ -26,8 +28,19 @@ internal static class Scp953DisguiseSyncPatch
         try
         {
             ForceDisguiseTracker.OnDisguiseChanged(owner);
-            if (Player.Get(owner) is { } player)
-                PlayerHUD.Instance?.RefreshDisguisedSpectators(player);
+
+            if (Player.Get(owner) is not { } player)
+                return;
+
+            // 部隊陣営以外への変装 (SCP・科学者など) では影の所属が動かないため、
+            // 名札の役職行をここで描き直す。これが無いと切替直後の名札が前の姿のまま残る。
+            if (CustomRole.Of(player) is not null &&
+                !ForceDisguiseTracker.IsForceDisguised(player, out _, out _))
+            {
+                CustomInfoDisplay.Refresh(player);
+            }
+
+            PlayerHUD.Instance?.RefreshDisguisedSpectators(player);
         }
         catch (System.Exception exception)
         {

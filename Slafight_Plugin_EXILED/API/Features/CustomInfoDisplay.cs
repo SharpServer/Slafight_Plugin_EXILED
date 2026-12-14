@@ -101,7 +101,7 @@ public static class CustomInfoDisplay
     private static void Render(Player player, string? customInfo, CustomInfoDisplayOptions options)
     {
         string roleReplacement = ProcessText(
-            CustomSeason.Current.LocalizeScpText(options.RoleNameOverride ?? customInfo ?? GetRoleName(player)));
+            CustomSeason.Current.LocalizeScpText(ResolveRoleName(player, customInfo, options)));
         string customName = ProcessCustomNameText(GetCustomName(player));
         string unitName = ProcessText(Scp953DisguiseHelper.GetApparentUnitName(player));
 
@@ -177,6 +177,18 @@ public static class CustomInfoDisplay
 
     private static string GetRoleName(Player player)
         => Scp953DisguiseHelper.GetApparentRoleName(player);
+
+    /// <summary>
+    /// 名札の役職行を決めます。変装中の SCP-953 だけは、役職が固定で持つ <c>CustomInfo</c> ではなく
+    /// 現在の変装先を名乗ります。ここで変装を優先しないと、変装しても名札に SCP-953 が残って正体が漏れます。
+    /// </summary>
+    private static string ResolveRoleName(Player player, string? customInfo, CustomInfoDisplayOptions options)
+    {
+        if (Scp953DisguiseHelper.TryGetDisguise(player, out _))
+            return GetRoleName(player);
+
+        return options.RoleNameOverride ?? customInfo ?? GetRoleName(player);
+    }
 
     private static string ProcessText(string? text)
         => string.IsNullOrEmpty(text) ? string.Empty : text.Replace("[br]", "\n");

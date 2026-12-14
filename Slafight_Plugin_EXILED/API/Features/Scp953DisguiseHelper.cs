@@ -69,11 +69,12 @@ public static class Scp953DisguiseHelper
             ? controller.CurrentNickname
             : (!string.IsNullOrWhiteSpace(player.CustomName) ? player.CustomName : player.Nickname ?? string.Empty);
 
-        string unitName = controller.HasStolenUnitId
-            ? NamingRulesManager.ClientFetchReceived(Team.FoundationForces, controller.StolenUnitId)
-            : string.Empty;
-
         Team targetTeam = PlayerRolesUtils.GetTeam(targetRole);
+
+        // 部隊名は財団 (MTF) しか命名規則を持たない。Chaos などは本物の役職でも部隊名を出さない。
+        string unitName = controller.HasStolenUnitId
+            ? NamingRulesManager.ClientFetchReceived(targetTeam, controller.StolenUnitId)
+            : string.Empty;
 
         info = new Scp953DisguiseInfo(
             targetRole,

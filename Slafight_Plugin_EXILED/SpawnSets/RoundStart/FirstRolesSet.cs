@@ -59,11 +59,12 @@ public class FirstRolesSCPsSet : SpawnSet
         SpawnSetRoleDefinition.Custom<Scp049>(count: 1, weight: 1.08f),
         // 079は単独だと何もできないので2体目以降から。
         SpawnSetRoleDefinition.Custom<Scp079>(count: 1, weight: 1.05f).AfterSpawned(1),
-        SpawnSetRoleDefinition.Custom<Scp3114>(count: 1, weight: 0.95f),
-        SpawnSetRoleDefinition.Custom<Scp096>(count: 1, weight: 0.85f),
+        SpawnSetRoleDefinition.Custom<Scp3114>(count: 1, weight: 0.85f),
+        SpawnSetRoleDefinition.Custom<Scp096>(count: 1, weight: 0.9f),
+        SpawnSetRoleDefinition.Custom<Scp953>(count: 1, weight: 0.9f),
 
         // カスタム SCPs
-        SpawnSetRoleDefinition.Custom<Scp610>(count: 1, weight: 0.9f),
+        SpawnSetRoleDefinition.Custom<Scp610>(count: 1, weight: 0.85f),
         // 3005は強力なので2体目以降から。
         SpawnSetRoleDefinition.Custom<Scp3005>(count: 1, weight: 0.95f).AfterSpawned(1),
         // 999は中立癒やし枠なので単独 SCP にならないよう2体目以降から低確率で出現。
