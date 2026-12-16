@@ -24,6 +24,8 @@ public static class YtDlpApi
     private const string ReleaseBaseUrl =
         "https://github.com/yt-dlp/yt-dlp/releases/latest/download/";
 
+    private const int MaxDownloadAttempts = 4;
+
     private static readonly object InstallLock = new();
     private static string? ConfiguredCacheDirectory;
     private static bool IsValidated;
@@ -152,7 +154,7 @@ public static class YtDlpApi
             _ => "bestvideo*+bestaudio/best",
         };
 
-        var result = Run(
+        var result = RunDownload(
             "--no-config --no-playlist --no-progress --no-warnings " +
             $"--ffmpeg-location \"{EscapeArgument(FfmpegAudioDecoder.ExecutablePath)}\" " +
             $"-f \"{format}\" -o \"{EscapeArgument(outputTemplate)}\" " +
@@ -231,6 +233,22 @@ public static class YtDlpApi
         }
 
         return deleted;
+    }
+
+    /// <summary>YouTube は発行したばかりの URL にもときどき 403 を返す。起動し直すと別の URL になって通る。</summary>
+    private static ProcessResult RunDownload(string arguments)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return Run(arguments);
+            }
+            catch (InvalidOperationException ex) when (attempt < MaxDownloadAttempts && ex.Message.Contains("HTTP Error 403"))
+            {
+                Log.Debug($"[YtDlpApi] Download was rejected with 403, retrying ({attempt}/{MaxDownloadAttempts}).");
+            }
+        }
     }
 
     private static ProcessResult Run(string arguments)
