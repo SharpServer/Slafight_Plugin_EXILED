@@ -5,9 +5,14 @@ using System.IO;
 using System.Linq;
 using CentralAuth;
 using Exiled.API.Features;
+using HarmonyLib;
+using LabApi.Features.Audio;
 using MEC;
+using Mirror;
 using UnityEngine;
 using VoiceChat;
+using VoiceChat.Codec;
+using VoiceChat.Codec.Enums;
 using VoiceChat.Networking;
 using VoiceChat.Playbacks;
 using LabSpeakerToy = LabApi.Features.Wrappers.SpeakerToy;
@@ -20,6 +25,9 @@ public static class SpeakerApi
     private const float MinimumAudibleDistance = 1f;
     private const int MaxOneShotVoices = 8;
     private const float PlaybackEndTailSeconds = 0.75f;
+
+    /// <summary>クライアントの受信バッファ (0.5 秒) をあふれさせない上限。</summary>
+    private const float MaxLeadSeconds = 0.3f;
     private static readonly Dictionary<string, CachedClip> ClipCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, List<Playback>> PlaybacksByName = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, List<LivePlayback>> LivePlaybacksByName = new(StringComparer.OrdinalIgnoreCase);
@@ -27,6 +35,9 @@ public static class SpeakerApi
     private static readonly Dictionary<byte, CoroutineHandle> PlaybackStreams = new();
     private static readonly HashSet<byte> AllocatedControllerIds = [];
     private static readonly HashSet<long> EndingPlaybacks = [];
+    private static readonly AccessTools.FieldRef<AudioTransmitter, double> TransmitTargetTime =
+        AccessTools.FieldRefAccess<AudioTransmitter, double>("_targetTime");
+    private static byte[]? silentFrame;
 
     private sealed class CachedClip
     {
@@ -98,6 +109,10 @@ public static class SpeakerApi
         }
     }
 
+    /// <param name="lead">
+    /// 先に送っておく秒数。クライアントは届いた分をすぐ鳴らし、途切れた分だけ以後ずっと遅れるので、
+    /// 映像と合わせる長い曲では 0.2 秒ほど渡す。鳴り始める時刻は変わらない。
+    /// </param>
     public static Playback Play(
         string fileName,
         string audioPlayerName,
@@ -112,12 +127,13 @@ public static class SpeakerApi
         string? clipName = null,
         float volume = 1f,
         Predicate<Player>? listeners = null,
-        float startAt = 0f)
+        float startAt = 0f,
+        float lead = 0f)
     {
         if (string.IsNullOrWhiteSpace(audioPlayerName))
             throw new ArgumentException("Audio player name cannot be empty.", nameof(audioPlayerName));
 
-        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: false, destroyOnEnd, startAt);
+        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: false, destroyOnEnd, startAt, lead);
     }
 
     public static Playback PlayLoop(
@@ -134,12 +150,13 @@ public static class SpeakerApi
         bool restartIfAlreadyPlaying = true,
         float volume = 1f,
         Predicate<Player>? listeners = null,
-        float startAt = 0f)
+        float startAt = 0f,
+        float lead = 0f)
     {
         if (restartIfAlreadyPlaying)
             TryDestroy(audioPlayerName);
 
-        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: true, destroyOnEnd: false, startAt);
+        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: true, destroyOnEnd: false, startAt, lead);
     }
 
     /// <summary>
@@ -221,7 +238,8 @@ public static class SpeakerApi
         string? clipName,
         bool loop,
         bool destroyOnEnd,
-        float startAt = 0f)
+        float startAt = 0f,
+        float lead = 0f)
     {
         if (string.IsNullOrWhiteSpace(fileName))
             throw new ArgumentException("Audio file name cannot be empty.", nameof(fileName));
@@ -244,7 +262,7 @@ public static class SpeakerApi
         try
         {
             speaker = CreateSpeaker(position, parent, isSpatial, maxDistance, minDistance, volume, listeners);
-            return PlayClip(speaker, audioPlayerName, clipName, clip.GetSamples(loop), loop, destroyOnEnd, ownsNewSpeaker: true, startAt);
+            return PlayClip(speaker, audioPlayerName, clipName, clip.GetSamples(loop), loop, destroyOnEnd, ownsNewSpeaker: true, startAt, lead);
         }
         catch (Exception ex)
         {
@@ -617,6 +635,35 @@ public static class SpeakerApi
         }
     }
 
+    /// <summary>
+    /// 途中から聴き始めた人の音を、<paramref name="lead"/> を付けて始めたときの進み具合に合わせ直します。
+    /// 受信バッファを空にし、先に送ってある分と同じ長さの無音を挟みます。
+    /// </summary>
+    public static void Resync(Playback playback, Player listener, float lead)
+    {
+        if (!playback.IsValid || !IsReadyClient(listener?.ReferenceHub))
+            return;
+
+        NetworkIdentity identity = playback.Speaker.Base.netIdentity;
+        NetworkConnectionToClient connection = listener.ReferenceHub.connectionToClient;
+        NetworkServer.HideForConnection(identity, connection);
+        NetworkServer.SendSpawnMessage(identity, connection);
+
+        silentFrame ??= EncodeSilence();
+        int frames = Mathf.RoundToInt(Mathf.Min(lead, MaxLeadSeconds) / AudioTransmitter.FramePeriod);
+        for (int i = 0; i < frames; i++)
+            connection.Send(new AudioMessage(playback.ControllerId, silentFrame, silentFrame.Length));
+    }
+
+    private static byte[] EncodeSilence()
+    {
+        using var encoder = new OpusEncoder(OpusApplicationType.Audio);
+        byte[] buffer = new byte[VoiceChatSettings.MaxEncodedSize];
+        int length = encoder.Encode(new float[PacketSize], buffer);
+        Array.Resize(ref buffer, length);
+        return buffer;
+    }
+
     public static void SetVolume(Playback playback, float volume)
     {
         if (playback.IsValid)
@@ -789,7 +836,11 @@ public static class SpeakerApi
         var controllerId = AllocateControllerId();
         try
         {
-            speaker = LabSpeakerToy.Create(parent ? Vector3.zero : position, Quaternion.identity, Vector3.one, parent, networkSpawn: false);
+            // LabAPI 2.0 の Create は親付きでも座標をワールドとして扱う。ゼロを渡すとマップ原点に置かれ、距離カリングで聞こえなくなる。
+            speaker = LabSpeakerToy.Create(position, Quaternion.identity, Vector3.one, parent, networkSpawn: false);
+            if (parent)
+                speaker.Transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+
             speaker.ControllerId = controllerId;
             speaker.IsSpatial = isSpatial;
             speaker.MaxDistance = maxDistance;
@@ -987,7 +1038,8 @@ public static class SpeakerApi
         bool loop,
         bool destroyOnEnd,
         bool ownsNewSpeaker,
-        float startAt = 0f)
+        float startAt = 0f,
+        float lead = 0f)
     {
         if (speaker == null || samples == null || samples.Length == 0)
             return default;
@@ -1039,6 +1091,10 @@ public static class SpeakerApi
         try
         {
             speaker.Play(samples, queue: false, loop, startAt);
+
+            // 新しいスピーカーの送信時刻は Play の中で今に合わせてあるので、戻した分が次のフレームでまとめて送られる。
+            if (lead > 0f && ownsNewSpeaker)
+                TransmitTargetTime(speaker.LabSpeaker.Transmitter) -= Mathf.Min(lead, MaxLeadSeconds);
         }
         catch (Exception ex)
         {
