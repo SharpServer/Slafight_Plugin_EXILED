@@ -188,6 +188,9 @@ public static class BuiltInHudThemes
         // バニラ 15.0 非干渉セーフ座標（1920x1080 実測基準）
         private const float RoleLeft = 28f;
         private const float RoleBottom = 116f;    // HP + AHP/スタミナ帯（18〜104px）の上
+        private const float RoleMinWidth = 360f;
+        private const float RoleWrapWidth = 540f; // 目標・固有情報はここで折り返す。枠自体は見出しに合わせてこれより伸びる
+        private const float RolePadH = 15f;
         private const float SquadRight = 270f;    // 右端 ECHO-07 / 部隊リスト（18〜245px）の左隣
         private const float SquadTop = 22f;
         private const float EventLeft = 28f;
@@ -213,8 +216,8 @@ public static class BuiltInHudThemes
             Color accent = state.AccentColor.a > 0.01f ? state.AccentColor : spec.AccentFallback;
 
             DisplayElement container = anchor.AddColumn()
-                .MinMaxWidth(360f, 540f);
-            DisplayElement? accentEl = ApplySurface(container, spec.RoleSurface, accent, accentOnRight: false, padV: 8f, padH: 15f);
+                .MinMaxWidth(RoleMinWidth);
+            DisplayElement? accentEl = ApplySurface(container, spec.RoleSurface, accent, accentOnRight: false, padV: 8f, padH: RolePadH);
 
             if (spec.RoleSurface == SurfaceKind.None)
             {
@@ -263,18 +266,23 @@ public static class BuiltInHudThemes
                     container.AddDivider(UiColors.SteelSubtle, 1f, 5f);
             }
 
+            float bodyMaxWidth = spec.RoleSurface == SurfaceKind.None
+                ? RoleWrapWidth
+                : RoleWrapWidth - RolePadH * 2f - spec.AccentWidth;
+            DisplayElement body = container.AddColumn().MinMaxWidth(maxPx: bodyMaxWidth);
+
             if (!string.IsNullOrWhiteSpace(state.ObjectiveText))
             {
                 if (spec.TerminalPrefixes)
                 {
-                    DisplayElement r2 = container.AddRow(Align.Center);
+                    DisplayElement r2 = body.AddRow(Align.Center);
                     r2.Margin(3f, 0f, 0f, 0f);
                     r2.AddLabel("OBJ ", 14f, UiColors.InkMuted, FontType.RobotoMonoRegular, wrap: false).WithMargin(right: 12f);
                     r2.AddLabel(state.ObjectiveText, 17f, UiColors.InkPrimary, FontType.Default).WithShadow();
                 }
                 else
                 {
-                    container.AddLabel(state.ObjectiveText, 17.5f, UiColors.InkPrimary, FontType.Default)
+                    body.AddLabel(state.ObjectiveText, 17.5f, UiColors.InkPrimary, FontType.Default)
                         .WithMargin(top: 4f)
                         .WithShadow(0f, 1.5f, 3f);
                 }
@@ -282,7 +290,7 @@ public static class BuiltInHudThemes
 
             if (!string.IsNullOrWhiteSpace(state.SpecificText))
             {
-                container.AddLabel(state.SpecificText, 16f, spec.SecondaryText, FontType.Default)
+                body.AddLabel(state.SpecificText, 16f, spec.SecondaryText, FontType.Default)
                     .WithMargin(top: 5f)
                     .WithShadow(0f, 1.5f, 3f);
             }
@@ -300,7 +308,7 @@ public static class BuiltInHudThemes
         public HudSlotVisuals BuildSquad(DisplayCanvas root, SquadHudState state)
         {
             DisplayElement anchor = root.AddAnchoredBox(UiAnchor.TopRight, marginX: SquadRight, marginY: SquadTop);
-            DisplayElement col = anchor.AddColumn(Align.FlexEnd).MinMaxWidth(240f, 440f);
+            DisplayElement col = anchor.AddColumn(Align.FlexEnd).MinMaxWidth(240f);
 
             DisplayElement? accentEl = null;
             if (spec.SquadSurface == SurfaceKind.None)
@@ -466,7 +474,7 @@ public static class BuiltInHudThemes
         public HudSlotVisuals BuildAbility(DisplayCanvas root, AbilityHudState state)
         {
             DisplayElement anchor = root.AddAnchoredBox(UiAnchor.BottomRight, marginX: AbilityRight, marginY: AbilityBottom);
-            DisplayElement col = anchor.AddColumn(Align.FlexEnd).MinMaxWidth(260f, 420f);
+            DisplayElement col = anchor.AddColumn(Align.FlexEnd).MinMaxWidth(260f);
             DisplayElement? activeFill = null;
             DisplayElement? activeAccent = null;
 
