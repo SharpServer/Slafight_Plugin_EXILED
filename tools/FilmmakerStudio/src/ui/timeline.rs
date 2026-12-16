@@ -544,7 +544,7 @@ impl StudioView {
                     } else {
                         "Saved"
                     })
-                    .tooltip("Save to animations/<name>.scene.json (Ctrl+S)")
+                    .tooltip("Save to Animations/<name>.scene.json (Ctrl+S)")
                     .on_click(cx.listener(|this, _, window, cx| this.save(false, window, cx))),
                 !online || saving,
             ));

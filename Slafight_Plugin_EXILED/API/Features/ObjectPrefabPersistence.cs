@@ -196,7 +196,7 @@ public sealed class ObjectPrefabConfig
 {
     public List<PrefabSaveData> Prefabs { get; set; } = [];
 
-    public static string DirectoryPath => Path.Combine(Plugin.ConfigDirectory, "Maps");
+    public static string DirectoryPath => ServerContents.ObjectPrefabMaps;
 
     public static string GetFilePath(string mapName)
     {

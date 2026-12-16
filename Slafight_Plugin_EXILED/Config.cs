@@ -23,7 +23,7 @@ public class Config : IConfig
     [Description("ベータモードを有効にするかどうか")]
     public bool IsBeta { get; set; } = false;
 
-    [field: Description("音声ファイルのディレクトリパス。空欄の場合は EXILED/ServerContents をデフォルトとして使用します")]
+    [field: Description("ServerContents (音声・アニメーション・ObjectPrefab マップ) のディレクトリパス。空欄の場合は EXILED/ServerContents をデフォルトとして使用します")]
     public string AudioReferences
     {
         get => string.IsNullOrEmpty(field)

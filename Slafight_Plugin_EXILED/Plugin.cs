@@ -18,7 +18,6 @@ namespace Slafight_Plugin_EXILED;
 public class Plugin : Plugin<Config>
 {
     public const string ServerName = "シャープ鯖";
-    internal static string ConfigDirectory => System.IO.Path.Combine(Paths.Configs, nameof(Slafight_Plugin_EXILED));
 
     public static Plugin Singleton { get; set; } = null!;
 
@@ -40,6 +39,8 @@ public class Plugin : Plugin<Config>
     {
         Singleton = this;
 
+        // 以前 Configs 配下に置いていたアニメーションなどを、他より先に ServerContents へ移しておく。
+        ServerContents.MigrateLegacyConfigDirectory();
         DebugHudPreferences.Load();
         InitializeMediaTools();
 

@@ -17,7 +17,7 @@ public static class FilmmakerAnimationStorage
     };
 
     public static string DirectoryPath =>
-        Path.Combine(Plugin.ConfigDirectory, "animations");
+        ServerContents.Animations;
 
     public static string GetFilePath(string name)
         => Path.Combine(DirectoryPath, $"{name}.json");

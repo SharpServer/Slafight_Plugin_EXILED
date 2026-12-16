@@ -1,4 +1,4 @@
-//! `FilmmakerScene` (`animations/<name>.scene.json`) as the plugin's Studio bridge serves it.
+//! `FilmmakerScene` (`ServerContents/Animations/<name>.scene.json`) as the plugin's Studio bridge serves it.
 //!
 //! Field names and defaults mirror `FilmmakerScene.cs`; the bridge speaks camelCase JSON.
 //! Every timeline item also carries a client-only `uid` so selection survives re-sorting and undo.

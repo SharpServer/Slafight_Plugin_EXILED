@@ -4,6 +4,7 @@ using System.IO;
 using Exiled.API.Features;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
+using Slafight_Plugin_EXILED.API.Features;
 
 namespace Slafight_Plugin_EXILED.Hints;
 
@@ -18,7 +19,7 @@ internal static class DebugHudPreferences
 
     private static Dictionary<string, DebugHudOptions> users = new();
     private static bool loadFailed;
-    private static string FilePath => Path.Combine(Plugin.ConfigDirectory, "DebugHud", $"{Server.Port}.json");
+    private static string FilePath => Path.Combine(ServerContents.DebugHudDirectory, $"{Server.Port}.json");
 
     internal static DebugHudOptions Get(string? userId) =>
         !string.IsNullOrEmpty(userId) && users.TryGetValue(userId, out var options)

@@ -3,7 +3,11 @@
 RemoteAdmin (RA) の `slc cs`（または `slc cutscene`）コマンドだけで、**カメラ録画・場面切り替え（カット連結）・待機ロビー映像の差し替え・ダミー召喚・ダミーへの演技/アクション再生**まで一通り完結できます。
 
 > 保存されたアニメーション JSON の配置先:
-> `Configs/Slafight_Plugin_EXILED/animations/<名前>.json`
+> `ServerContents/Animations/<名前>.json`（シーンは `<名前>.scene.json`、テンプレートは `templates/`）
+>
+> 待機ロビーで選んだアニメーション名は `ServerContents/State/LobbyAnimation.txt` に保存され、`State/` は
+> サーバーごとの状態として Git 管理外です。以前の `Configs/Slafight_Plugin_EXILED/animations/` に残っている
+> ファイルは、プラグイン起動時に自動で ServerContents へ移されます。
 
 ---
 

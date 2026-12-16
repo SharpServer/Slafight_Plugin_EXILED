@@ -34,7 +34,6 @@ namespace Slafight_Plugin_EXILED.Handlers;
 /// </summary>
 public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
 {
-    private const string ActiveAnimationStateFileName = ".lobby_active";
     private const float WatcherGuardInterval = 0.5f;
 
     /// <summary>
@@ -587,7 +586,7 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
     {
         try
         {
-            string filePath = Path.Combine(FilmmakerAnimationStorage.DirectoryPath, ActiveAnimationStateFileName);
+            string filePath = ServerContents.LobbyAnimationStatePath;
             if (File.Exists(filePath))
             {
                 string saved = File.ReadAllText(filePath).Trim();
@@ -607,8 +606,8 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
     {
         try
         {
-            Directory.CreateDirectory(FilmmakerAnimationStorage.DirectoryPath);
-            string filePath = Path.Combine(FilmmakerAnimationStorage.DirectoryPath, ActiveAnimationStateFileName);
+            Directory.CreateDirectory(ServerContents.State);
+            string filePath = ServerContents.LobbyAnimationStatePath;
             File.WriteAllText(filePath, animationName.Trim());
         }
         catch (Exception exception)

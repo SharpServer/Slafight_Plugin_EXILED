@@ -1737,7 +1737,7 @@ impl StudioView {
             ("F1", "Full shortcuts & in-game remote keys"),
         ];
         v_flex()
-            .child(field(p, "Name", Some("animations/<name>.scene.json"), self.inp(F::SceneName)))
+            .child(field(p, "Name", Some("Animations/<name>.scene.json"), self.inp(F::SceneName)))
             .child(h_flex().gap_1().child(button("save-template").outline().small().label("Save as template").on_click(cx.listener(|this,_,window,cx|this.save_as_template(window,cx)))).child(button("export-scene").outline().small().label("Export…").on_click(cx.listener(|this,_,window,cx|this.export_scene(window,cx)))).child(button("check-scene").ghost().small().label("Check").on_click(cx.listener(|this,_,window,cx|this.check_scene(window,cx)))))
             .when_some(Self::name_error(&self.scene.name), |d, e| d.child(div().text_size(px(12.)).text_color(p.red).child(e)))
             .when_some(self.pending_rename().filter(|_| Self::name_error(&self.scene.name).is_none()), |d, old| {
