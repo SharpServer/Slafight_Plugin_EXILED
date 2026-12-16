@@ -27,6 +27,10 @@ public static class InternalNpcRegistry
             return;
 
         ManagedNpcs[npc.Id] = category;
+
+        // EXILED 10 の Player.Role は役職が一度も決まっていないと例外を投げる。出した直後のフレームに Player.List を
+        // 回しているループを止めないよう、ゲーム側の初期値 (None) をここで確定させる。
+        _ = npc.ReferenceHub.roleManager.CurrentRole;
     }
 
     public static void Unregister(int npcId)

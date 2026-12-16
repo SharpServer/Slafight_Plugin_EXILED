@@ -293,7 +293,9 @@ public class PlayerHUD : EventHandlerBase
         }
         else
         {
-            int waitTime = Round.LobbyWaitingTime;
+            // サーバー起動直後は RoundStart がまだ無く、Round.LobbyWaitingTime が例外を投げる。
+            // ここで投げると LobbyInfoHudLoop ごと止まるので、ゲーム側の初期値と同じ「待機中 (-2)」として扱う。
+            int waitTime = GameCore.RoundStart.singleton != null ? Round.LobbyWaitingTime : -2;
             countdownText = waitTime > 0
                 ? $"開始まで: <color=#88ffaa>{waitTime}秒</color>"
                 : waitTime == 0

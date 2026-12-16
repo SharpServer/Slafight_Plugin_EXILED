@@ -116,9 +116,9 @@ public sealed class Scp3005Afterglow : AbilityBase
                 return;
 
             anchor = new Npc(hub);
+            Player.Dictionary[anchor.GameObject] = anchor;
             InternalNpcRegistry.Register(anchor, InternalNpcCategory.Generic);
             Round.IgnoredPlayers.Add(anchor);
-            Player.Dictionary[anchor.GameObject] = anchor;
             anchor.Role.Set(RoleTypeId.Scp0492, SpawnReason.ForceClass, RoleSpawnFlags.None);
             anchor.EnableEffect<Fade>(byte.MaxValue);
             anchor.Position = destination;

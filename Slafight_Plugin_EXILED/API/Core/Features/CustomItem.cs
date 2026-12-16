@@ -862,6 +862,9 @@ public abstract class CustomItem
 
         if (light is null) return;
 
+        // LabAPI 2.0 の Create は親付きでも座標をワールドとして扱うので、親からのローカル座標を入れ直す。
+        light.Transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+
         light.Color = PickupLightColor;
         light.Intensity = PickupLightIntensity;
         light.Range = PickupLightRange;
@@ -1149,6 +1152,9 @@ public abstract class CustomItem
             networkSpawn: false);
 
         if (toy is null) return;
+
+        // ライトと同じく、Create に渡した座標はワールド扱いになる。
+        toy.Transform.SetLocalPositionAndRotation(localCenter, Quaternion.identity);
 
         toy.Shape = InvisibleInteractableToy.ColliderShape.Box;
         toy.InteractionDuration = ResolvePickupDuration(pickup);

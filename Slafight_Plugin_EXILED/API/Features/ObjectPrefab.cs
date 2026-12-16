@@ -501,10 +501,9 @@ public abstract class ObjectPrefab : IObjectPrefab
         if (parent == null || string.IsNullOrWhiteSpace(childName))
             return false;
 
-        SchematicBlock? child = parent.GetComponentsInChildren<SchematicBlock>(true)
-            .FirstOrDefault(candidate =>
-                candidate != parent &&
-                string.Equals(candidate.name, childName, StringComparison.OrdinalIgnoreCase));
+        // SchematicBlock コンポーネントは取得されたブロックにしか付かないので、検索 API 経由で探す。
+        SchematicBlock? child = parent.Schematic.FindBlocks(childName, allowPartial: false)
+            .FirstOrDefault(candidate => candidate != parent && candidate.transform.IsChildOf(parent.transform));
         return child != null && SetBlockSpawned(child, spawned);
     }
 
