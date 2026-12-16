@@ -9,7 +9,7 @@ using Newtonsoft.Json;
 namespace Slafight_Plugin_EXILED.API.Features.FilmmakerAnimations;
 
 /// <summary>
-/// <see cref="FilmmakerScene"/> を <c>animations/&lt;name&gt;.scene.json</c> として読み書きします。
+/// <see cref="FilmmakerScene"/> を <c>Animations/&lt;name&gt;.scene.json</c> として読み書きします。
 /// </summary>
 public static class FilmmakerSceneStorage
 {
