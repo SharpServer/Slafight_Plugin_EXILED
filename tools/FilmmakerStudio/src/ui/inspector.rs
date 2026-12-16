@@ -18,7 +18,7 @@ use meow_ui::prelude::*;
 
 use super::{Confirm, StudioView, wheel_scale};
 use crate::model::{
-    Blend, DOOR_ACTIONS, EVENT_TYPES, Euler, Scene, Vec3, WARHEAD_ACTIONS, fmt_num, fmt_time,
+    Blend, DOOR_ACTIONS, EVENT_TYPES, Euler, Extra, STAGE_EVENT_TYPES, Scene, Vec3, WARHEAD_ACTIONS, describe_extra, fmt_num, fmt_time,
     parse_hex,
 };
 use crate::selection::Sel;
@@ -265,11 +265,32 @@ fn blend_mut<'a>(s: &'a mut Scene, sel: &Sel) -> Option<&'a mut Blend> {
     }
 }
 
+/// Settings this app shows but does not edit; the browser Studio (`127.0.0.1:7799`) has forms for them.
+fn extra_note(p: &Palette, extra: &Extra) -> Option<Div> {
+    let rows = describe_extra(extra);
+    (!rows.is_empty()).then(|| {
+        v_flex()
+            .gap_1()
+            .child(eyebrow(p, "Kept as is (edit in the browser Studio)"))
+            .children(rows.into_iter().map(|(key, value)| {
+                h_flex()
+                    .gap_2()
+                    .text_size(px(11.5))
+                    .font_family(FONT_MONO)
+                    .child(div().w(px(96.)).flex_none().text_color(p.faint).child(key))
+                    .child(div().flex_1().min_w_0().text_color(p.fg_2).child(value))
+            }))
+    })
+}
+
 fn blend_desc(b: Blend) -> &'static str {
     match b {
         Blend::Smooth => "Eases out of the previous key and into this one.",
         Blend::Linear => "Moves from the previous key at a constant speed.",
         Blend::Cut => "The previous shot holds still, then jumps here at this time.",
+        Blend::EaseIn => "Starts slowly and arrives at full speed.",
+        Blend::EaseOut => "Leaves at full speed and settles into this key.",
+        Blend::Spline => "Passes through the keys on one curve, without stopping at them.",
     }
 }
 
@@ -745,7 +766,7 @@ impl StudioView {
             P::EventKind => {
                 let cur = ev.map(|e| e.kind).unwrap_or_default();
                 (
-                    EVENT_TYPES.iter().map(|s| SharedString::from(*s)).collect(),
+                    EVENT_TYPES.iter().chain(&STAGE_EVENT_TYPES).map(|s| SharedString::from(*s)).collect(),
                     cur,
                     false,
                 )
@@ -978,6 +999,14 @@ impl StudioView {
                         (Target, false, "Phase2Start"),
                         (Text, true, "Payload (optional)"),
                     ]),
+                    kind if STAGE_EVENT_TYPES.contains(&kind) => {
+                        f.extend([
+                            (Text, true, "Title text"),
+                            (Target, false, "#ffffff"),
+                            (EvDuration, false, "0.5"),
+                        ]);
+                        f.extend(xyz);
+                    }
                     _ => {}
                 }
                 (f, p)
@@ -1430,7 +1459,7 @@ impl StudioView {
             v_flex()
                 .gap_1p5()
                 .child(eyebrow(p, "Transition into this key"))
-                .child(h_flex().gap_1p5().children(Blend::ALL.map(|b| {
+                .child(h_flex().flex_wrap().gap_1p5().children(Blend::ALL.map(|b| {
                     let sel = self.sel.clone();
                     choice(
                         p,
@@ -2095,6 +2124,15 @@ impl StudioView {
                 .child(self.fld(p, "Shake", F::Shake))
                 .child(div().text_color(p.faint).text_size(px(12.)).child(format!("FOV: {}", match &self.sel { Sel::CameraKey(u) => self.scene.camera_keys.iter().find(|k| k.uid == *u).map(|k| fmt_num(k.fov)).unwrap_or_default(), _ => String::new() })))
                 .child(div().text_color(p.faint).text_size(px(11.5)).child("Stored only — the game does not let the server change a player's field of view")))
+            .children(match &self.sel {
+                Sel::CameraKey(u) => self
+                    .scene
+                    .camera_keys
+                    .iter()
+                    .find(|k| k.uid == *u)
+                    .and_then(|k| extra_note(p, &k.extra)),
+                _ => None,
+            })
             .child(self.capture_buttons(cx))
     }
 
@@ -2382,7 +2420,7 @@ impl StudioView {
         &self,
         p: &Palette,
         actor: String,
-        _uid: u64,
+        uid: u64,
         cx: &mut Context<Self>,
     ) -> Div {
         let name = self
@@ -2390,15 +2428,19 @@ impl StudioView {
             .actor(&actor)
             .map(|a| a.name.clone())
             .unwrap_or_default();
-        v_flex()
+        let pin = self.scene.actor(&actor).and_then(|a| a.actions.iter().find(|k| k.uid == uid));
+        let body = v_flex()
             .child(
                 h_flex()
                     .gap_2()
                     .child(eyebrow(p, "Actor"))
                     .child(tag(p, name)),
             )
-            .child(self.time_field(p, "Time (s)", cx))
-            .child(field(
+            .child(self.time_field(p, "Time (s)", cx));
+        if let Some(pin) = pin.filter(|k| k.is_cue()) {
+            return body.children(extra_note(p, &pin.extra));
+        }
+        body.child(field(
                 p,
                 "Action",
                 Some("DummyActions path"),
@@ -2706,9 +2748,36 @@ impl StudioView {
                     self.inp(F::Target),
                 ))
                 .child(field(p, "Payload", None, self.inp(F::Text))),
+            kind if STAGE_EVENT_TYPES.contains(&kind) => body
+                .when(kind == "Title", |d| d.child(field(p, "Text", None, self.inp(F::Text))))
+                .when(!matches!(kind, "Letterbox" | "Punch" | "Smoke" | "Tesla"), |d| {
+                    let label = match kind {
+                        "ViewerEffect" => "Effect",
+                        "Mix" => "Bus (sfx / music)",
+                        "Vehicle" => "Actor ids",
+                        "Clear" => "What (all / ragdolls / pickups / decals)",
+                        _ => "Color",
+                    };
+                    d.child(self.fld(p, label, F::Target))
+                })
+                .when(!matches!(kind, "Vehicle" | "Tesla" | "Clear"), |d| {
+                    d.child(self.fld(p, "Duration (s)", F::EvDuration))
+                })
+                .when(matches!(kind, "Smoke" | "Tesla"), |d| {
+                    d.child(self.triple(
+                        p,
+                        "Position",
+                        [("X", F::PosX), ("Y", F::PosY), ("Z", F::PosZ)],
+                    ))
+                    .children(self.room_note(p))
+                    .child(self.capture_buttons(cx))
+                })
+                .when(!ev.action.is_empty(), |d| {
+                    d.child(field(p, "Action", None, tag(p, ev.action.clone())))
+                }),
             _ => body,
         };
-        body.child(disable(
+        body.children(extra_note(p, &ev.extra)).child(disable(
             button("test-event")
                 .outline()
                 .small()

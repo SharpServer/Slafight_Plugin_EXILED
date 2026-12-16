@@ -854,7 +854,10 @@ impl StudioView {
         let next_of = |b: Blend| match b {
             Blend::Smooth => Blend::Linear,
             Blend::Linear => Blend::Cut,
-            Blend::Cut => Blend::Smooth,
+            Blend::Cut => Blend::EaseIn,
+            Blend::EaseIn => Blend::EaseOut,
+            Blend::EaseOut => Blend::Spline,
+            Blend::Spline => Blend::Smooth,
         };
         let mut target_blend = None;
         let changed = self.edit(None, cx, |s| {
@@ -2628,6 +2631,7 @@ impl StudioView {
             uid: crate::model::next_uid(),
             time: t,
             path,
+            ..Default::default()
         };
         let uid = pin.uid;
         self.edit(None, cx, |s| {
@@ -3130,6 +3134,7 @@ impl StudioView {
                         uid,
                         time: t,
                         label,
+                        ..Default::default()
                     });
                     true
                 });
@@ -3664,6 +3669,7 @@ impl StudioView {
                                 uid,
                                 time: t,
                                 label,
+                                ..Default::default()
                             });
                             true
                         });

@@ -9,6 +9,36 @@ use serde::{Deserialize, Serialize};
 
 static NEXT_UID: AtomicU64 = AtomicU64::new(1);
 
+/// Fields this app does not edit (camera rigs, acting cues, stage events…). They are kept as they
+/// came and written back on save: without this, opening and saving a scene would strip them.
+pub type Extra = serde_json::Map<String, serde_json::Value>;
+
+/// `key value` pairs of the fields that are set, for showing what a scene carries.
+pub fn describe_extra(extra: &Extra) -> Vec<(String, String)> {
+    use serde_json::Value;
+    extra
+        .iter()
+        .filter_map(|(key, value)| {
+            let text = match value {
+                Value::Null | Value::Bool(false) => return None,
+                Value::String(s) if s.is_empty() => return None,
+                Value::Number(n) if n.as_f64() == Some(0.) => return None,
+                Value::Array(a) if a.is_empty() => return None,
+                Value::Bool(true) => "on".to_string(),
+                Value::String(s) => s.clone(),
+                Value::Number(n) => fmt_num(n.as_f64().unwrap_or_default() as f32),
+                Value::Array(a) => {
+                    a.iter().map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string)).collect::<Vec<_>>().join(", ")
+                }
+                Value::Object(o) => {
+                    o.values().map(|v| fmt_num(v.as_f64().unwrap_or_default() as f32)).collect::<Vec<_>>().join(", ")
+                }
+            };
+            Some((key.clone(), text))
+        })
+        .collect()
+}
+
 pub fn next_uid() -> u64 {
     NEXT_UID.fetch_add(1, Ordering::Relaxed)
 }
@@ -50,6 +80,12 @@ pub enum Blend {
     Linear,
     /// Hold the previous key, then jump to this one.
     Cut,
+    /// Start slow, arrive at full speed.
+    EaseIn,
+    /// Leave at full speed, settle in.
+    EaseOut,
+    /// Pass through the keys on one curve without stopping at them.
+    Spline,
 }
 
 impl From<String> for Blend {
@@ -57,6 +93,9 @@ impl From<String> for Blend {
         match s.to_ascii_lowercase().as_str() {
             "linear" => Blend::Linear,
             "cut" => Blend::Cut,
+            "easein" => Blend::EaseIn,
+            "easeout" => Blend::EaseOut,
+            "spline" => Blend::Spline,
             _ => Blend::Smooth,
         }
     }
@@ -69,13 +108,33 @@ impl From<Blend> for String {
 }
 
 impl Blend {
-    pub const ALL: [Blend; 3] = [Blend::Smooth, Blend::Linear, Blend::Cut];
+    pub const ALL: [Blend; 6] = [
+        Blend::Smooth,
+        Blend::Linear,
+        Blend::Cut,
+        Blend::EaseIn,
+        Blend::EaseOut,
+        Blend::Spline,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Blend::Smooth => "Smooth",
             Blend::Linear => "Linear",
             Blend::Cut => "Cut",
+            Blend::EaseIn => "EaseIn",
+            Blend::EaseOut => "EaseOut",
+            Blend::Spline => "Spline",
+        }
+    }
+
+    /// Progress along the segment, like `SceneMotionPath.Ease` (splines bend the path instead).
+    fn ease(self, t: f32) -> f32 {
+        match self {
+            Blend::Smooth => t * t * (3. - 2. * t),
+            Blend::EaseIn => t * t * t,
+            Blend::EaseOut => 1. - (1. - t).powi(3),
+            Blend::Linear | Blend::Cut | Blend::Spline => t,
         }
     }
 }
@@ -96,6 +155,8 @@ pub struct TransformKey {
     pub look_at: String,
     pub shake: f32,
     pub fov: f32,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -105,6 +166,24 @@ pub struct ActionPin {
     pub uid: u64,
     pub time: f32,
     pub path: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl ActionPin {
+    /// The text shown on the timeline pin: the acting cue, or the last part of the DummyAction path.
+    pub fn chip_label(&self) -> String {
+        let field = |k: &str| self.extra.get(k).and_then(|v| v.as_str()).unwrap_or_default();
+        match (field("type"), field("text")) {
+            ("", _) => self.path.rsplit('/').next().unwrap_or_default().to_string(),
+            (kind, "") => kind.to_string(),
+            (kind, text) => format!("{kind}: {text}"),
+        }
+    }
+
+    pub fn is_cue(&self) -> bool {
+        self.extra.get("type").and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -120,6 +199,8 @@ pub struct Actor {
     pub gait: String,
     pub keys: Vec<TransformKey>,
     pub actions: Vec<ActionPin>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl Default for Actor {
@@ -134,6 +215,7 @@ impl Default for Actor {
             gait: "auto".into(),
             keys: Vec::new(),
             actions: Vec::new(),
+            extra: Extra::new(),
         }
     }
 }
@@ -233,6 +315,8 @@ pub struct LightKey {
     /// room, or world coordinates.
     pub room: String,
     pub room_ref: String,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl Default for LightKey {
@@ -247,6 +331,7 @@ impl Default for LightKey {
             blend: Blend::Smooth,
             room: String::new(),
             room_ref: String::new(),
+            extra: Extra::new(),
         }
     }
 }
@@ -258,6 +343,8 @@ pub struct LightTrack {
     pub name: String,
     pub shadows: bool,
     pub keys: Vec<LightKey>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl Default for LightTrack {
@@ -267,6 +354,7 @@ impl Default for LightTrack {
             name: "Key Light".into(),
             shadows: true,
             keys: Vec::new(),
+            extra: Extra::new(),
         }
     }
 }
@@ -281,6 +369,8 @@ pub struct RoomLight {
     pub room: String,
     pub lights_on: bool,
     pub color: String,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl Default for RoomLight {
@@ -292,6 +382,7 @@ impl Default for RoomLight {
             room: String::new(),
             lights_on: true,
             color: String::new(),
+            extra: Extra::new(),
         }
     }
 }
@@ -318,6 +409,8 @@ pub struct AudioCue {
     /// room, or world coordinates.
     pub room: String,
     pub room_ref: String,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl Default for AudioCue {
@@ -338,10 +431,25 @@ impl Default for AudioCue {
             stop_at: None,
             room: String::new(),
             room_ref: String::new(),
+            extra: Extra::new(),
         }
     }
 }
 
+/// Screen and stage effects (`FilmmakerStage`). Their strength travels in `value`.
+pub const STAGE_EVENT_TYPES: [&str; 11] = [
+    "Title",
+    "Fade",
+    "Flash",
+    "Letterbox",
+    "Punch",
+    "ViewerEffect",
+    "Mix",
+    "Vehicle",
+    "Tesla",
+    "Smoke",
+    "Clear",
+];
 pub const EVENT_TYPES: [&str; 9] = [
     "Cassie",
     "Hint",
@@ -379,6 +487,8 @@ pub struct GameEvent {
     /// room, or world coordinates.
     pub room: String,
     pub room_ref: String,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl Default for GameEvent {
@@ -404,6 +514,7 @@ impl Default for GameEvent {
             },
             room: String::new(),
             room_ref: String::new(),
+            extra: Extra::new(),
         }
     }
 }
@@ -459,6 +570,8 @@ impl GameEvent {
             } else {
                 30.
             }),
+            "Title" | "Fade" | "Flash" | "Letterbox" | "Punch" | "Smoke" | "ViewerEffect"
+            | "Mix" => Some(self.duration.max(0.)),
             _ => None,
         }
     }
@@ -481,6 +594,9 @@ impl GameEvent {
             return self.label.clone();
         }
         match self.kind.as_str() {
+            "Title" if !self.text.trim().is_empty() => self.text.replace('\n', " / "),
+            "Vehicle" if !self.action.is_empty() => self.action.clone(),
+            kind if STAGE_EVENT_TYPES.contains(&kind) => self.kind.clone(),
             "Door" | "Warhead" if !self.action.is_empty() => {
                 if self.target.is_empty() || self.kind == "Warhead" {
                     format!("{} {}", self.kind, self.action)
@@ -503,6 +619,8 @@ pub struct Marker {
     pub uid: u64,
     pub time: f32,
     pub label: String,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -526,6 +644,8 @@ pub struct Scene {
     pub audio: Vec<AudioCue>,
     pub events: Vec<GameEvent>,
     pub markers: Vec<Marker>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl Default for Scene {
@@ -547,6 +667,7 @@ impl Default for Scene {
             audio: Vec::new(),
             events: Vec::new(),
             markers: Vec::new(),
+            extra: Extra::new(),
         }
     }
 }
@@ -834,6 +955,8 @@ pub struct RoomRef {
     pub fallback: String,
     pub substitute: String,
     pub on_tie: String,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// A room's cell in the facility grid (`RoomIdentifier.MainCoords`). Integers on the wire: the
@@ -878,6 +1001,7 @@ impl Default for RoomRef {
             fallback: "inherit".into(),
             substitute: String::new(),
             on_tie: "nearest".into(),
+            extra: Extra::new(),
         }
     }
 }
@@ -967,10 +1091,7 @@ pub fn evaluate(keys: &[TransformKey], time: f32) -> Option<Pose> {
             });
         }
         let span = (b.time - a.time).max(1e-4);
-        let mut t = ((time - a.time) / span).clamp(0., 1.);
-        if b.blend == Blend::Smooth {
-            t = t * t * (3. - 2. * t);
-        }
+        let t = b.blend.ease(((time - a.time) / span).clamp(0., 1.));
         let lerp = |x: f32, y: f32| x + (y - x) * t;
         let alerp = |x: f32, y: f32| x + (((y - x + 540.).rem_euclid(360.)) - 180.) * t;
         return Some(Pose {
@@ -1024,6 +1145,28 @@ pub fn parse_hex(s: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_fields_it_does_not_edit() {
+        let json = r##"{"name":"t","futureField":7,
+            "cameraKeys":[{"time":1.0,"blend":"EaseOut","follow":"a1","followHeading":true,"lookOffset":{"x":0.5,"y":0.0,"z":-1.0},"handheld":0.4}],
+            "actors":[{"id":"a1","locomotion":"puppet","actions":[{"time":2.0,"path":"","type":"cast","text":"Scp953","items":["GunE11SR"]}]}],
+            "events":[{"time":3.0,"type":"Title","text":"A\nB","value":118.0}]}"##;
+        let mut scene: Scene = serde_json::from_str(json).unwrap();
+        scene.normalize();
+        assert_eq!(scene.camera_keys[0].blend, Blend::EaseOut);
+        assert_eq!(scene.actors[0].actions[0].chip_label(), "cast: Scp953");
+        assert_eq!(scene.events[0].chip_label(), "A / B");
+        let out = serde_json::to_value(&scene).unwrap();
+        assert_eq!(out["futureField"], 7);
+        assert_eq!(out["cameraKeys"][0]["blend"], "EaseOut");
+        assert_eq!(out["cameraKeys"][0]["follow"], "a1");
+        assert_eq!(out["cameraKeys"][0]["lookOffset"]["x"], 0.5);
+        assert_eq!(out["actors"][0]["locomotion"], "puppet");
+        assert_eq!(out["actors"][0]["actions"][0]["items"][0], "GunE11SR");
+        assert_eq!(out["events"][0]["value"], 118.0);
+        assert!(out["actors"][0]["actions"][0].get("extra").is_none());
+    }
 
     #[test]
     fn converts_legacy_rooms_per_type() {

@@ -624,8 +624,7 @@ window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
       }).join('');
       const actsHtml = actor.actions.map((a, i) => {
         const sel = isSel('actorAction', actor.id, i) ? 'selected' : '';
-        const shortName = (a.path || 'Action').split('/').pop();
-        return `<div class="pin-chip ${sel}" data-kind="actorAction" data-track="${esc(actor.id)}" data-idx="${i}" style="left:${a.time * state.zoom}px" title="${esc(a.path)} @ ${a.time}s"><i class="dot amber"></i>${esc(shortName)}</div>`;
+        return `<div class="pin-chip ${sel}" data-kind="actorAction" data-track="${esc(actor.id)}" data-idx="${i}" style="left:${a.time * state.zoom}px" title="${esc(a.type ? cueLabel(a) : a.path)} @ ${a.time}s"><i class="dot amber"></i>${esc(cueLabel(a))}</div>`;
       }).join('');
       html += trackRowHtml(actor.name, actor.role, 'actor', actor.id, laneW, linesHtml + keysHtml + actsHtml);
     });
@@ -795,8 +794,9 @@ window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
     if (s.kind === 'camKey') {
       $('inspectorTitle').textContent = 'Camera Keyframe';
       addDeleteBtn(acts, 'camKey', () => { state.scene.cameraKeys.splice(s.index, 1); clearSelectionAndRefresh(); });
-      body.innerHTML = transformFormHtml(obj, true);
+      body.innerHTML = transformFormHtml(obj, true) + cameraRigFormHtml(obj);
       bindTransformForm(obj, true);
+      bindCameraRigForm(obj);
       return;
     }
 
@@ -811,9 +811,15 @@ window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
         <div class="field"><label>Display Name</label><input type="text" id="fName" value="${esc(obj.name)}" /></div>
         <div class="field"><label>RoleTypeId</label><select id="fRole">${state.catalog.roles.map(r => `<option value="${esc(r)}" ${r===obj.role?'selected':''}>${esc(r)}</option>`).join('')}</select></div>
         <div class="field"><label>Items (comma separated ItemType)</label><input type="text" class="input-mono" id="fItems" value="${esc((obj.items||[]).join(', '))}" placeholder="GunE11SR, KeycardMTFOperative" /></div>
+        <div class="grid-2">
+          <div class="field"><label>Locomotion</label><select id="fLoco">${optionsHtml(['fpc','puppet'], obj.locomotion || 'fpc', { fpc: 'fpc (本物の歩行)', puppet: 'puppet (座標を直接置く)' })}</select></div>
+          <div class="field"><label>Gait</label><select id="fGait">${optionsHtml(['auto','sneak','walk','sprint','free'], obj.gait || 'auto')}</select></div>
+        </div>
+        <div class="field"><label class="row" style="text-transform:none;font-size:12.5px;color:var(--fg)"><input type="checkbox" id="fFaceTravel" ${obj.faceTravel?'checked':''}/> 歩いている間は進行方向を向く</label></div>
         <div class="field"><label class="row" style="text-transform:none;font-size:12.5px;color:var(--fg)"><input type="checkbox" id="fNoclip" ${obj.noclip?'checked':''}/> Noclip (宙吊り/床下出現用)</label></div>
         <div class="row" style="margin-bottom:12px">
           <button class="btn primary" style="flex:1" id="btnAddActorKey">+ Capture Pose @ ${fmtTime(state.time)}</button>
+          <button class="btn" style="flex:1" id="btnAddCue">+ 演技指示</button>
         </div>
         <div class="card">
           <div class="row-between" style="margin-bottom:6px">
@@ -828,6 +834,16 @@ window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
       $('fRole').onchange = e => { obj.role = e.target.value; renderTimeline(); scheduleScrub(true); };
       $('fItems').onchange = e => { obj.items = e.target.value.split(',').map(x=>x.trim()).filter(Boolean); scheduleScrub(true); };
       $('fNoclip').onchange = e => { obj.noclip = e.target.checked; scheduleScrub(true); };
+      $('fLoco').onchange = e => { obj.locomotion = e.target.value; scheduleScrub(true); };
+      $('fGait').onchange = e => { obj.gait = e.target.value; scheduleScrub(true); };
+      $('fFaceTravel').onchange = e => { obj.faceTravel = e.target.checked; scheduleScrub(true); };
+      $('btnAddCue').onclick = () => {
+        const cue = { time: snapTime(state.time), path: '', type: 'look', target: '@camera' };
+        obj.actions.push(cue);
+        normalizeClientScene(state.scene);
+        state.selected = { kind: 'actorAction', trackId: obj.id, index: obj.actions.indexOf(cue) };
+        renderTimeline(); renderInspector();
+      };
       $('btnAddActorKey').onclick = async () => {
         const cap = await capturePose();
         if (!cap) return;
@@ -865,11 +881,35 @@ window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
       $('inspectorTitle').textContent = 'Actor Action Pin';
       const actor = state.scene.actors.find(a => a.id === s.trackId);
       addDeleteBtn(acts, 'actorAction', () => { actor?.actions.splice(s.index, 1); clearSelectionAndRefresh(); });
+      const isCue = !!obj.type;
       body.innerHTML = `
-        <div class="field"><label>Time (s)</label><input type="number" step="0.05" id="fTime" value="${obj.time}" /></div>
+        <div class="grid-2">
+          <div class="field"><label>Time (s)</label><input type="number" step="0.05" id="fTime" value="${obj.time}" /></div>
+          <div class="field"><label>Type</label><select id="fCueType">${optionsHtml(['', ...CUE_TYPES], obj.type, { '': 'DummyAction' })}</select></div>
+        </div>` + (isCue ? `
+        <div class="field"><label>Target</label><select id="fCueTarget">${targetOptions(obj.target, ['@camera', '@heli', '@car'])}</select></div>
+        <div class="field"><label>Text (役職・アイテム・死因・能力名など)</label><input type="text" class="input-mono" id="fCueText" value="${esc(obj.text || '')}" /></div>
+        ${obj.type === 'cast' ? `<div class="field"><label>Items (comma separated)</label><input type="text" class="input-mono" id="fCueItems" value="${esc((obj.items || []).join(', '))}" placeholder="GunE11SR:HoloSight+Flashlight, ArmorCombat" /></div>` : ''}
+        <div class="grid-2">
+          <div class="field"><label>${obj.type === 'cast' ? '本番までの支度 (s)' : 'Duration (s)'}</label><input type="number" step="0.05" min="0" id="fCueDur" value="${obj.duration || 0}" /></div>
+          <div class="field"><label>${obj.type === 'cast' ? '姿を出す早さ (s, 0=0.45)' : 'Value'}</label><input type="number" step="${obj.type === 'cast' ? 0.01 : 0.1}" id="fCueVal" value="${obj.value || 0}" /></div>
+        </div>` : `
         <div class="field"><label>DummyAction Path</label><input type="text" class="input-mono" id="fPath" value="${esc(obj.path)}" /></div>
-        <button class="btn primary" style="width:100%" id="btnTestAct">▶ Test Fire Action Now</button>`;
+        <button class="btn primary" style="width:100%" id="btnTestAct">▶ Test Fire Action Now</button>`);
       $('fTime').onchange = e => { obj.time = Math.max(0, Number(e.target.value)||0); renderTimeline(); };
+      $('fCueType').onchange = e => { obj.type = e.target.value || null; renderTimeline(); renderInspector(); };
+      if (isCue) {
+        const sync = () => {
+          obj.target = $('fCueTarget').value || null;
+          obj.text = $('fCueText').value.trim() || null;
+          obj.duration = Math.max(0, Number($('fCueDur').value)||0);
+          obj.value = Number($('fCueVal').value)||0;
+          if ($('fCueItems')) obj.items = $('fCueItems').value.split(',').map(x => x.trim()).filter(Boolean);
+          renderTimeline(); scheduleScrub(true);
+        };
+        ['fCueTarget','fCueText','fCueDur','fCueVal','fCueItems'].forEach(id => { if ($(id)) $(id).onchange = sync; });
+        return;
+      }
       $('fPath').oninput = e => { obj.path = e.target.value; renderTimeline(); };
       $('btnTestAct').onclick = async () => {
         const res = await api('/api/studio/fire-action', 'POST', { actorId: s.trackId, path: obj.path });
@@ -907,7 +947,7 @@ window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
       body.innerHTML = `
         <div class="grid-2">
           <div class="field"><label>Time (s)</label><input type="number" step="0.05" id="fTime" value="${obj.time}" /></div>
-          <div class="field"><label>Blend</label><select id="fBlend"><option>Smooth</option><option>Linear</option><option>Cut</option></select></div>
+          <div class="field"><label>Blend</label><select id="fBlend">${blendOptions(obj.blend)}</select></div>
         </div>
         <div class="grid-3">
           <div class="field"><label>Pos X</label><input type="number" step="0.1" id="fPx" value="${r3(obj.position.x)}" /></div>
@@ -1036,6 +1076,21 @@ window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
     }
   }
 
+  // 画面演出・舞台装置のイベント。書いてある欄だけを編集フォームに出す。
+  const STAGE_EVENTS = {
+    Title: { text: 'Title Text', actions: ['impact', 'drift', 'caption', 'type'], target: 'Color', duration: true, value: 'Font Size (0=既定)' },
+    Fade: { target: 'Color', duration: true, value: 'Opacity (0-1)' },
+    Flash: { target: 'Color', duration: true, value: 'Opacity (0-1)' },
+    Letterbox: { duration: true, value: 'Bar Height (0-0.3)' },
+    Punch: { duration: true, value: 'Strength' },
+    ViewerEffect: { target: 'Effect (Hexed / Deafened / FogControl など)', duration: true, value: 'Intensity (0=解除)' },
+    Mix: { target: 'Bus (sfx / music)', duration: true, value: 'Level (0=消音, 1以下=曲の後ろ, 1超=前面)' },
+    Vehicle: { actions: ['HeliArrive', 'HeliDeploy', 'HeliLeave', 'ChaosCar', 'Stop'], target: 'Actor Ids (HeliDeploy, カンマ区切り)' },
+    Tesla: { flag: 'Instant burst', position: true },
+    Smoke: { duration: true, value: 'Radius (m)', position: true },
+    Clear: { target: 'all / ragdolls / pickups / decals' },
+  };
+
   function renderGameEventInspector(body, obj) {
     const types = state.catalog.eventTypes || ['Cassie','Hint','Broadcast','Door','Explosion','FlickerLights','Warhead','Schematic','CustomCue'];
     const t = obj.type || 'Hint';
@@ -1091,6 +1146,24 @@ window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
           <div class="field"><label>Pos Z</label><input type="number" step="0.1" id="fPz" value="${r3(obj.position?.z)}" /></div>
         </div>
         <button class="btn xs" id="btnCapEvPos" style="width:100%;margin-bottom:10px">Capture Position &amp; Rotation</button>`;
+    } else if (STAGE_EVENTS[t]) {
+      const spec = STAGE_EVENTS[t];
+      const actions = spec.actions;
+      extra = `
+        ${spec.text ? `<div class="field"><label>${spec.text}</label><textarea id="fText">${esc(obj.text)}</textarea></div>` : ''}
+        ${actions ? `<div class="field"><label>Action</label><select id="fAction">${optionsHtml(actions, obj.action || actions[0])}</select></div>` : ''}
+        ${spec.target ? `<div class="field"><label>${spec.target}</label><input type="text" class="input-mono" id="fTarget" value="${esc(obj.target)}" /></div>` : ''}
+        <div class="grid-2">
+          ${spec.duration ? `<div class="field"><label>Duration (s)</label><input type="number" step="0.05" id="fDur" value="${obj.duration || 0}" /></div>` : ''}
+          ${spec.value ? `<div class="field"><label>${spec.value}</label><input type="number" step="0.05" id="fValue" value="${obj.value || 0}" /></div>` : ''}
+        </div>
+        ${spec.flag ? `<div class="field"><label class="row" style="text-transform:none;color:var(--fg)"><input type="checkbox" id="fFlag" ${obj.flag?'checked':''}/> ${spec.flag}</label></div>` : ''}
+        ${spec.position ? `<div class="grid-3">
+          <div class="field"><label>Pos X</label><input type="number" step="0.1" id="fPx" value="${r3(obj.position?.x)}" /></div>
+          <div class="field"><label>Pos Y</label><input type="number" step="0.1" id="fPy" value="${r3(obj.position?.y)}" /></div>
+          <div class="field"><label>Pos Z</label><input type="number" step="0.1" id="fPz" value="${r3(obj.position?.z)}" /></div>
+        </div>
+        <button class="btn xs" id="btnCapEvPos" style="width:100%;margin-bottom:10px">Capture Position</button>` : ''}`;
     } else {
       extra = `
         <div class="field"><label>Cue Key (C# EventFired)</label><input type="text" class="input-mono" id="fTarget" value="${esc(obj.target)}" placeholder="Phase2Start" /></div>
@@ -1115,11 +1188,12 @@ window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
       if ($('fTarget')) obj.target = $('fTarget').value;
       if ($('fAction')) obj.action = $('fAction').value;
       if ($('fDur')) obj.duration = Number($('fDur').value)||0;
+      if ($('fValue')) obj.value = Number($('fValue').value)||0;
       if ($('fFlag')) obj.flag = $('fFlag').checked;
       if ($('fPx')) obj.position = { x: Number($('fPx').value)||0, y: Number($('fPy').value)||0, z: Number($('fPz').value)||0 };
       renderTimeline();
     };
-    ['fTime','fLabel','fText','fSub','fTarget','fAction','fDur','fFlag','fPx','fPy','fPz'].forEach(id => { if ($(id)) $(id).onchange = sync; });
+    ['fTime','fLabel','fText','fSub','fTarget','fAction','fDur','fValue','fFlag','fPx','fPy','fPz'].forEach(id => { if ($(id)) $(id).onchange = sync; });
     if ($('btnCapEvPos')) {
       $('btnCapEvPos').onclick = async () => {
         const cap = await capturePose();
@@ -1162,11 +1236,75 @@ window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
     });
   }
 
+  const BLENDS = ['Smooth', 'Linear', 'Cut', 'EaseIn', 'EaseOut', 'Spline'];
+  const CUE_TYPES = ['cast', 'exit', 'look', 'face', 'equip', 'ads', 'shoot', 'reload', 'throw', 'ability', 'key', 'jump', 'effect', 'kill'];
+
+  function optionsHtml(values, current, labels = {}) {
+    const list = current && !values.includes(current) ? [...values, current] : values;
+    return list.map(v => `<option value="${esc(v)}" ${v === (current || '') ? 'selected' : ''}>${esc(labels[v] || v)}</option>`).join('');
+  }
+
+  const blendOptions = current => optionsHtml(BLENDS, current || 'Smooth');
+
+  // アクターの Id と、追いかけられる乗り物・カメラ。
+  function targetOptions(current, extras) {
+    const labels = { '': '(なし)', '@heli': 'NTF ヘリ', '@car': 'カオス車両', '@camera': 'カメラ' };
+    state.scene.actors.forEach(a => { labels[a.id] = a.name; });
+    return optionsHtml(['', ...state.scene.actors.map(a => a.id), ...extras], current || '', labels);
+  }
+
+  function cueLabel(a) {
+    if (!a.type) return (a.path || 'Action').split('/').pop();
+    return a.text ? `${a.type}: ${a.text}` : a.type;
+  }
+
+  function cameraRigFormHtml(obj) {
+    const off = obj.lookOffset || {};
+    return `
+      <div class="card" style="margin-top:12px">
+        <span class="eyebrow">Camera Rig</span>
+        <div class="grid-2" style="margin-top:8px">
+          <div class="field"><label>Follow (座標の基準)</label><select id="rFollow">${targetOptions(obj.follow, ['@heli', '@car'])}</select></div>
+          <div class="field"><label>Look At</label><select id="rLookAt">${targetOptions(obj.lookAt, ['@heli', '@car'])}</select></div>
+        </div>
+        <div class="field"><label class="row" style="text-transform:none;font-size:12.5px;color:var(--fg)"><input type="checkbox" id="rHeading" ${obj.followHeading ? 'checked' : ''}/> 相手の向きにも追従する (肩越し・並走)</label></div>
+        <div class="grid-3">
+          <div class="field"><label>Look Off X</label><input type="number" step="0.05" id="rOx" value="${r3(off.x)}" /></div>
+          <div class="field"><label>Look Off Y</label><input type="number" step="0.05" id="rOy" value="${r3(off.y)}" /></div>
+          <div class="field"><label>Look Off Z</label><input type="number" step="0.05" id="rOz" value="${r3(off.z)}" /></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Look Lag (s)</label><input type="number" step="0.01" min="0" id="rLag" value="${obj.lookLag || 0}" /></div>
+          <div class="field"><label>Handheld</label><input type="number" step="0.1" min="0" max="1" id="rHand" value="${obj.handheld || 0}" /></div>
+          <div class="field"><label>Shake</label><input type="number" step="0.1" min="0" id="rShake" value="${obj.shake || 0}" /></div>
+        </div>
+      </div>`;
+  }
+
+  function bindCameraRigForm(obj) {
+    const sync = () => {
+      obj.follow = $('rFollow').value;
+      obj.lookAt = $('rLookAt').value;
+      obj.followHeading = $('rHeading').checked;
+      const off = { x: Number($('rOx').value)||0, y: Number($('rOy').value)||0, z: Number($('rOz').value)||0 };
+      obj.lookOffset = off.x || off.y || off.z ? off : null;
+      obj.lookLag = Math.max(0, Number($('rLag').value)||0);
+      obj.handheld = Math.max(0, Number($('rHand').value)||0);
+      obj.shake = Math.max(0, Number($('rShake').value)||0);
+      updateCaptureButtons();
+      renderTimeline(); scheduleScrub(true);
+    };
+    // 追従キーの座標は相手からの差なので、ワールド座標の取り込みや移動は使えない。
+    const updateCaptureButtons = () => ['btnCapInto', 'btnTpHere'].forEach(id => { $(id).disabled = !!obj.follow; });
+    ['rFollow','rLookAt','rHeading','rOx','rOy','rOz','rLag','rHand','rShake'].forEach(id => $(id).onchange = sync);
+    updateCaptureButtons();
+  }
+
   function transformFormHtml(obj, withBlend) {
     return `
       <div class="grid-2">
         <div class="field"><label>Time (s)</label><input type="number" step="0.05" id="fTime" value="${obj.time}" /></div>
-        ${withBlend ? `<div class="field"><label>Transition</label><select id="fBlend"><option>Smooth</option><option>Linear</option><option>Cut</option></select></div>` : ''}
+        ${withBlend ? `<div class="field"><label>Transition</label><select id="fBlend">${blendOptions(obj.blend)}</select></div>` : ''}
       </div>
       <div class="grid-3">
         <div class="field"><label>Pos X</label><input type="number" step="0.05" id="fPx" value="${r3(obj.position.x)}" /></div>

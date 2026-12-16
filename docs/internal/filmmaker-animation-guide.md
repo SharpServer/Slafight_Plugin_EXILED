@@ -266,7 +266,7 @@ tools/FilmmakerStudio/packaging/build-appimage.sh
 - **まとめて編集**: `Ctrl`/`Shift`+クリックで追加選択、空き場所で `Shift`+ドラッグして範囲選択、`Ctrl+A` で全選択。選んだものはまとめてドラッグ・`Alt+←/→`・`Del`・`Ctrl+D`（プレイヘッドへ複製）・`Ctrl+C` / `Ctrl+V`（別シーンへも、同じトラックがあれば貼れる）でき、どれも 1 回の Undo で戻せます。シーン設定の Time 欄で、プレイヘッド位置に時間を挿入・削除できます。
 - **マーカー**: `Shift+M` でルーラーにマーカーを置き、クリックでその位置へ。`[` / `]` もマーカーで止まります。
 - **カメラ**: キーごとに「Look at」でアクターを注視（向きを自動計算）、「Shake」(0〜1) で手ぶれ（同じ時刻なら毎回同じ揺れ）。FOV は保存だけです — SL 14.2.7 / 15.0 ともサーバーからプレイヤーの視野角を変える仕組みがありません。
-- **アクターの歩き方**: 「Gait」（Auto / Walk / Sprint / Sneak）で歩き・走り・忍び足の動作状態を送ります。アニメの速さは経路の移動速度で決まります。
+- **アクターの歩き方**: アクターは経路をなぞって本物の移動処理（CharacterController）で歩くので、歩行・走行アニメ、足音、段差、接地がプレイヤーと同じになります。「Gait」は Auto なら経路の速さから歩き / 走りを選びます（人間は 3.9 m/s を超えると走り）。人間の自然な速さは歩き 3.9 / 走り 5.4 m/s で、それより速い区間は MovementBoost で補います。壁を抜けさせたい・宙に浮かせたいときだけ Locomotion を `puppet` にします。
 - **テンプレート・書き出し・読み込み**: 「Save as template」「New from template…」、「Export…」で音声ファイルを同梱した zip を書き出し、「Import…」で取り込みます（既存のシーンや音声は上書きせず、別名・競合として報告）。
 - **ゲーム内リモコン操作（Studio とゲームの行き来を削減）**: ツールバーの `Remote ON` が有効な間、SCP:SL を操作したまま既存の Server Specifics キーで Studio を直接操作できます（Noclip の `LeftAlt` には干渉しません）:
   - `K`（自害キー）: 選択中トラック（カメラ / アクター）のキーを追加（同じ時刻なら更新）。`Auto +Xs` が有効なら自動で次の時刻へプレイヘッドを進めます。
@@ -291,3 +291,71 @@ tools/FilmmakerStudio/packaging/build-appimage.sh
   - 保存された `.scene.json` は `slc cs play <名前> all`・`slc cs preview <名前>`・`slc cs lobby <名前>` のすべてでそのまま再生できます。
   - カメラキーを 0 個にすれば、プレイヤーの視点を奪わない「ラウンド中のワールド演出イベント」としても動作します。
   - C# コードからも `FilmmakerScenePlayer.TryPlayByName("MyEvent", viewers, out _, out _)` 1 行で呼び出せます。
+
+---
+
+## 8. 演技指示・カメラリグ・舞台演出（シーンファイルの書式）
+
+`.scene.json` を直接書くとき、またはブラウザ版 Studio（`http://127.0.0.1:7799/`）で編集できる項目です。デスクトップ版は補間の種類と一部の欄だけ編集でき、残りは表示のみですが、保存しても消えません。
+
+### カメラキー
+| 項目 | 内容 |
+| --- | --- |
+| `blend` | `Smooth` / `Linear` / `Cut` に加えて `EaseIn`（溜めて加速）/ `EaseOut`（一気に寄って止まる）/ `Spline`（止まらず 1 本の曲線で通過。ワンカット長回し用） |
+| `follow` | 座標の基準にする相手。アクターの Id、`@heli`（NTF ヘリ）、`@car`（カオス車両）。`position` は相手からの差になります |
+| `followHeading` | 相手の向きにも追従（肩越し・並走・先導） |
+| `lookAt` / `lookOffset` / `lookLag` | 注視する相手 / 注視点のずらし / 追従の遅れ（秒） |
+| `handheld` / `shake` | 手持ちのゆっくりした揺れ / 細かい震え |
+
+> カットの直前に置く終点キーは、次の `Cut` キーより**前**の時刻にしてください。1ms でも後ろにあると、カメラが前の部屋へ戻ってから飛んできます。
+
+### アクターの演技指示（`actions[].type`）
+`cast`（役職を替えて登場）/ `exit` / `look` / `face` / `equip` / `ads` / `shoot` / `reload` / `throw` / `ability` / `key` / `jump` / `effect` / `kill`。引数は `target`（アクター Id・`@camera`・`@heli`・`@car`）、`text`、`duration`、`value`、`items`、`position` + `room` です。種類ごとの意味は [FilmmakerActorDriver.cs](/mnt/hdd/Developments/Slafight_Plugin_EXILED/Slafight_Plugin_EXILED/API/Features/FilmmakerAnimations/Studio/FilmmakerActorDriver.cs) の先頭コメントにまとめてあります。
+
+- **支度**: `cast` の `duration` は「本番までの秒数」です。その間は姿も音も観客に届かないので、`cast` をカットの 1.3〜1.5 秒前に置き、構え・歩き出し・射撃を先に始めさせておくと、カットの瞬間から演技が続いて見えます。姿は本番の 0.45 秒前に出ます（足運びの補間が落ち着く長さ）。直前のカットに写り込む位置なら `value` に 0.07 のような短い値を書きます。
+- `@camera` を見る `look` は**今の**カメラを見ます。カット前から目線を合わせておくなら、次のカメラ位置を `position` で指定し、本番で `@camera` に切り替えます。
+- 撃つ役者は `ads` で構えさせます（省くと腰だめの待機姿勢のまま撃ちます）。`throw` は約 1.35 秒後に手を離れ、そこから `duration` 秒後に起爆します。
+- 106 の `sink` は潜り切るまで 3.1 秒かかり、その間は `rise` を受け付けません。
+- 出番のないアクターは `exit` で下げ、同じダミーを次の `cast` で別の役に使い回せます。
+- アクターは台本にない弾・爆風・落下では死にません。死ぬのは `kill` の時刻だけです（`text` = 死因: `bullet` / `snap` / `claw` / `lunge` / `049` / `096` / `106` / `tesla` / `explosion` など）。
+- SCP-953: `ability` に `disguise:NtfPrivate`（`target` を書けばその人の姿）、`reveal`、`hunt`、`pounce`、`grapple:kill` / `grapple:disguise`。登場直後は毎回ランダムな人間に化けているので、最初に `disguise` か `reveal` を必ず指定します。変身は 2 秒、正体を現すのは 0.8 秒です。
+- 096 の `rage` は `duration` が激怒までの秒数です。
+
+### 舞台演出イベント（`events[].type`）
+| 種類 | 使う欄 |
+| --- | --- |
+| `Title` | `text`、`action` = `impact` / `drift` / `caption` / `type`、`value` = 文字サイズ、`target` = 色 |
+| `Fade` / `Flash` | `value` = 不透明度、`duration`、`target` = 色 |
+| `Letterbox` | `value` = 帯の高さ（0〜0.3） |
+| `Punch` | カメラへの一発の衝撃。`value` = 強さ |
+| `ViewerEffect` | 観客に付ける効果。`target` = 効果のクラス名（`VisualTraumatized` などの独自効果も可）、`value` = 強度（0 で解除） |
+| `Mix` | 音量。`target` = `sfx`（アクターの銃声）/ `music`（2D の曲）、`value` = 大きさ、`duration` = そこまでの秒数。0 で消音（足音も止まる） |
+| `Vehicle` | `action` = `HeliArrive` / `HeliDeploy`（`target` のアクターがラペリング降下）/ `HeliLeave` / `ChaosCar` / `Stop`。ウェーブの時計・トークンには触りません |
+| `Tesla` / `Smoke` / `Clear` | 最寄りのテスラ発動 / 煙（`value` = 半径）/ `target` = `ragdolls` / `pickups` / `decals` / `all` の片付け |
+
+### 観客とゲームの切り離し
+再生中の観客には、台本にない次のものが届きません: SCP-953 の狩りの `Hexed` や爆風の難聴などの悪い効果、SCP-096 の標的化、アクターが死んだときの CASSIE 放送、SCP-953 の独り言（首を掴んだときの台詞だけ残ります）。距離による非表示も外れるので、別の部屋で支度しているアクターのモデルや武器は、カットの前に出来上がっています。
+
+### 音の作り方
+- 銃声は `Mix` の値が 1 以下なら曲の後ろで鳴ります。**曲のスピーカーは、ゲームのミキサーで銃声と CASSIE が鳴るたびに音量を下げられる**ので、1 以下の銃声は曲を下げない別チャンネルへ送っています。1 を超えると本来のチャンネルになり、曲を押しのけて前に出ます。
+- `Mix` を一度も書かないシーンでは、銃声は通常のゲームと同じ鳴り方をします。
+- 爆発・ヘリ・車両・テスラ・MicroHID の音はクライアントが自分で鳴らすため、音量は変えられません。
+- 曲は 0.2 秒ぶん先に送るので、その長さまでの詰まりでは途切れも遅れもしません。
+
+### 画面と音を変える効果（`ViewerEffect`）
+| 効果 | 見た目 | 音（曲を含む全体） |
+| --- | --- | --- |
+| `Hexed` | 寒色で色が抜け、霧が出る（1 秒で出入り） | 歪みとうねりが数秒かけて濃くなる |
+| `Deafened` | なし | 1kHz 以下だけのこもった音（約 0.5 秒で出入り） |
+| `Invigorated` | 明るさ 2 倍・彩度最大（1 秒で出入り） | 低音が抜けた薄い音 |
+| `Concussed` | 二重ににじむ | なし |
+| `VisualTraumatized` | 彩度が落ちる（1 秒で出入り） | なし |
+| `VisualSinkhole` | 柔らかい周辺減光（0.5 秒で出入り） | なし |
+| `FogControl` | 霧だけを替える。強度 = 種類 + 1（5 = Hexed、6 = 核、13 = ポケットディメンション） | なし |
+
+`SugarRush` / `WhiteCandy` は専用の音楽が鳴るので、曲のあるシーンには使えません。
+
+所要時間の目安: ヘリは `HeliArrive` の約 12.5 秒後に降下位置へ着き、`HeliDeploy` の約 4.3 秒後から 1 人ずつ着地します。カオス車両は約 14.6 秒後に停車し、約 18.5 秒後に去ります。
+
+### チェイス曲
+観客には再生中ずっと `ChaseThemeMute` が付くので、SCP を映してもチェイス曲は鳴りません。同じ効果は通常のゲームでも `player.EnableEffect<ChaseThemeMute>(秒数)` で使えます（そのプレイヤーにだけ効き、移動・射撃・SCP の能力には影響しません）。SCP-096 の標的になっている間の曲と遭遇音も消えます（標的であること自体は変わりません）。

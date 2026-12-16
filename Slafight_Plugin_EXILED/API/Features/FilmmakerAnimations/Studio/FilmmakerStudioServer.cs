@@ -901,6 +901,7 @@ public static class FilmmakerStudioServer
         string[] eventTypes =
         [
             "Cassie", "Hint", "Broadcast", "Door", "Explosion", "FlickerLights", "Warhead", "Schematic", "CustomCue",
+            "Title", "Fade", "Flash", "Letterbox", "Punch", "ViewerEffect", "Mix", "Vehicle", "Tesla", "Smoke", "Clear",
         ];
 
         return new

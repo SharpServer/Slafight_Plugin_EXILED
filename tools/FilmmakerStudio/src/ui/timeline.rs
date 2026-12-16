@@ -1053,7 +1053,7 @@ impl StudioView {
                                 .font_family(FONT_MONO)
                                 .text_color(p.fg_2)
                                 .truncate()
-                                .child(short_path(&pin.path)),
+                                .child(pin.chip_label()),
                         )
                         .on_mouse_down(
                             MouseButton::Left,
@@ -1858,6 +1858,7 @@ impl StudioView {
             Blend::Smooth => (11., 11., 6.),
             Blend::Linear => (10., 10., 2.),
             Blend::Cut => (4., 18., 1.),
+            Blend::EaseIn | Blend::EaseOut | Blend::Spline => (11., 11., 4.),
         };
         let (w, h) = if selected { (w + 2., h + 2.) } else { (w, h) };
         let hover = p.fg_2;

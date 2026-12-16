@@ -13,6 +13,15 @@ public enum SceneBlendMode
     Smooth,
     Linear,
     Cut,
+
+    /// <summary>止まった状態から加速して着く。</summary>
+    EaseIn,
+
+    /// <summary>素早く入って減速して着く (寄りのスナップ向け)。</summary>
+    EaseOut,
+
+    /// <summary>前後のキーもなめらかに通る曲線。続けて並べると止まらずに飛び抜ける。</summary>
+    Spline,
 }
 
 public sealed class SceneVec3
@@ -116,6 +125,29 @@ public sealed class SceneTransformKey
     public float Fov { get; set; }
 
     /// <summary>
+    /// 座標の基準にする動くもの。アクターの Id、<c>@heli</c> (NTF ヘリ)、<c>@car</c> (カオス車両)。
+    /// 指定すると <see cref="Position"/> はそこからの相対位置になり、相手が動けば一緒に動きます。カメラ専用です。
+    /// </summary>
+    [JsonProperty("follow")]
+    public string Follow { get; set; } = string.Empty;
+
+    /// <summary>true なら <see cref="Follow"/> の相手の向きにも合わせる (肩越し・並走)。false ならワールド軸のまま。</summary>
+    [JsonProperty("followHeading")]
+    public bool FollowHeading { get; set; }
+
+    /// <summary><see cref="LookAt"/> の注視点を相手の頭からずらす量 (ワールド軸、m)。</summary>
+    [JsonProperty("lookOffset")]
+    public SceneVec3 LookOffset { get; set; }
+
+    /// <summary>注視の追従の遅れ (秒)。大きいほどカメラマンが追いかけている感じになる。</summary>
+    [JsonProperty("lookLag")]
+    public float LookLag { get; set; }
+
+    /// <summary>手持ちカメラの揺れ (0-1)。<see cref="Shake"/> より遅く大きい。</summary>
+    [JsonProperty("handheld")]
+    public float Handheld { get; set; }
+
+    /// <summary>
     /// 座標の基準にする部屋 (<see cref="RoomType"/>)。キャプチャ時にその場の部屋が自動で入ります。
     /// 空ならシーンの <see cref="FilmmakerScene.AnchorRoom"/>、それも空ならワールド座標です。
     /// </summary>
@@ -126,10 +158,43 @@ public sealed class SceneTransformKey
         Enum.TryParse(Blend, true, out SceneBlendMode mode) ? mode : SceneBlendMode.Smooth;
 }
 
+/// <summary>
+/// アクターへの演技指示です。<see cref="Type"/> が空なら従来どおり <see cref="Path"/> の DummyAction を 1 回実行します。
+/// 指示の種類は <see cref="FilmmakerActorDriver"/> を参照してください。
+/// </summary>
 public sealed class SceneActionPin
 {
     public float Time { get; set; }
     public string Path { get; set; } = string.Empty;
+
+    [JsonProperty("type", DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public string Type { get; set; }
+
+    /// <summary>相手。アクターの Id、<c>@camera</c>、<c>@heli</c>、<c>@car</c>。空なら <see cref="Position"/>。</summary>
+    [JsonProperty("target", DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public string Target { get; set; }
+
+    /// <summary>種類ごとの引数 (役職名・アイテム名・死因・能力名・キー名など)。</summary>
+    [JsonProperty("text", DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public string Text { get; set; }
+
+    [JsonProperty("duration", DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public float Duration { get; set; }
+
+    [JsonProperty("value", DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public float Value { get; set; }
+
+    [JsonProperty("items", DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public List<string> Items { get; set; }
+
+    [JsonProperty("position", DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public SceneVec3 Position { get; set; }
+
+    [JsonProperty("room", DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public string Room { get; set; }
+
+    [JsonProperty("roomRef", DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public string RoomRef { get; set; }
 }
 
 public sealed class SceneActorTrack
@@ -138,12 +203,20 @@ public sealed class SceneActorTrack
     public string Name { get; set; } = "Actor";
     public string Role { get; set; } = "ClassD";
     public List<string> Items { get; set; } = [];
+    /// <summary>重力と当たりを切る (宙吊り・床下からの出現用)。<see cref="Locomotion"/> は <c>puppet</c> と同じ扱いになります。</summary>
     public bool Noclip { get; set; }
 
     /// <summary>歩いている間は進行方向を向く (止まるとキーの向き)。</summary>
     public bool FaceTravel { get; set; }
     [JsonProperty("gait")]
     public string Gait { get; set; } = "auto";
+
+    /// <summary>
+    /// <c>fpc</c>: 本物の移動処理で歩かせる (既定)。足音・接地・段差・歩行アニメがプレイヤーと同じになる。<br/>
+    /// <c>puppet</c>: キーの位置へ毎フレーム直接置く。壁抜けや宙に浮かせる演出用。
+    /// </summary>
+    [JsonProperty("locomotion")]
+    public string Locomotion { get; set; } = "fpc";
 
     public List<SceneTransformKey> Keys { get; set; } = [];
     public List<SceneActionPin> Actions { get; set; } = [];
@@ -215,7 +288,8 @@ public sealed class SceneGameEvent
     public float Time { get; set; }
 
     /// <summary>
-    /// イベント種別: Cassie / Hint / Broadcast / Door / Explosion / FlickerLights / Warhead / Schematic / CustomCue
+    /// イベント種別: Cassie / Hint / Broadcast / Door / Explosion / FlickerLights / Warhead / Schematic / CustomCue。
+    /// 舞台演出: Vehicle / Tesla / Smoke / Title / Fade / Flash / Letterbox / Punch / ViewerEffect / Clear (<see cref="FilmmakerStage"/>)
     /// </summary>
     public string Type { get; set; } = "Hint";
 
@@ -225,6 +299,10 @@ public sealed class SceneGameEvent
     public string Target { get; set; } = string.Empty;
     public string Action { get; set; } = string.Empty;
     public float Duration { get; set; } = 5f;
+
+    /// <summary>種類ごとの強さ (不透明度・文字サイズ・揺れ・効果の強度など)。</summary>
+    [JsonProperty("value", DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public float Value { get; set; }
     public bool Flag { get; set; }
     public SceneVec3 Position { get; set; } = new();
     public SceneEuler Rotation { get; set; } = new();
@@ -339,12 +417,16 @@ public sealed class FilmmakerScene
             key.RoomRef ??= string.Empty;
             key.LookAt ??= string.Empty;
             key.Shake = float.IsNaN(key.Shake) ? 0f : Mathf.Clamp01(key.Shake);
+            key.Handheld = float.IsNaN(key.Handheld) ? 0f : Mathf.Clamp01(key.Handheld);
+            key.LookLag = float.IsNaN(key.LookLag) ? 0f : Mathf.Max(0f, key.LookLag);
+            key.Follow ??= string.Empty;
         }
 
         foreach (SceneActorTrack actor in Actors)
         {
             actor.Gait = (actor.Gait ?? "auto").Trim().ToLowerInvariant();
             if (actor.Gait != "walk" && actor.Gait != "sprint" && actor.Gait != "sneak") actor.Gait = "auto";
+            actor.Locomotion = string.Equals(actor.Locomotion?.Trim(), "puppet", StringComparison.OrdinalIgnoreCase) ? "puppet" : "fpc";
             actor.Keys ??= [];
             actor.Actions ??= [];
             actor.Items ??= [];

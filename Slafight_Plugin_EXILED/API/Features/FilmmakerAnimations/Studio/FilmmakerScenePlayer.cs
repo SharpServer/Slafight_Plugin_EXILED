@@ -17,10 +17,13 @@ using ProjectMER.Features.Objects;
 using RelativePositioning;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Structs;
+using Slafight_Plugin_EXILED.CustomEffects;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using Light = Exiled.API.Features.Toys.Light;
 
+using MapHandlers = Exiled.Events.Handlers.Map;
+using PlayerHandlers = Exiled.Events.Handlers.Player;
 using ServerHandlers = Exiled.Events.Handlers.Server;
 
 namespace Slafight_Plugin_EXILED.API.Features.FilmmakerAnimations;
@@ -35,13 +38,17 @@ public sealed class FilmmakerScenePlayer : IDisposable
     /// <summary>この時刻ちょうどのイベントも「今」として発火させるための幅。</summary>
     private const float FireEpsilon = 0.0005f;
 
-    private static readonly List<FilmmakerScenePlayer> ActiveSessions = [];
+    /// <summary>曲を先に送っておく秒数。これ以下の一瞬の詰まりなら、曲は途切れも遅れもしない。</summary>
+    private const float AudioLead = 0.2f;
 
-    private readonly Dictionary<string, Npc> actorsByTrackId = new(StringComparer.Ordinal);
+    private static readonly List<FilmmakerScenePlayer> ActiveSessions = [];
+    private static readonly Dictionary<uint, (FilmmakerScenePlayer session, FilmmakerActorDriver driver)> StagedActors = new();
+
+    private readonly Dictionary<string, FilmmakerActorDriver> drivers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Light> lightsByTrackId = new(StringComparer.Ordinal);
     private readonly List<SchematicObject> spawnedSchematics = [];
     private readonly Dictionary<Room, RoomLightSnapshot> savedRooms = new();
-    private readonly Dictionary<string, Playback> activeAudio = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Playback playback, float volume)> activeAudio = new(StringComparer.Ordinal);
     private readonly List<CoroutineHandle> auxCoroutines = [];
     private readonly HashSet<uint> viewerNetIds = [];
     private readonly Dictionary<uint, (IFpcRole fpc, LockMovementOverride lockObj)> movementLocks = new();
@@ -57,6 +64,8 @@ public sealed class FilmmakerScenePlayer : IDisposable
     private bool loopOverride;
     private bool lockCameraMovement;
     private bool disposed;
+    private bool catchingUp;
+    private FilmmakerViewerShield shield;
 
     /// <summary>
     /// シーン内の <see cref="SceneGameEvent"/>（特に <c>CustomCue</c> など）が発火したときに通知されます。
@@ -71,6 +80,13 @@ public sealed class FilmmakerScenePlayer : IDisposable
     public string HeldActorId { get; set; }
 
     public FilmmakerScene Scene => scene;
+
+    internal FilmmakerCameraRig Camera { get; private set; }
+
+    internal FilmmakerStage Stage { get; private set; }
+
+    internal IEnumerable<Player> Viewers => viewerNetIds.Select(FindViewer).Where(viewer => viewer != null);
+
     public float CurrentTime => currentTime;
     public bool IsPlaying => isPlaying;
     public bool IsDisposed => disposed;
@@ -131,6 +147,13 @@ public sealed class FilmmakerScenePlayer : IDisposable
             lockCameraMovement = lockMovement && scene.HasCameraMotion,
             onCompleted = onCompleted,
         };
+        session.Camera = new FilmmakerCameraRig(session);
+        session.Stage = new FilmmakerStage(session);
+        session.shield = new FilmmakerViewerShield(session);
+        session.Camera.Rebuild(scene);
+        PlayerHandlers.Shot += session.OnShot;
+        PlayerHandlers.Hurting += session.OnHurting;
+        MapHandlers.ExplodingGrenade += session.OnExplodingGrenade;
 
         if (viewers != null)
         {
@@ -167,8 +190,21 @@ public sealed class FilmmakerScenePlayer : IDisposable
         if (isPlaying && lockCameraMovement)
             TryLockViewer(viewer, netId);
 
-        if (applyCamera && scene?.HasCameraMotion == true)
-            ApplyCameraToViewer(viewer, currentTime);
+        if (scene?.HasCameraMotion == true)
+        {
+            SetViewerTangible(viewer, false);
+            viewer.EnableEffect<ChaseThemeMute>();
+            Stage.Overlay.AddViewer(viewer);
+        }
+
+        if (isPlaying)
+        {
+            foreach ((Playback playback, _) in activeAudio.Values)
+                SpeakerApi.Resync(playback, viewer, AudioLead);
+        }
+
+        if (applyCamera && scene?.HasCameraMotion == true && Camera.TryEvaluate(currentTime, out Vector3 position, out Quaternion rotation))
+            ApplyPoseToPlayer(viewer, position, rotation);
     }
 
     public void SetMovementLock(bool locked)
@@ -189,8 +225,33 @@ public sealed class FilmmakerScenePlayer : IDisposable
             return;
 
         uint netId = viewer.GetNetId();
-        viewerNetIds.Remove(netId);
+        if (viewerNetIds.Remove(netId))
+            ReleaseViewer(viewer);
         UnlockViewer(netId);
+    }
+
+    private static Player FindViewer(uint netId)
+        => ReferenceHub.TryGetHubNetID(netId, out ReferenceHub hub) && Player.Get(hub) is { } player && player.IsSafePlayer() ? player : null;
+
+    private void ReleaseViewer(Player viewer)
+    {
+        if (viewer?.ReferenceHub == null)
+            return;
+
+        Stage.ClearViewer(viewer);
+        viewer.DisableEffect<ChaseThemeMute>();
+        SetViewerTangible(viewer, true);
+    }
+
+    /// <summary>カメラ役の体が弾を受けたり、役者の通り道をふさいだりしないようにします。</summary>
+    private static void SetViewerTangible(Player viewer, bool tangible)
+    {
+        if (viewer.ReferenceHub.roleManager.CurrentRole is not IFpcRole { FpcModule: { ModuleReady: true } module })
+            return;
+
+        module.CharController.detectCollisions = tangible;
+        foreach (HitboxIdentity hitbox in module.CharacterModelInstance.Hitboxes)
+            hitbox.SetColliders(tangible);
     }
 
     /// <summary>
@@ -205,9 +266,10 @@ public sealed class FilmmakerScenePlayer : IDisposable
         scene = updatedScene;
         loopOverride = updatedScene.Loop;
         Pause();
+        Camera.Rebuild(scene);
 
-        SyncSceneEntities(scene);
         currentTime = Mathf.Clamp(time, 0f, scene.Duration);
+        SyncSceneEntities(scene);
         EvaluateAt(currentTime, fireEvents: false, applyCamera: applyCamera);
     }
 
@@ -241,7 +303,7 @@ public sealed class FilmmakerScenePlayer : IDisposable
         if (fromTime.HasValue)
         {
             currentTime = Mathf.Clamp(fromTime.Value, 0f, scene.Duration);
-            firedEvents.Clear();
+            RewindStage();
             CatchUpTo(currentTime);
         }
 
@@ -266,11 +328,140 @@ public sealed class FilmmakerScenePlayer : IDisposable
 
     public bool TryGetSpawnedActor(string trackId, out Npc npc)
     {
-        if (!string.IsNullOrEmpty(trackId) && actorsByTrackId.TryGetValue(trackId, out npc) && npc != null && npc.IsConnected)
-            return true;
+        npc = TryGetDriver(trackId, out FilmmakerActorDriver driver) ? driver.Npc : null;
+        return npc != null;
+    }
 
-        npc = null;
-        return false;
+    internal bool TryGetDriver(string trackId, out FilmmakerActorDriver driver)
+    {
+        driver = null;
+        return !string.IsNullOrEmpty(trackId) && drivers.TryGetValue(trackId, out driver) && driver.Npc is { IsConnected: true };
+    }
+
+    internal bool TryGetDriver(ReferenceHub hub, out FilmmakerActorDriver driver)
+    {
+        bool found = TryFindActor(hub, out FilmmakerScenePlayer session, out driver) && session == this;
+        if (!found)
+            driver = null;
+        return found;
+    }
+
+    internal bool IsActor(ReferenceHub hub) => TryGetDriver(hub, out _);
+
+    internal bool HasActorNamed(string nickname) => drivers.Values.Any(driver => driver.Npc?.Nickname == nickname);
+
+    /// <summary>カメラをこのシーンに預けている人か。</summary>
+    internal bool IsViewer(ReferenceHub hub)
+        => hub != null && scene?.HasCameraMotion == true && viewerNetIds.Contains(hub.netId);
+
+    internal static bool TryFindActor(ReferenceHub hub, out FilmmakerScenePlayer session, out FilmmakerActorDriver driver)
+    {
+        session = null;
+        driver = null;
+        if (hub == null || !StagedActors.TryGetValue(hub.netId, out (FilmmakerScenePlayer session, FilmmakerActorDriver driver) entry))
+            return false;
+
+        (session, driver) = entry;
+        return true;
+    }
+
+    /// <summary><paramref name="observer"/> が、その役者の出ているシーンを見ているか。</summary>
+    internal static bool IsWatching(ReferenceHub observer, ReferenceHub actor)
+        => TryFindActor(actor, out FilmmakerScenePlayer session, out _) && session.IsViewer(observer);
+
+    /// <summary>カメラの追従先 (アクター・乗り物) の位置と向き。見ている人の画面に映っている位置で返す。</summary>
+    internal bool TryGetAnchor(string name, float time, out Vector3 position, out Quaternion rotation)
+    {
+        if (name.StartsWith("@", StringComparison.Ordinal))
+            return FilmmakerStage.TryGetVehicle(name, out position, out rotation);
+
+        position = Vector3.zero;
+        rotation = Quaternion.identity;
+        if (!TryGetDriver(name, out FilmmakerActorDriver driver))
+            return false;
+
+        position = driver.SeenPosition;
+        rotation = driver.LastRotation;
+        return true;
+    }
+
+    /// <param name="seen">カメラの注視なら true。クライアントの補間で遅れて見えている位置を返す。</param>
+    internal bool TryGetLookPoint(string name, float time, out Vector3 point, bool seen = false)
+    {
+        point = Vector3.zero;
+        if (name == "@camera")
+        {
+            point = Camera.EyePosition;
+            return true;
+        }
+
+        if (name.StartsWith("@", StringComparison.Ordinal))
+            return FilmmakerStage.TryGetVehicle(name, out point, out _);
+
+        if (!TryGetDriver(name, out FilmmakerActorDriver driver))
+            return false;
+
+        point = driver.LastEyePosition + (seen ? driver.SeenPosition - driver.LastPosition : Vector3.zero);
+        return true;
+    }
+
+    /// <summary>演技指示の相手の胸元、または指示に書かれた位置。</summary>
+    internal bool ResolveTargetPoint(SceneActionPin cue, float time, out Vector3 point)
+    {
+        if (!string.IsNullOrEmpty(cue.Target))
+        {
+            if (!TryGetLookPoint(cue.Target, time, out point))
+                return false;
+
+            if (!cue.Target.StartsWith("@", StringComparison.Ordinal) && cue.Type is not "look")
+                point += Vector3.down * 0.3f;
+            return true;
+        }
+
+        point = Vector3.zero;
+        return cue.Position != null && TryResolvePosition(cue.Position, cue.Room, cue.RoomRef, out point);
+    }
+
+    internal bool TryResolvePosition(SceneGameEvent ev, out Vector3 position) => TryResolvePosition(ev.Position, ev.Room, ev.RoomRef, out position);
+
+    private bool TryResolvePosition(SceneVec3 local, string room, string roomRef, out Vector3 position)
+    {
+        position = Vector3.zero;
+        if (!string.IsNullOrWhiteSpace(roomRef) && FilmmakerRoomResolver.Resolve(scene, roomRef).Room == null)
+            return false;
+
+        return scene.TryToWorld(local.ToVector3(), Quaternion.identity, room, roomRef, out position, out _);
+    }
+
+    internal void ReportStuck(FilmmakerActorDriver driver, float time, float distance)
+        => Log.Debug($"[FilmmakerScenePlayer] {scene.Name} t={time:0.00}: {driver.Npc.Nickname} が軌道から {distance:0.0}m 離れたので戻しました。");
+
+    private void OnHurting(Exiled.Events.EventArgs.Player.HurtingEventArgs ev)
+    {
+        if (ev.Player == null || !drivers.Values.Any(driver => driver.Npc == ev.Player && !driver.ExpectsDeath))
+            return;
+
+        if (ev.Amount < 0f || ev.Amount >= ev.Player.Health)
+            ev.IsAllowed = false;
+    }
+
+    private void OnShot(Exiled.Events.EventArgs.Player.ShotEventArgs ev)
+    {
+        FilmmakerActorDriver shooter = drivers.Values.FirstOrDefault(driver => driver.Npc == ev.Player);
+        if (shooter == null)
+            return;
+
+        shooter.OnShot();
+        float distance = (ev.Player.Position - Camera.EyePosition).magnitude;
+        if (distance < 9f)
+            Camera.AddPunch(currentTime, Mathf.Lerp(0.16f, 0.02f, distance / 9f), 0.12f);
+    }
+
+    private void OnExplodingGrenade(Exiled.Events.EventArgs.Map.ExplodingGrenadeEventArgs ev)
+    {
+        float distance = (ev.Position - Camera.EyePosition).magnitude;
+        if (distance < 45f)
+            Camera.AddPunch(currentTime, Mathf.Lerp(1.6f, 0.1f, distance / 45f), 0.7f);
     }
 
     public bool TryFireActorAction(string trackId, string actionPath, out string response)
@@ -292,14 +483,23 @@ public sealed class FilmmakerScenePlayer : IDisposable
         disposed = true;
         Pause();
 
+        shield?.Dispose();
+        PlayerHandlers.Shot -= OnShot;
+        PlayerHandlers.Hurting -= OnHurting;
+        MapHandlers.ExplodingGrenade -= OnExplodingGrenade;
+
         foreach (uint netId in movementLocks.Keys.ToArray())
             UnlockViewer(netId);
         movementLocks.Clear();
+        foreach (Player viewer in Viewers.ToArray())
+            ReleaseViewer(viewer);
+
+        // 死体と落とし物は持ち主のアクターで見分けるので、アクターより先に片付ける。
+        Stage.Dispose();
         viewerNetIds.Clear();
 
-        foreach (Npc npc in actorsByTrackId.Values.ToArray())
-            DestroyActor(npc);
-        actorsByTrackId.Clear();
+        foreach (string trackId in drivers.Keys.ToArray())
+            ReleaseActor(trackId);
 
         foreach (Light light in lightsByTrackId.Values.ToArray())
         {
@@ -325,6 +525,9 @@ public sealed class FilmmakerScenePlayer : IDisposable
             return;
 
         string type = (ev.Type ?? string.Empty).Trim();
+        if (Stage.TryExecute(ev, catchingUp ? ev.Time : currentTime))
+            type = string.Empty;
+
         switch (type.ToLowerInvariant())
         {
             case "cassie":
@@ -485,7 +688,7 @@ public sealed class FilmmakerScenePlayer : IDisposable
                 {
                     nextTime %= Mathf.Max(0.05f, scene.Duration);
                     anchor = NetworkTime.time - nextTime;
-                    firedEvents.Clear();
+                    RewindStage();
                     StopAllAudio();
                     lastTime = -FireEpsilon;
                 }
@@ -501,8 +704,8 @@ public sealed class FilmmakerScenePlayer : IDisposable
             }
 
             currentTime = nextTime;
-            EvaluateAt(currentTime, fireEvents: false, applyCamera: ApplyCamera);
             FireEventsInRange(lastTime, currentTime);
+            EvaluateAt(currentTime, fireEvents: false, applyCamera: ApplyCamera);
             SyncAudioAt(currentTime);
             lastTime = currentTime;
         }
@@ -518,6 +721,7 @@ public sealed class FilmmakerScenePlayer : IDisposable
             return;
 
         float before = time - FireEpsilon;
+        catchingUp = true;
         foreach (SceneActorTrack actor in scene.Actors)
         {
             for (int i = 0; i < actor.Actions.Count; i++)
@@ -544,8 +748,26 @@ public sealed class FilmmakerScenePlayer : IDisposable
                 case "hint" or "broadcast" or "flickerlights" when elapsed < ev.Duration:
                     ExecuteGameEvent(ev.WithDuration(ev.Duration > 0f ? ev.Duration - elapsed : 0f), notify: false);
                     break;
+                case "letterbox" or "fade" or "mix":
+                    ExecuteGameEvent(ev, notify: false);
+                    break;
+                case "viewereffect" when ev.Duration <= 0f || elapsed < ev.Duration:
+                    ExecuteGameEvent(ev.WithDuration(ev.Duration > 0f ? ev.Duration - elapsed : 0f), notify: false);
+                    break;
             }
         }
+
+        catchingUp = false;
+    }
+
+    /// <summary>頭出しと折り返しの前に、役者と舞台を開演前へ戻します。</summary>
+    private void RewindStage()
+    {
+        firedEvents.Clear();
+        Camera.Reset();
+        Stage.Reset();
+        foreach (FilmmakerActorDriver driver in drivers.Values)
+            driver.ResetTo();
     }
 
     /// <summary>
@@ -574,8 +796,16 @@ public sealed class FilmmakerScenePlayer : IDisposable
             wantedAudio.Add(audio.Id);
 
             // 一度鳴らしたものは、自然に終わっていても頭出し・ループ折り返しまで鳴らし直さない。
-            if (!activeAudio.ContainsKey(audio.Id))
-                StartAudio(audio, into);
+            float volume = VolumeAt(audio, into, time);
+            if (!activeAudio.TryGetValue(audio.Id, out (Playback playback, float volume) active))
+            {
+                StartAudio(audio, into, volume);
+            }
+            else if (Mathf.Abs(active.volume - volume) > 0.01f)
+            {
+                active.playback.SetVolume(volume);
+                activeAudio[audio.Id] = (active.playback, volume);
+            }
         }
 
         foreach (string id in activeAudio.Keys.ToArray())
@@ -585,7 +815,14 @@ public sealed class FilmmakerScenePlayer : IDisposable
         }
     }
 
-    private void StartAudio(SceneAudioEvent audio, float offset)
+    /// <summary>フェードインと曲の音量 (Mix) を掛けた、今の大きさ。</summary>
+    private float VolumeAt(SceneAudioEvent audio, float into, float time)
+    {
+        float fade = audio.FadeIn > 0.05f ? Mathf.Clamp01(into / audio.FadeIn) : 1f;
+        return Mathf.Clamp(audio.Volume, 0f, 5f) * fade * (audio.IsSpatial ? 1f : Stage.Mixer.MusicAt(time));
+    }
+
+    private void StartAudio(SceneAudioEvent audio, float offset, float volume)
     {
         string playerName = $"{SceneAudioPrefix}{scene.Name}_{audio.Id}";
         Vector3 audioPos = Vector3.zero;
@@ -605,20 +842,15 @@ public sealed class FilmmakerScenePlayer : IDisposable
             }
         }
 
-        float target = Mathf.Clamp(audio.Volume, 0f, 5f);
-        bool fading = audio.FadeIn > 0.05f && offset < audio.FadeIn;
-        float initialVol = fading ? target * Mathf.Clamp01(offset / audio.FadeIn) : target;
         float maxDist = audio.IsSpatial ? Mathf.Max(1f, audio.MaxDistance) : 99999f;
         float minDist = audio.IsSpatial ? Mathf.Max(0.1f, audio.MinDistance) : 0.1f;
         float startAt = Mathf.Max(0f, offset);
 
         Playback playback = audio.Loop
-            ? SpeakerApi.PlayLoop(audio.ClipPath, playerName, audioPos, parent: attachParent, isSpatial: audio.IsSpatial, maxDistance: maxDist, minDistance: minDist, volume: initialVol, startAt: startAt)
-            : SpeakerApi.Play(audio.ClipPath, playerName, audioPos, destroyOnEnd: true, parent: attachParent, isSpatial: audio.IsSpatial, maxDistance: maxDist, minDistance: minDist, volume: initialVol, startAt: startAt);
+            ? SpeakerApi.PlayLoop(audio.ClipPath, playerName, audioPos, parent: attachParent, isSpatial: audio.IsSpatial, maxDistance: maxDist, minDistance: minDist, volume: volume, startAt: startAt, lead: AudioLead)
+            : SpeakerApi.Play(audio.ClipPath, playerName, audioPos, destroyOnEnd: true, parent: attachParent, isSpatial: audio.IsSpatial, maxDistance: maxDist, minDistance: minDist, volume: volume, startAt: startAt, lead: AudioLead);
 
-        activeAudio[audio.Id] = playback;
-        if (fading && playback.IsValid)
-            auxCoroutines.Add(Timing.RunCoroutine(FadeInAudio(playback, initialVol, target, audio.FadeIn - offset)));
+        activeAudio[audio.Id] = (playback, volume);
     }
 
     private void EvaluateAt(float time, bool fireEvents, bool applyCamera = true)
@@ -626,39 +858,31 @@ public sealed class FilmmakerScenePlayer : IDisposable
         if (scene == null)
             return;
 
+        foreach (FilmmakerActorDriver driver in drivers.Values)
+        {
+            if (driver.TrackId != HeldActorId)
+                driver.Tick(time, isPlaying);
+        }
+
+        // 追従と注視は役者の今の位置を見るので、カメラは役者のあとに決める。
+        Vector3 cameraPosition = default;
+        Quaternion cameraRotation = default;
+        bool hasCamera = applyCamera && scene.CameraKeys.Count > 0 && Camera.TryEvaluate(time, out cameraPosition, out cameraRotation);
         foreach (uint netId in viewerNetIds.ToArray())
         {
-            Player viewer = Player.List.FirstOrDefault(p => p.IsSafePlayer() && p.GetNetId() == netId);
+            Player viewer = FindViewer(netId);
             if (viewer == null)
             {
                 viewerNetIds.Remove(netId);
                 UnlockViewer(netId);
                 continue;
             }
-            if (applyCamera && scene.CameraKeys.Count > 0)
-                ApplyCameraToViewer(viewer, time);
+
+            if (hasCamera)
+                ApplyPoseToPlayer(viewer, cameraPosition, cameraRotation);
         }
 
-        foreach (SceneActorTrack actor in scene.Actors)
-        {
-            if (actor.Id == HeldActorId)
-                continue;
-
-            if (!actorsByTrackId.TryGetValue(actor.Id, out Npc npc) || npc == null || !npc.IsConnected)
-                continue;
-
-            if (!TryEvaluateWorld(scene, actor.Keys, time, out Vector3 worldPos, out Quaternion worldRot))
-            {
-                DestroyActor(npc);
-                actorsByTrackId.Remove(actor.Id);
-                continue;
-            }
-
-            if (actor.FaceTravel)
-                worldRot = FaceTravel(actor.Keys, time, worldRot);
-
-            ApplyActorPose(npc, actor, time, worldPos, worldRot);
-        }
+        Stage.Overlay.Tick(time);
 
         foreach (SceneLightTrack track in scene.Lights)
         {
@@ -682,102 +906,6 @@ public sealed class FilmmakerScenePlayer : IDisposable
 
         if (fireEvents)
             FireEventsInRange(-0.001f, time);
-    }
-
-    /// <summary>
-    /// 歩いている間は進行方向を向かせます。速さに応じてキーの向きと混ぜるので、歩き出しと止まりで
-    /// 向きが跳ねません。カット (瞬間移動) の前後は対象外です。
-    /// </summary>
-    private Quaternion FaceTravel(List<SceneTransformKey> keys, float time, Quaternion keyRotation)
-    {
-        const float half = 0.12f;
-        float from = Mathf.Max(0f, time - half);
-        float to = time + half;
-        if (!TryEvaluateWorld(scene, keys, from, out Vector3 a, out _) || !TryEvaluateWorld(scene, keys, to, out Vector3 b, out _))
-            return keyRotation;
-
-        Vector3 move = b - a;
-        move.y = 0f;
-        float speed = move.magnitude / (to - from);
-        if (speed < 0.25f || speed > 15f)
-            return keyRotation;
-
-        Quaternion travel = Quaternion.LookRotation(move.normalized, Vector3.up);
-        return Quaternion.Slerp(keyRotation, travel, Mathf.Clamp01((speed - 0.25f) / 0.75f));
-    }
-
-    private void ApplyCameraToViewer(Player viewer, float time)
-    {
-        if (scene == null || !TryEvaluateWorld(scene, scene.CameraKeys, time, out Vector3 worldPos, out Quaternion worldRot))
-            return;
-
-        // Resolve actor poses before constructing the camera key list: TryEvaluateWorld uses
-        // a shared scratch list. The actual camera reference supplies the role's head offset.
-        var heads = new Dictionary<string, Vector3>(StringComparer.Ordinal);
-        bool looksAtActors = scene.CameraKeys.Any(k => !string.IsNullOrEmpty(k.LookAt));
-        foreach (SceneActorTrack actor in looksAtActors ? scene.Actors : [])
-        {
-            if (string.IsNullOrEmpty(actor.Id) || !actorsByTrackId.TryGetValue(actor.Id, out Npc npc) ||
-                npc == null || !npc.IsConnected || npc.ReferenceHub?.PlayerCameraReference == null ||
-                !TryEvaluateWorld(scene, actor.Keys, time, out Vector3 actorPos, out _))
-                continue;
-            heads[actor.Id] = actor.Id == HeldActorId
-                ? npc.ReferenceHub.PlayerCameraReference.position
-                : actorPos + (npc.ReferenceHub.PlayerCameraReference.position - npc.Position);
-        }
-        var keys = new List<SceneTransformKey>();
-        foreach (SceneTransformKey key in scene.CameraKeys)
-            if (string.IsNullOrWhiteSpace(key.RoomRef) || FilmmakerRoomResolver.Resolve(scene, key.RoomRef).Room != null)
-                keys.Add(key);
-        TryEvaluateTransform(keys, time, key =>
-        {
-            scene.TryToWorld(key.Position.ToVector3(), key.Rotation.ToQuaternion(), key.Room, key.RoomRef, out Vector3 p, out Quaternion r);
-            if (!string.IsNullOrEmpty(key.LookAt) && heads.TryGetValue(key.LookAt, out Vector3 head) && (head - worldPos).sqrMagnitude > 0.000001f)
-                r = Quaternion.LookRotation(head - worldPos, Vector3.up);
-            return (p, r);
-        }, out _, out worldRot);
-        TryEvaluateTransform(keys, time, key => (new Vector3(key.Shake, 0f, 0f), Quaternion.identity), out Vector3 shakeValue, out _);
-        float shake = Mathf.Clamp01(shakeValue.x);
-        if (shake > 0f)
-        {
-            float n = time * 6f;
-            float Noise(float seed) => Mathf.PerlinNoise(seed, n) * 2f - 1f;
-            worldPos += new Vector3(Noise(11f), Noise(23f), Noise(37f)) * (shake * 0.04f / Mathf.Sqrt(3f));
-            worldRot *= Quaternion.Euler(Noise(47f) * shake * 2.5f, Noise(59f) * shake * 2.5f, 0f);
-        }
-        ApplyPoseToPlayer(viewer, worldPos, worldRot);
-    }
-
-    private void ApplyActorPose(Npc npc, SceneActorTrack actor, float time, Vector3 position, Quaternion rotation)
-    {
-        if (npc?.ReferenceHub?.roleManager?.CurrentRole is not IFpcRole role || role.FpcModule?.ModuleReady != true)
-            return;
-        // Sample only a short forward interval and reject cuts/teleports. Remote animation
-        // derives velocity from replicated positions; SyncMovementState carries the gait.
-        float end = Mathf.Min(scene.Duration, time + 0.05f);
-        Vector3 velocity = Vector3.zero;
-        if (isPlaying && end > time && TryEvaluateWorld(scene, actor.Keys, end, out Vector3 next, out _))
-        {
-            velocity = (next - position) / (end - time);
-            if (velocity.magnitude > 15f || actor.Keys.Any(k => k.Time > time && k.Time <= end && k.ParsedBlend == SceneBlendMode.Cut))
-                velocity = Vector3.zero;
-        }
-        var module = role.FpcModule;
-        float speed = new Vector2(velocity.x, velocity.z).magnitude;
-        PlayerMovementState state = PlayerMovementState.Walking;
-        if (speed > 0.01f)
-        {
-            if (actor.Gait == "sneak") state = PlayerMovementState.Sneaking;
-            else if (actor.Gait == "sprint") state = PlayerMovementState.Sprinting;
-            else if (actor.Gait == "auto")
-            {
-                if (speed < (module.SneakSpeed + module.WalkSpeed) * 0.5f) state = PlayerMovementState.Sneaking;
-                else if (speed > (module.WalkSpeed + module.SprintSpeed) * 0.5f) state = PlayerMovementState.Sprinting;
-            }
-        }
-        ApplyPoseToPlayer(npc, position, rotation, false);
-        module.Motor.Velocity = velocity;
-        module.SyncMovementState = state;
     }
 
     internal static void ApplyPoseToPlayer(Player target, Vector3 worldPos, Quaternion worldRot, bool clearVelocity = true)
@@ -804,7 +932,7 @@ public sealed class FilmmakerScenePlayer : IDisposable
 
         foreach (SceneActorTrack actor in scene.Actors)
         {
-            if (!actorsByTrackId.TryGetValue(actor.Id, out Npc npc) || npc == null || !npc.IsConnected)
+            if (!TryGetDriver(actor.Id, out FilmmakerActorDriver driver))
                 continue;
 
             for (int i = 0; i < actor.Actions.Count; i++)
@@ -817,8 +945,10 @@ public sealed class FilmmakerScenePlayer : IDisposable
                 if (!firedEvents.Add(key))
                     continue;
 
-                if (!string.IsNullOrWhiteSpace(pin.Path))
-                    DummyActions.TryInvoke(npc, pin.Path, out _);
+                if (!string.IsNullOrWhiteSpace(pin.Type))
+                    driver.Perform(pin, toInclusive);
+                else if (!string.IsNullOrWhiteSpace(pin.Path))
+                    DummyActions.TryInvoke(driver.Npc, pin.Path, out _);
             }
         }
 
@@ -843,62 +973,45 @@ public sealed class FilmmakerScenePlayer : IDisposable
     {
         // 不要になったアクターを削除
         HashSet<string> wantedActors = [.. targetScene.Actors.Select(a => a.Id)];
-        foreach (string existingId in actorsByTrackId.Keys.ToArray())
+        foreach (string existingId in drivers.Keys.ToArray())
         {
             if (!wantedActors.Contains(existingId))
-            {
-                DestroyActor(actorsByTrackId[existingId]);
-                actorsByTrackId.Remove(existingId);
-            }
+                ReleaseActor(existingId);
         }
 
-        // 不足・役職変更アクターをスポーン
         foreach (SceneActorTrack track in targetScene.Actors)
         {
-            if (!TryEvaluateWorld(targetScene, track.Keys, currentTime, out _, out _))
+            if (TryGetDriver(track.Id, out FilmmakerActorDriver existing))
             {
-                if (actorsByTrackId.TryGetValue(track.Id, out Npc unresolved)) { DestroyActor(unresolved); actorsByTrackId.Remove(track.Id); }
-                continue;
-            }
-            RoleTypeId desiredRole = Enum.TryParse(track.Role, true, out RoleTypeId parsedRole) && parsedRole != RoleTypeId.None
-                ? parsedRole
-                : RoleTypeId.ClassD;
-
-            if (actorsByTrackId.TryGetValue(track.Id, out Npc existing) && existing != null && existing.IsConnected)
-            {
-                if (existing.Role.Type != desiredRole && existing.Role.Type != RoleTypeId.None)
-                    existing.Role.Set(desiredRole, SpawnReason.ForceClass, RoleSpawnFlags.None);
-                existing.IsNoclipEnabled = track.Noclip;
-                SyncActorItems(existing, track);
+                existing.SetTrack(track);
+                existing.ResetTo();
                 continue;
             }
 
-            if (!TryEvaluateWorld(targetScene, track.Keys, currentTime, out Vector3 spawnPos, out _)) continue;
+            ReleaseActor(track.Id);
+            Npc spawned = Npc.Spawn(string.IsNullOrWhiteSpace(track.Name) ? "Actor" : track.Name, RoleTypeId.Spectator, true);
 
-            Npc spawned = Npc.Spawn(string.IsNullOrWhiteSpace(track.Name) ? "Actor" : track.Name, desiredRole, true, spawnPos);
             // 演出用の内部 NPC: Tab のプレイヤー一覧・観戦・ロビーの開始人数に出さない。
             InternalNpcRegistry.Register(spawned, InternalNpcCategory.Generic);
             spawned.HideNpcFromClientPlayerList("FilmmakerScene:spawn");
-            actorsByTrackId[track.Id] = spawned;
 
             string trackId = track.Id;
             Timing.CallDelayed(Npc.SpawnSetRoleDelay + 0.1f, () =>
             {
-                if (disposed || spawned == null || !spawned.IsConnected || !actorsByTrackId.TryGetValue(trackId, out Npc currentNpc) || currentNpc != spawned)
-                    return;
-
                 // 待っている間にシーンが差し替わっていることがあるので、今のトラックで設定する。
                 SceneActorTrack current = scene?.Actors.FirstOrDefault(a => a.Id == trackId);
-                if (current == null)
+                if (disposed || current == null || spawned == null || !spawned.IsConnected || drivers.ContainsKey(trackId))
+                {
+                    if (spawned != null)
+                        DestroyActor(spawned);
                     return;
+                }
 
                 spawned.HideNpcFromClientPlayerList("FilmmakerScene:ready");
-                spawned.IsGodModeEnabled = true;
-                spawned.IsNoclipEnabled = current.Noclip;
-                SyncActorItems(spawned, current);
-
-                if (TryEvaluateWorld(scene, current.Keys, currentTime, out Vector3 wp, out Quaternion wr))
-                    ApplyPoseToPlayer(spawned, wp, wr);
+                spawned.InfoArea = 0;
+                var driver = new FilmmakerActorDriver(this, current, spawned);
+                drivers[trackId] = driver;
+                StagedActors[driver.NetId] = (this, driver);
             });
         }
 
@@ -1012,34 +1125,19 @@ public sealed class FilmmakerScenePlayer : IDisposable
 
     private void StopAudio(string id)
     {
-        if (activeAudio.TryGetValue(id, out Playback playback))
+        if (activeAudio.TryGetValue(id, out (Playback playback, float volume) active))
         {
-            playback.Stop();
+            active.playback.Stop();
             activeAudio.Remove(id);
         }
     }
 
     private void StopAllAudio()
     {
-        foreach (Playback playback in activeAudio.Values.ToArray())
+        foreach ((Playback playback, _) in activeAudio.Values.ToArray())
             playback.Stop();
 
         activeAudio.Clear();
-    }
-
-    private IEnumerator<float> FadeInAudio(Playback playback, float fromVolume, float targetVolume, float duration)
-    {
-        float elapsed = 0f;
-        float clampedTarget = Mathf.Clamp(targetVolume, 0f, 5f);
-        while (elapsed < duration && !disposed && playback.IsValid)
-        {
-            elapsed += Time.deltaTime;
-            playback.SetVolume(Mathf.Lerp(fromVolume, clampedTarget, Mathf.Clamp01(elapsed / duration)));
-            yield return Timing.WaitForOneFrame;
-        }
-
-        if (!disposed && playback.IsValid)
-            playback.SetVolume(clampedTarget);
     }
 
     private IEnumerable<Player> ResolveEventRecipients(string targetMode)
@@ -1050,19 +1148,15 @@ public sealed class FilmmakerScenePlayer : IDisposable
         return Player.List.Where(p => p.IsSafePlayer() && !p.IsNPC);
     }
 
-    private static void ExecuteDoorEvent(SceneGameEvent ev)
+    private void ExecuteDoorEvent(SceneGameEvent ev)
     {
-        IEnumerable<Door> doors = string.IsNullOrWhiteSpace(ev.Target) || string.Equals(ev.Target, "All", StringComparison.OrdinalIgnoreCase)
-            ? Door.List
-            : Enum.TryParse(ev.Target, true, out DoorType doorType) && Door.Get(doorType) is { } single
-                ? [single]
-                : [];
-
         string action = (ev.Action ?? "Open").Trim().ToLowerInvariant();
-        foreach (Door door in doors)
+        foreach (Door door in Stage.FindDoors(ev))
         {
             if (door == null)
                 continue;
+
+            Stage.RememberDoor(door);
 
             switch (action)
             {
@@ -1153,36 +1247,15 @@ public sealed class FilmmakerScenePlayer : IDisposable
         catch { /* ignored */ }
     }
 
-    /// <summary>
-    /// アクターの所持品を <see cref="SceneActorTrack.Items"/> に揃え、先頭の (防具以外の) アイテムを手に持たせます。
-    /// 揃っていれば何もしないので、スクラブのたびに呼んでかまいません。
-    /// </summary>
-    private static void SyncActorItems(Npc npc, SceneActorTrack track)
+    private void ReleaseActor(string trackId)
     {
-        if (npc.Role.Type == RoleTypeId.None || !npc.IsHuman)
+        if (!drivers.TryGetValue(trackId, out FilmmakerActorDriver driver))
             return;
 
-        List<ItemType> wanted = (track.Items ?? [])
-            .Select(name => Enum.TryParse(name?.Trim(), true, out ItemType type) ? type : ItemType.None)
-            .Where(type => type != ItemType.None)
-            .Distinct()
-            .Take(8)
-            .ToList();
-
-        List<ItemType> owned = npc.Items.Select(item => item.Type).ToList();
-        if (owned.Count != wanted.Count || wanted.Except(owned).Any())
-        {
-            npc.ClearInventory();
-            foreach (ItemType type in wanted)
-                npc.AddItem(type);
-        }
-
-        Item held = npc.Items
-            .Where(item => item.Category != ItemCategory.Armor)
-            .OrderBy(item => wanted.IndexOf(item.Type))
-            .FirstOrDefault();
-        if (npc.CurrentItem?.Serial != held?.Serial)
-            npc.CurrentItem = held;
+        driver.Dispose();
+        drivers.Remove(trackId);
+        StagedActors.Remove(driver.NetId);
+        DestroyActor(driver.Npc);
     }
 
     private static void DestroyActor(Npc npc)
