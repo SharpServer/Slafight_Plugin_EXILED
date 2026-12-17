@@ -39,6 +39,9 @@ public sealed class MCB3 : CustomUsableItem
 
     public override ItemType BaseType => ItemType.Medkit;
 
+    // 見た目だけ医療品の設置物なので、医療品の所持数に数えない。
+    public override bool IgnoreCategoryLimits => true;
+
     public override string Name => "MCB3";
 
     public override string Description => "使用して設置位置を選び、もう一度使用するとMCB3を設置する。";

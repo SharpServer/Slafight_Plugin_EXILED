@@ -26,6 +26,9 @@ public abstract class SnavBase : CustomItem
 
     public override ItemType BaseType => ItemType.Radio;
 
+    // 中身は無線機でも別の道具なので、無線機と一緒に持てるようにする。
+    public override bool IgnoreCategoryLimits => true;
+
     /// <summary>true のときスキャン実行時にラジオバッテリーを消費します。</summary>
     protected virtual bool ConsumesBattery => false;
 

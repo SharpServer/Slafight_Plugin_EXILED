@@ -1,4 +1,6 @@
+using InventorySystem;
 using InventorySystem.Items;
+using InventorySystem.Items.Armor;
 using System;
 using HarmonyLib;
 using InventorySystem.Configs;
@@ -38,5 +40,38 @@ internal static class ItemCategoryLimitPickupContextPatch
     {
         ItemLimitApi.ExitPickupCheck();
         return __exception;
+    }
+}
+
+/// <summary>
+/// 防具の着脱やリロードのあとに走る「持ちすぎ」の掃除にも、同じ補正を効かせます。
+/// </summary>
+/// <remarks>
+/// この掃除は防具から直接上限を引くので <see cref="ItemCategoryLimitPatch"/> を通りません。
+/// 補正が漏れると、カテゴリに数えないはずのカスタムアイテムが足元へ落とされます。
+/// </remarks>
+[HarmonyPatch]
+internal static class ArmorLimitSweepPatch
+{
+    private static ReferenceHub sweeping;
+
+    [HarmonyPatch(typeof(BodyArmorUtils), nameof(BodyArmorUtils.RemoveEverythingExceedingLimits))]
+    [HarmonyPrefix]
+    private static void EnterSweep(Inventory inv) => sweeping = inv._hub;
+
+    [HarmonyPatch(typeof(BodyArmorUtils), nameof(BodyArmorUtils.RemoveEverythingExceedingLimits))]
+    [HarmonyFinalizer]
+    private static Exception ExitSweep(Exception __exception)
+    {
+        sweeping = null;
+        return __exception;
+    }
+
+    [HarmonyPatch(typeof(InventoryLimits), nameof(InventoryLimits.GetCategoryLimit), typeof(BodyArmor), typeof(ItemCategory))]
+    [HarmonyPostfix]
+    private static void AdjustLimit(ItemCategory category, ref sbyte __result)
+    {
+        if (sweeping != null)
+            __result = ItemLimitApi.ApplyCategoryLimit(__result, sweeping, category);
     }
 }
