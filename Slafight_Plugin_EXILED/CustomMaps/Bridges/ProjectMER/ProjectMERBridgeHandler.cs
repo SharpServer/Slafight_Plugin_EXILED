@@ -7,6 +7,7 @@ using Exiled.API.Features;
 using InventorySystem.Items.Pickups;
 using LabApi.Events.Arguments.ServerEvents;
 using MEC;
+using Mirror;
 using ProjectMER.Features;
 using ProjectMER.Features.Interfaces;
 using ProjectMER.Features.Objects;
@@ -363,13 +364,23 @@ public sealed class ProjectMERBridgeHandler : EventHandlerBase, IObjectPrefabInf
         if (!prefab.FollowMarkerTransform || marker == null)
             return;
 
+        // AdminToy は直親の netId とローカル座標を送る。サーバーにしかないマーカーを
+        // 親にすると、クライアントでは親なしでその座標（ほぼ原点）が使われてしまう。
+        // マップ直置きならワールド座標のまま、埋め込みなら同期される最寄りの親に追従する。
+        Transform parent = marker.transform;
+        while (parent != null && (!parent.TryGetComponent(out NetworkIdentity identity) || identity.netId == 0))
+            parent = parent.parent;
+
+        if (parent == null)
+            return;
+
         if (prefab.Schematic != null)
-            prefab.Schematic.transform.SetParent(marker.transform, true);
+            prefab.Schematic.transform.SetParent(parent, true);
 
         foreach (InteractableHandle handle in prefab.Interactables)
         {
             if (handle.OwnsToy && handle.Toy?.Transform != null)
-                handle.Toy.Transform.SetParent(marker.transform, true);
+                handle.Toy.Transform.SetParent(parent, true);
         }
     }
 
