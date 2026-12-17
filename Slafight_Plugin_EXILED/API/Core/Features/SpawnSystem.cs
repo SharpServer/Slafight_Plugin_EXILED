@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Server;
+using Mirror;
 using PlayerRoles;
 using PlayerRoles.PlayableScps.Scp953.Disguises;
 using Respawning;
@@ -36,16 +37,6 @@ public sealed class SpawnSystem : EventHandlerBase
 
     /// <summary>登録済みの SpawnSystem が車両演出を引き受けているか。</summary>
     internal static bool ControlsVehicleEffects { get; private set; }
-
-    /// <summary>
-    /// 割り当て中の波に配る部隊番号です。<see cref="Summon"/> の間だけ入ります。
-    /// </summary>
-    private static byte? pendingUnitId;
-
-    /// <summary>
-    /// 直近にこちらが配った部隊番号です。まだ 1 度も配っていなければ -1。
-    /// </summary>
-    private static int lastIssuedUnitId = -1;
 
     /// <summary>
     /// 波を出す直前に呼ばれます。<see cref="SpawningEventArgs.Wave"/> を差し替えれば別の波になり、
@@ -371,7 +362,13 @@ public sealed class SpawnSystem : EventHandlerBase
                 return [];
 
             (byte? unitId, string unitName) = CommitUnit(args.Wave);
-            pendingUnitId = unitId;
+            void ApplyUnitId(ReferenceHub hub, PlayerRoleBase previous, PlayerRoleBase current)
+            {
+                if (unitId is { } id && current is HumanRole { UsesUnitNames: true } human &&
+                    candidates.Any(player => ReferenceEquals(player.ReferenceHub, hub)))
+                    human.UnitNameId = id;
+            }
+
             if (unitId is not null)
                 PlayerRoleManager.OnRoleChanged += ApplyUnitId;
 
@@ -385,7 +382,6 @@ public sealed class SpawnSystem : EventHandlerBase
             {
                 if (unitId is not null)
                     PlayerRoleManager.OnRoleChanged -= ApplyUnitId;
-                pendingUnitId = null;
             }
 
             if (spawned.Count > 0)
@@ -469,11 +465,15 @@ public sealed class SpawnSystem : EventHandlerBase
     {
         if (!NamingRulesManager.TryGetNamingRule(Team.FoundationForces, out _)) return null;
 
-        int generated = NamingRulesManager.GeneratedNames.TryGetValue(Team.FoundationForces, out List<string> names)
-            ? names.Count
-            : 0;
-
-        int next = lastIssuedUnitId < 0 ? generated : Math.Max(generated, lastIssuedUnitId + 1);
+        // GeneratedNames はホストでの受信後に増える。途中参加者にも配る送信履歴なら
+        // 同フレームの先行発行（バニラの事前採番を含む）も数えられる。
+        int next = 0;
+        using NetworkReaderPooled reader = NetworkReaderPool.Get(UnitNameMessageHandler.SendHistory.ToArraySegment());
+        while (reader.Remaining > 0)
+        {
+            if (reader.ReadUnitName().Team == Team.FoundationForces)
+                next++;
+        }
 
         // UnitNameId は byte 1 つ。溢れるならこちらでは触らず、バニラの採番に任せる。
         return next > byte.MaxValue ? null : (byte)next;
@@ -489,7 +489,6 @@ public sealed class SpawnSystem : EventHandlerBase
         if (!NamingRulesManager.TryGetNamingRule(Team.FoundationForces, out UnitNamingRule rule)) return (null, null);
 
         NamingRulesManager.ServerGenerateName(Team.FoundationForces, rule);
-        lastIssuedUnitId = unitId;
 
         // GeneratedNames はホストクライアントの受信待ちで遅れるが、
         // LastGeneratedName は GenerateNew が同期で入れるのでここで確実に読める。
@@ -506,17 +505,6 @@ public sealed class SpawnSystem : EventHandlerBase
         return IssueUnit();
     }
 
-    /// <summary>
-    /// 割り当て中のプレイヤーに、この波の部隊番号を書き込みます。
-    /// </summary>
-    private static void ApplyUnitId(ReferenceHub hub, PlayerRoleBase previous, PlayerRoleBase current)
-    {
-        if (pendingUnitId is not { } unitId) return;
-
-        if (current is HumanRole { UsesUnitNames: true } humanRole)
-            humanRole.UnitNameId = unitId;
-    }
-
     private static void ResetRuntimeState()
     {
         Overrides.Clear();
@@ -525,8 +513,6 @@ public sealed class SpawnSystem : EventHandlerBase
         waveSpawn = null;
         IsSuspended = false;
         spawning = false;
-        pendingUnitId = null;
-        lastIssuedUnitId = -1;
         SpawnSet.ClearHistory();
         SpawnContext.Reset();
     }
