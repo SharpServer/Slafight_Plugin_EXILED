@@ -3,12 +3,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using CentralAuth;
 using Exiled.API.Features;
 using HarmonyLib;
 using LabApi.Features.Audio;
 using MEC;
 using Mirror;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using UnityEngine;
 using VoiceChat;
 using VoiceChat.Codec;
@@ -641,7 +641,7 @@ public static class SpeakerApi
     /// </summary>
     public static void Resync(Playback playback, Player listener, float lead)
     {
-        if (!playback.IsValid || !IsReadyClient(listener?.ReferenceHub))
+        if (!playback.IsValid || !NetGuards.IsReadyClient(listener?.ReferenceHub))
             return;
 
         NetworkIdentity identity = playback.Speaker.Base.netIdentity;
@@ -771,7 +771,7 @@ public static class SpeakerApi
         {
             try
             {
-                if (!IsReadyClient(target))
+                if (!NetGuards.IsReadyClient(target))
                     continue;
 
                 var validPlayers = playback.Speaker.ValidPlayers;
@@ -940,22 +940,7 @@ public static class SpeakerApi
     }
 
     private static bool IsReadyAudioClient(LabApi.Features.Wrappers.Player? player)
-        => player != null && IsReadyClient(player.ReferenceHub);
-
-    private static bool IsReadyClient(ReferenceHub? hub)
-    {
-        try
-        {
-            return hub != null &&
-                   hub.Mode == ClientInstanceMode.ReadyClient &&
-                   hub.netId != 0 &&
-                   hub.connectionToClient is { isReady: true };
-        }
-        catch
-        {
-            return false;
-        }
-    }
+        => player != null && NetGuards.IsReadyClient(player.ReferenceHub);
 
     private static bool MatchesListener(Predicate<Player> listeners, Player player)
     {

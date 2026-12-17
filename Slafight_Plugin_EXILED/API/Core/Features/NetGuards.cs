@@ -16,11 +16,16 @@ public static class NetGuards
     /// </summary>
     public static bool IsReadyClient(ReferenceHub hub)
     {
-        if (hub is null) return false;
-        if (hub.Mode != ClientInstanceMode.ReadyClient) return false;
-        if (hub.netId == 0) return false;
+        if (hub == null || hub.authManager == null || hub.Mode != ClientInstanceMode.ReadyClient)
+            return false;
 
-        return hub.connectionToClient is { isReady: true };
+        // 切断イベント中は古い接続に isReady が残る。再利用された接続 ID だけでも判定しない。
+        NetworkIdentity identity = hub.netIdentity;
+        return identity != null && identity.netId != 0 &&
+               identity.connectionToClient is { isReady: true } connection &&
+               ReferenceEquals(connection.identity, identity) &&
+               NetworkServer.connections.TryGetValue(connection.connectionId, out var current) &&
+               ReferenceEquals(current, connection);
     }
 
     /// <inheritdoc cref="IsReadyClient(ReferenceHub)"/>

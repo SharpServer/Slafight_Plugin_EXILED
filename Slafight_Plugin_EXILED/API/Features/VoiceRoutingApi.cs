@@ -325,7 +325,7 @@ public static class VoiceRoutingApi
 
         foreach (var hub in ReferenceHub.AllHubs)
         {
-            if (hub?.connectionToClient == null)
+            if (!NetGuards.IsReadyClient(hub))
                 continue;
 
             var receiver = Player.Get(hub);
