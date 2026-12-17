@@ -1140,6 +1140,15 @@ public abstract class ObjectPrefab : IObjectPrefab
             return true;
         }
 
+        // "#4F2611" / "4F2611" / "red" 形式
+        if (valueType == typeof(Color) &&
+            (ColorUtility.TryParseHtmlString(serialized.Trim(), out Color htmlColor) ||
+             ColorUtility.TryParseHtmlString("#" + serialized.Trim(), out htmlColor)))
+        {
+            value = htmlColor;
+            return true;
+        }
+
         try
         {
             TypeConverter converter = TypeDescriptor.GetConverter(valueType);
