@@ -64,7 +64,8 @@ public sealed class Scp035ChamberController : EventHandlerBase
     private const float CellMaxY = 5f;
     private static readonly Vector3 CellCenterLocal = new(0f, 2f, 13f);
     // ラウンド開始時 SCP-035 スポーン位置（台座 z=13 の正面・セル内 z=11.15、観察窓・セル扉側 -Z を向く）。
-    private static readonly Vector3 BreachPlayerSpawnLocal = new(0f, 0.1f, 11.15f);
+    // Player.Position は足元ではなく体の中心 (床から約 0.96m)。床 (y=0) は厚さ 0.2m しかなく、低いとすり抜けて落ちる。
+    private static readonly Vector3 BreachPlayerSpawnLocal = new(0f, 1f, 11.15f);
     private const float MaskSpawnRoundStartDelay = 0.6f;
 
     private static readonly Vector3 LeverInteractOffset = new(0f, 0.14f, 0.05f);

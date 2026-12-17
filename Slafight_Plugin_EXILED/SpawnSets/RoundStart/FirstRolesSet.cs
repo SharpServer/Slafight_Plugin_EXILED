@@ -65,6 +65,7 @@ public class FirstRolesSCPsSet : SpawnSet
 
         // カスタム SCPs
         SpawnSetRoleDefinition.Custom<Scp610>(count: 1, weight: 0.85f),
+        SpawnSetRoleDefinition.Custom<Scp035>(count: 1, weight: 0.85f),
         // 3005は強力なので2体目以降から。
         SpawnSetRoleDefinition.Custom<Scp3005>(count: 1, weight: 0.95f).AfterSpawned(1),
         // 999は中立癒やし枠なので単独 SCP にならないよう2体目以降から低確率で出現。
