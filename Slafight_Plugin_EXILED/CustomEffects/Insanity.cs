@@ -143,9 +143,15 @@ public partial class Insanity : CustomEffectBase, ICustomDisplayName, ICustomHea
         base.Disabled();
     }
 
+    /// <remarks>
+    /// Hub ごと破棄されるので、他エフェクトの解除はしない。ここで触ると LabAPI が削除済み Hub の Player を
+    /// 作り直して残してしまい、再接続後の <c>Player.Get(sender)</c> がその残骸を返すようになる。
+    /// </remarks>
     public override void OnDestroy()
     {
-        Cleanup(Player);
+        StopTrip();
+        if (NetworkServer.active)
+            Playback?.Stop();
         base.OnDestroy();
     }
 

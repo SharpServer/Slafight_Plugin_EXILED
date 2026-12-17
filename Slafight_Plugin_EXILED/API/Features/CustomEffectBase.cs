@@ -44,6 +44,10 @@ public abstract class CustomEffectBase : StatusEffectBase
     /// <summary>
     /// プレイヤー切断などで <see cref="Disabled"/> が呼ばれずに破棄された場合の漏れ対策。
     /// </summary>
+    /// <remarks>
+    /// Hub の破棄中に呼ばれるため、プレイヤーや他エフェクトの状態は変更しないこと。
+    /// LabAPI のイベント経由で削除済みの Player が作り直され、再接続後も辞書に残り続ける。
+    /// </remarks>
     public virtual void OnDestroy()
     {
         RemoveEventHandlers();
