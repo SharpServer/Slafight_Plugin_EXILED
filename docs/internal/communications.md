@@ -1,3 +1,9 @@
+---
+title: 定型文通信のカテゴリと内容
+description: 定型文メニューの分類と文章を、役職や陣営ごとに変える方法。
+permalink: /internal/communications/
+---
+
 # 定型文通信のカテゴリと内容
 
 `CommunicationMenu` は `CannedChatNode.Category` / `Phrase` / `Command` のツリーを検証・保持します。各階層は最大6件で、SCP-330と文字メニューの両方に対応します。登録時に配列をコピーするため、元配列を書き換えても表示や選択内容は変わりません。
