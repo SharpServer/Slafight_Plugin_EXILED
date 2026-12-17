@@ -1,15 +1,18 @@
 ---
 layout: catalog
 title: アビリティ
-description: キー設定から使うアビリティ一覧。
+description: キーで使う特殊能力の一覧。
 permalink: /abilities/
 code: ABIL
-lead: 一部SCPや特殊ロールが使用できる能力です。ゲーム内キー設定の「アビリティ切り替え」と「アビリティ使用」の設定が必要です。
+lead: 一部のSCPが使える特殊能力です。「アビリティ使用」のキー（おすすめは左Alt）で使い、複数あるときは「アビリティ切り替え」のキーで選びます。
 catalog:
   data: abilities
   group: category
-  placeholder: 例 SCP-035, シンクホール, 第五
+  badge: version
+  placeholder: 例 SCP-173, 触手, テレポート
+  fields:
+    - { key: cooldown, label: 再使用まで }
   lists:
-    - { key: users, label: 主な利用者, style: tags }
+    - { key: users, label: 使える役職, style: tags }
     - { key: notes, label: メモ }
 ---

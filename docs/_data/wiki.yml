@@ -1,58 +1,79 @@
-version: v1.9.0.2
-updated: 2026-07-31
-source_note: Public player wiki generated from the current repository data.
+version: v2.0.0.0
+updated: "2026-12-18"
 
 # サイドバーとホームの目次。data があるものは件数を表示する。
 nav:
-  - title: ロール
+  - title: 役職
     url: /roles/
     code: ROLE
     data: roles
-    desc: SCP・財団・GoI・職員・Dクラス系の追加ロール。
+    desc: SCP、施設職員、機動部隊、カオス、第五教会の役職。
   - title: アイテム
     url: /items/
     code: ITEM
     data: items
-    desc: キーカード、武器、防具、医療品、アノマリー由来アイテム。
-  - title: イベント
+    desc: 武器、防具、医療品、対SCP装備、キーカードの性能と入手方法。
+  - title: ゲームの仕組み
+    url: /mechanics/
+    code: RULE
+    data: mechanics
+    desc: 増援、部隊、脱出先、勝利条件など、本家と違うルール。
+  - title: 特殊イベント
     url: /events/
     code: EVNT
     data: events
-    desc: 特殊イベントの発生条件・目的・流れ。
-  - title: マップ / ギミック
+    desc: 普段と違う流れになるラウンド。
+  - title: マップとギミック
     url: /maps/
     code: SITE
     data: maps
-    desc: 追加部屋、施設改修、弾頭演出などをゾーン別に。
+    desc: 追加された部屋への行き方と、見つかるもの。
   - title: アビリティ
     url: /abilities/
     code: ABIL
     data: abilities
-    desc: キー設定から使う特殊能力と主な利用者。
+    desc: 一部のSCPが使える特殊能力。
   - title: キー設定
     url: /server-specifics/
     code: CTRL
     data: server_specifics
-    desc: Server Specifics で設定する項目。
+    desc: 先に割り当てておきたいキーと個人設定。
   - title: クレジット
     url: /credits/
     code: CRED
     data: credits
-    desc: SCP財団、BGM、音声素材、ロゴのライセンス。
+    desc: 使用している楽曲、音声、アートワークの作者とライセンス。
+
+# ホームに出す「v1.9にあって、v2.0にはまだ無いもの」。移植したら消して、各ページに項目を足す。
+absent:
+  - title: 部隊と勢力
+    items: GOC、Alpha-1、Omega-1、境界線イニシアチブ、お菓子・雪・水の戦士たち
+  - title: SCPと役職
+    items: SCP-682、SCP-966、Bloodfiend、サイトナビゲーター、反ミーム部門の職員、アラ・オルン、ダンテ、セルゲイ・マカロフ
+  - title: アイテム
+    items: Access Tuner、XE-11K MR、S-41 MEDICAL PISTOL、VERITAS、SCP-148、記憶補強剤、Schwarzschildシリーズ
+  - title: ギミック
+    items: 拡張下層エリア、Femur Breaker、ポケットディメンション拡張、Remote Door Control、SCP-914の専用レシピ
 
 # /internal/ 配下でのみサイドバーに出す。
 internal_nav:
   - title: 内部管理ガイド
     url: /internal/
-  - title: 共通仕様メモ
-    url: /internal/mechanics/
+  - title: ビルドと配置
+    url: /internal/scpsl-build-and-migration/
+  - title: エレベーター作成
+    url: /internal/elevator-guide/
+  - title: 役職紹介と勝利画面
+    url: /internal/screen-guide/
+  - title: Filmmaker
+    url: /internal/filmmaker-animation-guide/
   - title: 定型文通信
     url: /internal/communications/
   - title: 銃器サウンド採取
     url: /internal/gun-sound-capture-checklist/
   - title: Patch / Network 調査
     url: /internal/patch-networksync-research-report/
-  - title: v2.0.0.0 草案
-    url: /internal/projects/ultimateSecretProjectImplementationPlan/
-  - title: SCP-914 カードフロー
+  - title: SCP-914 カードフロー (v1.9)
     url: /internal/scp914-keycard-flow.html
+  - title: v2.0.0.0 草案
+    url: /internal/projects/ProjectReSharpedX/ultimateSecretProjectImplementationPlan/

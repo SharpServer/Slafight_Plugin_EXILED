@@ -1,19 +1,18 @@
 ---
 layout: catalog
 title: キー設定
-description: ゲーム内キー設定一覧。
+description: ゲーム内で割り当てるキーと個人設定の一覧。
 permalink: /server-specifics/
 code: CTRL
-lead: ゲーム内の「設定 → Server Specifics」から設定する項目です。
+lead: ゲームの「設定 → Server Specific」にある項目です。キーは自分で割り当てるまで動きません。
 catalog:
   data: server_specifics
-  label: input_type
-  group_title: 設定項目
-  placeholder: 例 近接, アビリティ, コード
+  group: input_type
+  badge: version
+  placeholder: 例 瞬き, 近接, アビリティ
   fields:
-    - { key: recommended, label: 推奨 }
-    - { key: default, label: デフォルト }
-    - { key: usage, label: 使い方 }
+    - { key: recommended, label: おすすめ }
+    - { key: default, label: 初期値 }
   lists:
     - { key: notes, label: メモ }
 ---

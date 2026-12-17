@@ -1,145 +1,148 @@
-- id: sinkhole
-  name: シンクホール
-  category: SCP系
-  summary: 向いている場所にSinkholeを作成する。
-  users:
-    - SCP-106
-  notes:
-    - Sinkholeの中心に立ったプレイヤーはポケットディメンションへ送られる。
-    - SCP陣営と第五教会陣営、無敵・noclip中のプレイヤーは対象外。
-  tags: [scp106, sinkhole]
-
-- id: mindblaster
-  name: 思壊
-  category: 第五教会系
-  summary: 向いている方向へ第五的な光を撃ち出し、命中した相手に火傷・脳震盪・窒息とダメージを与える。
-  users:
-    - SCP-3005
-    - 呪詛 - セルゲイ・マカロフ（呪詛）
-  notes:
-    - クールダウンは5秒。
-    - 第五教会陣営には当たらない。
-  tags: [fifthist, missile, mindblaster]
-
-- id: allow-escape
-  name: 腐蝕からの脱出
-  category: SCP系
-  summary: PDExから脱出することを許可する。
-  users:
-    - SCP-106
-  tags: [scp106, pdex]
-
-- id: sound-of-fifth
-  name: 第五からの音
-  category: 第五教会系
-  summary: 周囲へ第五的な閃光と轟音を放ち、第五教会以外のプレイヤーの目と耳を潰す。
-  users:
-    - 第五教会系ロール
-  notes:
-    - アビリティ切り替えで近距離（半径5m）と遠距離（半径12m）を選べる。
-    - 対象はフラッシュ2.5秒に加え、難聴・出血・盲目・視界のぼやけを45秒受ける。
-    - 閃光は視覚・聴覚効果のみで、爆発ダメージは発生しない。
-    - 第五教会陣営のプレイヤーは代わりに5秒間の活力（Invigorated）を得る。
-    - 対反ミーム効果を無効化しているプレイヤーには当たらない。
-    - クールダウンは20秒で、使用回数の制限はない。
-  tags: [fifthist, blind]
-
-- id: main-villain
-  name: メインヴィラン
-  category: SCP系
-  summary: ランダムな部屋へテレポートする。
-  users:
-    - SCP-173
-  notes:
-    - 再使用までに時間がかかります。
-  tags: [scp173, teleport]
+# アビリティ。name はゲーム内の表示名と同じにする。
 
 - id: light-flicker
   name: 明滅
-  category: SCP系
-  summary: 自分のいる部屋の照明を3回瞬かせる。
+  category: SCP
+  version: v2.0 新規
   users:
     - SCP-173
+  cooldown: 60秒
+  summary: 自分のいる部屋の照明を3回瞬かせる。暗い間、ライトも暗視も無い人間はSCP-173を見失う。
   notes:
-    - 暗い間、ライトも暗視も持たない人間はSCP-173を見ていない扱いになる。
-    - 移動すると、移動先の部屋が瞬く。停電中の部屋や照明の無い場所では使えない。
-    - クールダウンは60秒。
+    - 移動すると、移動先の部屋が瞬く。
+    - 停電中の部屋や、照明の無い場所では使えない。
   tags: [scp173, light]
 
-- id: filth-operation
-  name: 汚物作戦
-  category: SCP系
-  summary: 周囲5m以内を汚物まみれにする。
+- id: main-villain
+  name: ランダムテレポート
+  category: SCP
   users:
     - SCP-173
+  cooldown: 180秒
+  summary: 照明を落として、同じ区画の人間がいない部屋へ瞬間移動する。
   notes:
-    - 短めのクールダウンがあります。
+    - 見られていても使える。
+    - 収容室や武器庫など、一部の部屋には飛ばない。
+  tags: [scp173, teleport]
+
+- id: filth-operation
+  name: 汚物生成
+  category: SCP
+  users:
+    - SCP-173
+  cooldown: 80秒
+  summary: 周囲5m以内に汚物を5個生成する。
+  notes:
+    - 見られている間は使えない。
+    - グレネードの爆風で掃除できる。
   tags: [scp173]
 
 - id: scp035-tentacle
   name: 触手
-  category: SCP系
-  summary: 向いている先にSCP-035の触手を設置する。近づいた人間を自動で攻撃し、銃撃で破壊できる。
+  category: SCP
+  version: v2.0 変更
   users:
     - SCP-035
+  cooldown: 10秒（覚醒後は2.5秒）
+  summary: 近くの敵を4本の触手で拘束する。敵がいなければ、向いている先の地面に触手を生やす。
   notes:
-    - 触手はHPを持ち、CustomInfoに残りHPが表示される。
-    - 射程内の非SCPを約2.5秒ごとに攻撃し、35ダメージを与える。
+    - '拘束: 5.5m以内で見えている敵を3秒間動けなくし、ダメージを与え続ける。これだけで倒れることはない。'
+    - '設置: 触手は30秒残る。近づいた敵を2.5秒ごとに攻撃して35ダメージを与える。HP1000で、撃てば壊せる。'
   tags: [scp035, tentacle]
 
+- id: sinkhole
+  name: 陥没穴生成
+  category: SCP
+  version: v2.0 変更
+  users:
+    - SCP-106
+  cooldown: 60秒
+  summary: 向いている先に陥没穴を作る。穴の中心に入った人間は、ポケットディメンションへ引きずり込まれる。
+  notes:
+    - 穴は10秒で消える。
+    - SCP陣営と第五教会には効かない。
+  tags: [scp106, sinkhole]
+
+- id: scp106-target-teleport
+  name: 追跡対象へ侵食
+  category: SCP
+  version: v2.0 新規
+  users:
+    - SCP-106（追跡中のみ）
+  cooldown: 20秒
+  summary: 追跡している相手のいる場所へ、地面に沈んで移動する。
+  notes:
+    - 相手が地上やポケットディメンションにいるときは使えない。
+  tags: [scp106, teleport, hunt]
+
+- id: alpha-warhead-override
+  name: ALPHA WARHEAD OVERRIDE
+  category: SCP
+  users:
+    - SCP-079
+  cooldown: 1回だけ
+  summary: 施設中の照明を赤く染め、約90秒後にALPHA WARHEADを強制起爆する。
+  notes:
+    - 全ての発電機が起動してから60秒たつと使えるようになる。
+    - 核弾頭が動いているときや、起爆した後は使えない。
+  tags: [scp079, warhead]
+
 - id: absolute-power
-  name: 驚異的な力
-  category: SCP系
-  summary: 近くのドアを力ずくで破壊する。
+  name: Absolute Power
+  category: SCP
   users:
     - SCP-076
-  notes:
-    - 3.5m以内に破壊可能なドアがないと使用できない。
-    - クールダウンは120秒。
-    - セルゲイ・マカロフ（呪詛）では「怨霊的な力」と表示される。
+  cooldown: 120秒
+  summary: 3.5m以内で一番近い、壊せる扉を力ずくで粉砕する。
   tags: [scp076, door]
 
 - id: generate-weapon
-  name: 武器の錬成
-  category: SCP系
-  summary: バトルアックスか投げナイフを選んで錬成する。
+  name: 武器生成
+  category: SCP
   users:
     - SCP-076
+  cooldown: 120秒
+  summary: バトルアックスか投げナイフを作り出す。
   notes:
-    - アビリティ切り替えキーで錬成する武器を選ぶ。
-    - インベントリが満杯、または同じ武器を既に持っていると使用できない。
-    - クールダウンは120秒。
-    - セルゲイ・マカロフ（呪詛）では「呪具の錬成」と表示される。
+    - アビリティオプションのキーで、作る武器を選ぶ。
+    - インベントリに空きがないと使えない。
   tags: [scp076, weapon]
 
-- id: aqua-jet-jump
-  name: アクアジェットジャンプ
-  category: Water Warrior系
-  summary: 足元へ水を噴射し、向いている方向へ高く跳ぶ。
+- id: mindblaster
+  name: 第五思壊線
+  category: 第五教会
   users:
-    - WATER WARRIOR
+    - SCP-3005
+  cooldown: 5秒
+  summary: 向いている方向へ第五的な光を撃ち出す。当たった相手は火傷、脳震盪、窒息を受ける。
   notes:
-    - クールダウンは12秒。
-  tags: [water, warrior, movement]
+    - 最大30ダメージ。射程は25mで、遠いほど弱くなる。
+    - 第五教会の仲間には当たらない。
+  tags: [scp3005, fifthist, mindblaster]
 
-- id: aqua-splash
-  name: アクアスプラッシュ
-  category: Water Warrior系
-  summary: 周囲に水しぶきを撒き散らし、半径6m以内の敵を吹き飛ばす。
+- id: sound-of-fifth
+  name: 第五からの音
+  category: 第五教会
+  version: v2.0 変更
   users:
-    - WATER WARRIOR
+    - SCP-3005
+  cooldown: 20秒
+  summary: 半径12m以内の敵の目と耳を潰す。近くの人ほど強く、長く効く。
   notes:
-    - 吹き飛ばされた相手は8秒間SinkHoleへ引きずり込まれる。
-    - 同じ陣営のプレイヤーには当たらない。
-    - クールダウンは25秒。
-  tags: [water, warrior, knockback]
+    - 第五教会の仲間は、代わりに5秒間疲れなくなる。
+    - 対反ミーム・フィルターゴーグルを着けた人には効かない。
+    - 範囲内に誰もいないと使えない。
+  tags: [scp3005, fifthist, blind]
 
-- id: old-man-road
-  name: 爺街道
-  category: 季節 / ネタ系
-  summary: 8個の汚物を一定間隔で落とし、汚物の道を生成する。
+- id: afterglow
+  name: 残光
+  category: 第五教会
+  version: v2.0 新規
   users:
-    - SCP-106 (April Fools)
+    - SCP-3005
+  cooldown: 設置から5秒 / 帰還後150秒
+  summary: 今いる場所に残光を置き、もう一度使うとそこへ帰る。
   notes:
-    - 代わりにSinkholeが無効化される。
-  tags: [april, scp106]
+    - 残光のHPは500。撃てば壊せる。
+    - 帰ったあと、または壊されたあとは、150秒たつまで置き直せない。
+  tags: [scp3005, fifthist, teleport]

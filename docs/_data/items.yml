@@ -1,816 +1,705 @@
-- id: fifthist-device
-  name: 第五教会 第五デバイス
-  category: キーカード / アクセスデバイス
-  base: 特殊キーカード
-  permission: 収容3 / 武器3 / 管理2
-  summary: 第五教会が目的達成のために作ったアクセスデバイス。扉やゲートを第五することで施設に侵入する。
-  tags: [keycard, fifthist]
-
-- id: fifthist-priest-device
-  name: 第五教会 司祭デバイス
-  category: キーカード / アクセスデバイス
-  base: 特殊キーカード
-  permission: 収容3 / 武器3 / 管理3
-  summary: 第五教会の司祭用アクセスデバイス。第五デバイスより管理権限が高い。
-  tags: [keycard, fifthist]
-
-- id: security-chief-card
-  name: 警備主任カード
-  category: キーカード / アクセスデバイス
-  base: 金属ケース型キーカード
-  permission: 収容1 / 武器2 / 管理2
-  summary: 警備主任が持つカード。
-  tags: [keycard, guard]
-
-- id: chaos-conscripts-card
-  name: 破壊カード
-  category: キーカード / アクセスデバイス
-  base: カオス・インサージェンシーアクセスデバイス
-  permission: 収容2 / 武器2 / 管理2
-  summary: カオス徴収兵のデバイス代わりの下級カード。
-  tags: [keycard, chaos]
-
-- id: armory-level-1
-  name: 武器庫レベル1カード
-  category: キーカード / アクセスデバイス
-  permission: 武器1 / 管理1
-  summary: 軽武装ロッカーを開けられる武器アクセスカード。
-  tags: [keycard, armory]
-
-- id: armory-level-2
-  name: 武器庫レベル2カード
-  category: キーカード / アクセスデバイス
-  permission: 武器2 / 管理1
-  summary: 重武装ロッカーとEPSを扱える武器アクセスカード。
-  tags: [keycard, armory]
-
-- id: armory-level-3
-  name: 武器庫レベル3カード
-  category: キーカード / アクセスデバイス
-  permission: 武器3 / 管理2
-  summary: 最高位の武器アクセスを持つ戦術カード。
-  tags: [keycard, armory]
-
-- id: access-tuner
-  name: Access Tuner
-  category: キーカード / アクセスデバイス
-  base: カオスアクセスデバイス
-  summary: ミニゲームでポイントを貯め、扉の要求レベルに応じてポイントを消費してアクセスを通すハッキング用デバイス。
-  effect: Lv1 / Lv2 / Lv3があり、Lvが高いほど高権限扉に対応する。Lv3は特殊扉にも対応できる。
-  notes:
-    - 保持中はポイント、使用回数、直近のハック結果が表示される。
-    - Data Cellを拾うとLvを引き上げたり、ポイントを最大まで補充したりできる。
-    - ミニゲームの獲得ポイントはLv1で5、Lv2で10、Lv3で20。
-  tags: [keycard, hack, access-tuner]
-
-- id: access-tuner-broken
-  name: Broken Access Tuner
-  category: キーカード / アクセスデバイス
-  base: カオスアクセスデバイス
-  version: v1.9.0.0
-  summary: 破損したAccess Tuner。そのままではポイントが貯まらず、扉のハックにも使えない。
-  effect: Data Cellを拾うことで対応するLvのAccess Tunerへ強化できる。
-  tags: [keycard, hack, access-tuner]
-
-- id: data-cell
-  name: Data Cell Level-1 / 2 / 3
-  category: キーカード / アクセスデバイス
-  base: .44口径弾薬
-  version: v1.9.0.0
-  summary: Access Tunerと同期するデータセル。拾うだけで自動的にAccess Tunerへ適用される。
-  effect: 自分のAccess TunerよりLvが高ければそのLvへ強化し、同じLvならポイントを最大まで補充する。Lvが低いData Cellは使用できない。
-  notes:
-    - Access Tunerを持っていない状態では使用できない。
-    - Access Tunerと同じ箱（AccessTunerCase）に収められていることがある。
-  tags: [keycard, hack, access-tuner]
-
-- id: scp-1425
-  name: SCP-1425
-  category: 医療 / ユーティリティ
-  base: 医療キット
-  summary: 第五的な医療キットの見た目のアイテム。
-  effect: 使用すると第五教会 改宗者になれる。改宗者も所持しているため、実質的に回復エフェクトのリセットが可能。
-  tags: [fifthist, medical]
-
-- id: advanced-medkit
-  name: ADVANCED MEDKIT
-  category: 医療 / ユーティリティ
-  base: 医療キット
-  summary: 重篤な負傷も治療可能な大容量医療キット。
-  effect: HPを全回復し、AHPを15付与する。
-  tags: [medical]
-
-- id: medicine
-  name: 注射器型メディキット
-  category: 医療 / ユーティリティ
-  base: アドレナリン
-  summary: セラムをベースにした即時医療薬。
-  effect: 使用すると75HP回復し、AHPを60付与する。
-  tags: [medical, ahp]
-
-- id: serum-d
-  name: SERUM-D
-  category: 医療 / ユーティリティ
-  base: アドレナリン
-  summary: SCP-1853の性質を利用して開発された試作強化血清。
-  effect: 15秒間、SCP-1853 Level 4相当の効果を得る。
-  tags: [serum, buff]
-
-- id: serum-c
-  name: SERUM-C
-  category: 医療 / ユーティリティ
-  base: アドレナリン
-  summary: SERUM-Dをもとに改良された強化血清。
-  effect: SCP-1853 Level 4効果30秒と移動速度15%上昇30秒を得る。
-  tags: [serum, buff]
-
-- id: snavs
-  name: S-NAVs
-  category: 医療 / ユーティリティ
-  base: 無線機
-  summary: 財団が作成したサイト内マップ。迷子対策用のナビゲーション端末。
-  effect: Tキーで投げて使用すると、電池を消費して効果範囲内のユニークな部屋までの距離を表示する。SCP-914で強化可能。
-  notes:
-    - S-Nav 300 / 310 / Ultimateなどの派生がある。
-  tags: [snav, navigation]
-
-- id: scpcb-batteries
-  name: SCP:CB Batteries
-  category: 医療 / ユーティリティ
-  base: 医療キット
-  summary: NVG、S-Nav、Radioなどを充電できるSCP:CB風バッテリー群。
-  effect: 9V Batteryはドロップで対象を切り替え、使用すると対象を満充電にする。18V Batteryは電圧不一致で充電不可、Strange Batteryは危険。
-  notes:
-    - FlashlightをSCP-914のVery Fineに通すと9V Batteryが出ることがある。
-    - 9VをSCP-914で強化すると18VやStrange Batteryへ変化する。
-  tags: [battery, snav, nvg, scp914]
-
-- id: class-x-memory
-  name: Class-X 記憶補強剤
-  category: 医療 / ユーティリティ
-  base: SCP-500
-  version: v1.7.4.0
-  summary: 反ミームの影響を一時的に無効化する記憶補強剤。
-  effect: クラスが高いほど効果時間等は良いが、安全性は保証されていない。
-  tags: [antimeme, medical]
-
-- id: class-z-memory
-  name: Class-Z 記憶補強剤
-  category: 医療 / ユーティリティ
-  base: SCP-500
-  version: v1.7.4.0
-  summary: 反ミームの影響を一時的に無効化する上位寄りの記憶補強剤。
-  effect: Class-Xより強いが安全性に注意。
-  tags: [antimeme, medical]
-
-- id: copi-cola
-  name: Copi-Cola
-  category: 医療 / ユーティリティ
-  base: SCP-207
-  version: v1.9.0.0
-  summary: 「スッカリ冴える コピ・コーラ」上層カフェテリアに置かれている炭酸飲料。
-  effect: 使用するとSCP-207の効果が消え、AHP25と10秒間の火力上昇、短時間の自然治癒を得る。
-  tags: [medical, ahp, cafeteria]
-
-- id: papsi-cola
-  name: Papsi Cola
-  category: 医療 / ユーティリティ
-  base: Anti SCP-207
-  version: v1.9.0.0
-  summary: 「パプシの力で生き生きと」上層カフェテリアに置かれている炭酸飲料。
-  effect: 使用するとAnti SCP-207の効果が消え、AHP25と10秒間の火力上昇、短時間の自然治癒を得る。
-  tags: [medical, ahp, cafeteria]
-
-- id: suspicious-tablet
-  name: 怪しい薬
-  category: 医療 / ユーティリティ
-  base: アドレナリン
-  version: v1.9.0.0
-  summary: 「誰でも100%安心・安全に一時的な死亡を体験することが可能です！」と謳われている薬。
-  effect: 使用すると死亡し、120秒後に同じ場所・同じロールで復活する。復活までに湧いてしまった場合は失敗する。
-  notes:
-    - SCP陣営とWarrior陣営は使用できない。
-    - SCP-914の1:1で6個のピンクキャンディ入りSCP-330、FineでクラスB-記憶処理剤、Very FineでL-SD2剤に変化する。
-  tags: [medical, anomaly, scp914]
-
-- id: class-b-memory-remove-pill
-  name: クラスB-記憶処理剤
-  category: 医療 / ユーティリティ
-  base: アドレナリン
-  version: v1.9.0.0
-  summary: ここしばらくの出来事や大きな影響を忘却することができる記憶処理剤。
-  effect: 使用すると脳震盪を15秒受ける代わりに、SCP-096のターゲットから外れる。第五教会 改宗者は元のロールへ戻れる。
-  notes:
-    - SCP-914のCoarseでSCP-500、1:1でClass-X 記憶補強剤、FineでSERUM-C、Very FineでClass-Z 記憶補強剤に変化する。
-  tags: [medical, memory, scp096, scp914]
-
-- id: lsd-pill
-  name: L-SD2剤
-  category: 医療 / ユーティリティ
-  base: アドレナリン
-  version: v1.9.0.0
-  summary: 「これはなあに？」
-  effect: 60秒間「発狂状態」に陥る。脳震盪・霧・記憶障害・窒息・活力の効果を同時に受けながら、画面全体が幻覚に侵食されていく。
-  notes:
-    - 使用キーを押しても即座には飲めない。色が段階的に強まる警告が9段表示され、最後に「肉体的および精神的苦痛を受けることに同意しますか？」と確認される。
-    - 警告は使用キーを押すたびに1段進む。5秒以内に次を押さないと1段目に戻る。同意画面まで押し切って、もう一度押すと初めて使用動作が始まる。
-    - 警告を拒否した時点でクールダウンも使用回数も消費されない。持ち替えても進行はリセットされる。
-    - 効果の実体は独立したエフェクト「発狂状態」。持続時間と強さ（1-255）を指定して単体で付与することもできる。
-    - 発狂状態のまま死亡すると、実際の死因に関係なく「自分の首を引っ掻いて死んだ」などの発狂的な死因が30種類からランダムで表示される。
-    - 服用のたびに進行パターンが7種類から抽選される。沈降 / 不意打ち / システム崩壊 / 万華鏡 / 白飛び / 合唱 で、悪化の速さ・文字の走り方・文言の系統がまるごと変わる。
-    - 画面は「溜まっていくノイズ層」「巨大メッセージ層」「跳ね回る暴走テキスト層」の3層構成。暴走テキストは斜めに走り、画面の四辺で跳ね返るたびに文言と色が変わる。
-    - ノイズ層は行ごとに横位置を持ち、ブロック / 散乱 / 斜め流し / 横スクロール / 左右分割を切り替えながら画面全体を埋める。
-    - 不定期に一瞬だけ「急拡大」「全面への氾濫」「全文字化け」「斜めの帯」「ブロックの壁」「左右分割」「暴走テキストの大量発生」「暗転」のいずれかが挟まる。
-    - フェーズが変わらない間も、閃光・暗転・難聴・SCP-1576の歪み・持ち物の消失・霧種別の切り替えがランダムに差し込まれ続ける。
-    - 文言にはプレイヤー名・他プレイヤー名・現在の部屋・体力・所持アイテム・ラウンド経過時間が差し込まれる。
-    - 発狂中に鎮痛剤・アドレナリン・SCP-500・メディキットを使うと、一瞬「治った」ように全部消えたあと、より速く悪い進行パターンで再発する。持続時間も延長される。
-    - 再発時のパターンは薬ごとに固定。鎮痛剤→白飛び、アドレナリン→システム崩壊、SCP-500→専用の「再発」パターン、メディキット→不意打ち。
-    - L-SD2剤自体がアドレナリンベースなので、発狂中に重ねて飲むとアドレナリン扱いで悪化する。
-    - 中盤以降はSCP-106の視界演出、沈み込みの視界と足音が乗る（移動速度への影響は無し）。
-    - 効果中はSCP-513の対象になる。
-  tags: [medical, anomaly, scp914]
-
-- id: cua-spykit
-  name: CUI式スパイキット
-  category: 医療 / ユーティリティ
-  base: Site-02カード
-  version: v1.7.4.0
-  summary: TキーとIキーで見た目をDクラス / カオス・インサージェンシーに変装できる道具。
-  notes:
-    - ロール名は変わらないため、近づかれるとバレる点に注意。
-  tags: [spy, chaos]
-
-- id: toolbox
-  name: Toolbox
-  category: 医療 / ユーティリティ
-  base: コイン
-  version: v1.7.5.6
-  summary: 施設エンジニアが使う整備点検用ツールキット。
-  effect: Tキーでモードを切り替え、ドア破壊/修理、発電機こじ開け、整備用ロックダウンを行える。
-  tags: [engineer, utility]
-
-- id: scp-513
-  name: SCP-513
-  category: アノマリー / 特殊
-  base: コイン
-  version: v1.7.5.6
-  summary: 鳴らすと視線を感じるようになる異常なカウベル。使用後、別の重収容区画に再出現する。
-  tags: [scp, anomaly]
-
-- id: bloodyknife
-  name: Bloodyknife
-  category: アノマリー / 特殊
-  base: SCP-1509
-  summary: Bloodfiendが持つ血塗られたナイフ。SCP-1509として扱われるが、復活効果は無効。
-  effect: 攻撃ダメージは20。命中した相手に15秒の出血を付与する。
-  tags: [weapon, bloodfiend, bleeding]
-
-- id: throwable-scp244
-  name: SCP-244 (投擲)
-  category: アノマリー / 特殊
-  base: フラッシュバン
-  version: v1.7.5.6
-  summary: 投擲できるよう調整されたSCP-244。
-  effect: 投げてしばらくすると壺が割れる。
-  tags: [scp, throwable]
-
-- id: infantry-armor
-  name: InfantryArmor
-  category: 防具
-  base: 戦闘アーマー
-  summary: 大規模部隊の歩兵に使われる戦闘アーマー。
-  effect: 弾薬容量、スタミナ消費、防御力が向上している。
-  tags: [armor]
-
-- id: vip-armor
-  name: VipArmor
-  category: 防具
-  base: 重装アーマー
-  summary: 要人の命を守るため、防護に特化したアーマー。
-  effect: 全身100%防御、弾薬容量増加、ヒュームシールド50付与。
-  tags: [armor]
-
-- id: hid-turret
-  name: H.I.D Turret
-  category: 武器
-  base: Micro H.I.D.
-  summary: 小チャージのみを無限発射できるMicroHID派生。
-  stats: MicroHIDの小チャージ相当。壊れると通常の破損性能になる。
-  tags: [weapon, hid]
-
-- id: mtf-n7-sledge
-  name: MTF-N7-BR "Sledge"
-  category: 武器
-  base: E-11-SR
-  summary: Nu-7 Commanderが使用するバトルライフル。一発が重い。
-  stats: ダメージ32、装弾数30。SCPへのダメージ×1.15。
-  tags: [weapon, mtf, nu7]
-
-- id: mtf-n7-maul
-  name: MTF-N7-SG "Maul"
-  category: 武器
-  base: ショットガン
-  summary: Nu-7 Strikerが使用する近接制圧用ショットガン。
-  stats: 性能は素体準拠。SCPへのダメージ×1.15。
-  tags: [weapon, mtf, nu7]
-
-- id: n7-tongs
-  name: N7-G "Tongs"
-  category: 武器
-  base: 高性能手榴弾
-  summary: 瞬時に硬化する粘着フォームを撒き散らすNu-7の制圧弾。Nu-7 Commanderが1個だけ持つ。
-  effect: 起爆1秒。範囲内のSCP（SCP-049-2を除く）を3秒間30%減速させる。爆発ダメージはない。
-  tags: [weapon, nu7]
+# カスタムアイテム。category ごとに見出しになり、書いた順に並ぶ。
+# where は入手方法。所持している役職を変えたら roles.yml と一緒に直す。
 
 - id: fsp-18
   name: FSP-18
   category: 武器
   base: FSP-9
-  version: v1.9.0.1
-  summary: 財団が開発したFSP-9の改良版。反動制御に優れ、主に上級警備隊へ配備されている。Security ChiefやSecurity Team Guardが使用する。
-  stats: ダメージ27、装弾数42。素体より反動が小さい。
+  version: v2.0 変更
+  summary: FSP-9をもとに、貫通力と装弾数を高めた短機関銃。
+  where: Security Chief、Nu-7 Bulwark、九尾狐 Recon
+  stats: ダメージ22、装弾数36、貫通25%
   tags: [weapon, guard]
 
-- id: goc-railgun
-  name: GOC Railgun
+- id: project-90
+  name: Project 90
   category: 武器
-  base: 3-X Particle Disruptor
-  summary: ホワイトスーツ主砲を歩兵用に改造したGOC兵装。
-  effect: 命中地点にグレネード1個分の爆発を発生させ、対象に2000ダメージを与える。3発モードでは合計6000ダメージ。1発のみ使用可能。
-  tags: [weapon, goc]
-
-- id: multipurpose-grenade
-  name: 多目的グレネード
-  category: 武器
-  base: 高性能手榴弾
-  summary: マスターキーカード兼清掃用として扱われる、人体等には無害とされるグレネード。
-  effect: 汚物清掃に使用。人体には無害なグレネード。
-  notes:
-    - 製造工場の問題で不良品が紛れ込んでいるという噂がある。
-  tags: [weapon, janitor]
+  base: Crossvec
+  version: v2.0 変更
+  summary: かつて機動部隊で使われていた型落ちの短機関銃。専用の発砲音とリロード音が付いている。
+  where: Supply Manager、九尾狐 Cadet
+  stats: ダメージ20、装弾数50、貫通22%
+  tags: [weapon, guard]
 
 - id: frmg-x
   name: FRMG-X
   category: 武器
-  base: FRMG-0
-  summary: Nine-tailed Fox GENERALが使用する新型マシンガン。
-  stats: ダメージ65、弾数150。
-  tags: [weapon, ntf]
-
-- id: mtf-n7-anvil
-  name: MTF-N7-SAW "Anvil"
-  category: 武器
-  base: FRMG-0
-  summary: Nu-7 Marshalが使用する分隊支援火器。一発は控えめだが大容量の弾倉で戦線を支える。
-  stats: ダメージ24、装弾数100。
-  tags: [weapon, mtf, nu7]
-
-- id: logicer-super
-  name: LOGICER SUPER
-  category: 武器
-  base: Logicer
-  summary: CHAOS COMMANDOが使用する大容量マシンガン。
-  stats: ダメージ50、弾数255。
-  tags: [weapon, chaos]
-
-- id: tactical-revolver
-  name: Tactical Revolver
-  category: 武器
-  base: リボルバー
-  version: v1.7.4.0
-  summary: ヘッドショット時に相手へ多少の毒を与える特殊リボルバー。
-  tags: [weapon, revolver]
-
-- id: schwarzschild-quasar
-  name: Schwarzschild Quasar
-  category: 武器
-  base: Jailbird
-  version: v1.7.5.6
-  summary: Project関連の一つで、内部の重力装置により疑似ブラックホールを生成できる。
-  tags: [weapon, anomaly]
-
-- id: schwarzschild-railbreaker
-  name: Schwarzschild Railbreaker
-  category: 武器
-  base: Jailbird / Particle Disruptor
-  version: v1.7.5.6
-  summary: Schwarzschild QuasarをSCP-914で魔改造した複合武器。
-  effect: キー設定のモード切替キーでQuasarとEMR-01を切り替えて使える。
-  tags: [weapon, hybrid]
-
-- id: capybara-missile
-  name: XXX-CAPYBARA-XXX
-  category: 武器
-  base: COM-18
-  version: v1.7.5.6
-  summary: SCP-914によって生み出された謎の武器。高エネルギーのカピバラを発射する。
-  tags: [weapon, joke]
-
-- id: mtf-e11-ar
-  name: MTF-E11-AR
-  category: 武器
-  base: E-11-SR
-  version: v1.8.0.0
-  summary: 財団機動部隊が保有する対物ライフル。
-  effect: コンクリート製の物などに当てると威力が倍増する。
+  base: FR-MG-0
+  version: v2.0 変更
+  summary: 最新式のFR-MG-0。全体的に強化されている。
+  where: 九尾狐 General、Eta-10 Purify、Omega-7 Warden
+  stats: ダメージ28、装弾数80
   tags: [weapon, mtf]
-
-- id: xe11k-mr
-  name: XE-11K MR
-  category: 武器
-  base: E-11-SR / FRMG-0
-  summary: E-11をベースに通常ライフルと弾倉式グレネードランチャーを組み合わせた複合小銃。
-  effect: モード切替で通常ライフルとGL Modeを切り替える。GL Modeは命中時に小爆発を発生させ、発射後に短いクールダウンが入る。
-  tags: [weapon, mtf, hybrid]
-
-- id: sl-8g
-  name: SL-8G
-  category: 武器
-  base: FRMG-0
-  version: v1.8.0.0
-  summary: カオス・インサージェンシーが保有するスナイパーライフル。
-  effect: 素早くリロードを繰り返し敵を制圧する。
-  tags: [weapon, chaos, sniper]
-
-- id: disarmer-rifle
-  name: Disarmer Rifle
-  category: 武器
-  base: E-11-SR
-  version: v1.8.0.0
-  summary: ハンマーダウンが保有する制圧用スナイパーライフル。
-  effect: 命中した相手に拘束具を取り付ける。
-  tags: [weapon, nu7, restraint]
-
-- id: aqua-blaster
-  name: アクア・ブラスター
-  category: 武器
-  base: COM-18
-  version: v1.9.0.0
-  summary: 夏祭りの水鉄砲を魔改造した一品。WATER WARRIORが所持する。
-  stats: ダメージ14、マガジン20発。
-  effect: 命中した相手を10秒間SinkHoleへ引きずり込み、6秒間の鈍足を与える。
-  notes:
-    - SCP-914のFineでハイドロ・キャノンに変化する。
-  tags: [weapon, water, warrior]
-
-- id: hydro-cannon
-  name: ハイドロ・キャノン
-  category: 武器
-  base: FRMG-0
-  version: v1.9.0.0
-  summary: 水鉄砲を悪魔改造した高圧放水砲。WATER WARRIORが所持する。
-  stats: ダメージ6、マガジン40発。
-  effect: 直撃した敵対プレイヤーを撃った方向へ吹き飛ばし、14秒間SinkHoleへ引きずり込む。
-  notes:
-    - SCP-914のCoarseでアクア・ブラスターに戻る。
-  tags: [weapon, water, warrior]
-
-- id: spear
-  name: 槍
-  category: 武器
-  base: Jailbird
-  version: v1.9.0.0
-  summary: SCP-076が持つ槍。
-  stats: 攻撃ダメージは常に50。
-  tags: [weapon, scp076]
-
-- id: battle-axe
-  name: バトルアックス
-  category: 武器
-  base: Jailbird
-  version: v1.9.0.0
-  summary: SCP-076がアビリティ「武器の錬成」で作り出す斧。
-  stats: 攻撃ダメージは常に200。
-  notes:
-    - 一度振ると5秒間は振り直せない。
-  tags: [weapon, scp076]
-
-- id: throw-knife
-  name: 投げナイフ
-  category: 武器
-  base: SCP-1509
-  version: v1.9.0.0
-  summary: SCP-076がアビリティ「武器の錬成」で作り出す投擲用ナイフ。
-  effect: 攻撃すると前方へナイフを投げ、命中した非SCPに50ダメージと15秒の出血を与える。使用すると消滅する。
-  notes:
-    - SCP-1509としての復活効果は無効化されている。
-  tags: [weapon, scp076, throwable]
-
-- id: pandra-breaker
-  name: Pandra Breaker - アベル爆破スイッチ
-  category: 医療 / ユーティリティ
-  base: 無線機
-  version: v1.9.0.0
-  summary: SCP-076の抑制装置を起爆するためのスイッチ。MTF Omega-7 Wardenが所持する。
-  effect: 投げる操作で起爆する。反逆状態のSCP-076がいる場合のみ成功し、対象を爆死させる。
-  notes:
-    - 起爆に成功すると60秒のクールダウンに入る。
-    - SCP-076が反逆状態でない場合、または存在しない場合は何も起こらない。
-  tags: [utility, scp076, omega7]
-
-
-- id: anti-meme-goggle
-  name: 反ミームゴーグル
-  category: 医療 / ユーティリティ
-  base: SCP-1344
-  summary: 反ミーム的影響を遮断する財団装備。
-  effect: SCP-3005への攻撃が通るようになる。
-  tags: [antimeme, equipment]
-
-- id: cane-of-the-stars
-  name: Cane of the Stars
-  category: アノマリー / 特殊
-  base: Jailbird
-  summary: 第五教会の案内人が持つ杖。殴った対象へ第五主義思想を流し込み、改宗させる。
-  tags: [fifthist, weapon]
-
-- id: cloak-generator
-  name: 外套ジェネレータ
-  category: 医療 / ユーティリティ
-  base: SCP-268
-  summary: ホワイトスーツが持つ透明化装置。使用すると透明・非透明を切り替えられる。
-  tags: [goc, stealth]
-
-- id: flashbang-e
-  name: Flashbang-E
-  category: 武器
-  base: フラッシュバン
-  summary: SCPオブジェクトにのみ作用するよう改良されたフラッシュバン。
-  tags: [weapon, antimeme]
-
-- id: goc-recruit-paper
-  name: UNGOC一般工作員セット
-  category: 医療 / ユーティリティ
-  base: 医療キット
-  summary: 一般工作員一人分の装備が入ったセット。使用するとGOC工作員を一人増やせる。
-  tags: [goc, recruit]
 
 - id: anomaly-detainer
   name: XE-11 ANOMALY DETAINER
   category: 武器
-  base: E-11-SR
-  summary: 被弾したSCPに強力な鈍足を付与する試作対異常兵装。
+  base: MTF-E11-SR
+  summary: 当たったSCPの足を止める試作兵装。
+  where: 九尾狐 Containment Specialist
+  stats: ダメージ20、装弾数5
+  effect: 当たったSCPを7秒間、35%減速させる。
+  notes:
+    - アタッチメントは変更できない。
+  tags: [weapon, mtf, anti-scp]
+
+- id: mtf-e11-ar
+  name: M-82-APR
+  category: 武器
+  base: MTF-E11-SR
+  summary: 九尾狐が持つ対物ライフル。コンクリート製の相手によく効く。
+  where: 九尾狐 Containment Specialist
+  stats: ダメージ35、装弾数30
+  effect: 1発撃つごとに弾薬を30発使う。ヘッドショットで30ダメージ追加。SCP-173へのダメージは2.5倍になる。
+  notes:
+    - アタッチメントは変更できない。
+  tags: [weapon, mtf, anti-scp, scp173]
+
+- id: disarmer-rifle
+  name: Disarmer Rifle
+  category: 武器
+  base: MTF-E11-SR
+  summary: 当てた人間をその場で拘束するライフル。
+  where: 九尾狐 Lieutenant
+  stats: ダメージ1、装弾数1
+  effect: 命中した人間に手錠をかける。SCPには効かない。
+  notes:
+    - 自分ではリロードできない。撃ってから20秒後に自動で装填される。
   tags: [weapon, mtf, restraint]
 
-- id: com-77
-  name: COM-77
+- id: mtf-n7-sledge
+  name: MTF-N7-BR "Sledge"
   category: 武器
-  base: COM-18
-  summary: COM-18をベースにした7発装填の特殊拳銃。1発の威力が高く、リロードしやすい。
-  tags: [weapon]
+  base: MTF-E11-SR
+  version: v2.0 新規
+  summary: Nu-7指揮官のバトルライフル。一発が重い。
+  where: Nu-7 Commander
+  stats: ダメージ32、装弾数30
+  effect: SCPへのダメージが1.15倍（SCP-049-2を除く）。
+  tags: [weapon, mtf, nu7, anti-scp]
 
-- id: goc-emr-x1
-  name: GOC戦略兵装 EMR-X1
+- id: mtf-n7-maul
+  name: MTF-N7-SG "Maul"
   category: 武器
-  base: 3-X Particle Disruptor
-  summary: GOCのホワイトスーツ用主砲を歩兵運用向けに再設計した電磁加速兵装。
-  tags: [weapon, goc, railgun]
+  base: ショットガン
+  version: v2.0 新規
+  summary: Nu-7の近接制圧用ショットガン。
+  where: Nu-7 Striker
+  stats: 元のショットガンと同じ
+  effect: SCPへのダメージが1.15倍（SCP-049-2を除く）。
+  tags: [weapon, mtf, nu7, anti-scp]
 
-- id: goc-emr-01
-  name: GOC戦略兵装 EMR-01
+- id: mtf-n7-anvil
+  name: MTF-N7-SAW "Anvil"
   category: 武器
-  base: 3-X Particle Disruptor
-  summary: 世界オカルト連合が正式採用した戦略級電磁加速兵装。
-  tags: [weapon, goc, railgun]
+  base: FR-MG-0
+  version: v2.0 新規
+  summary: Nu-7の戦線を支える分隊支援火器。一発は控えめだが、弾倉がとても大きい。
+  where: Nu-7 Marshal
+  stats: ダメージ24、装弾数100
+  tags: [weapon, mtf, nu7]
 
-- id: goc-hid-omega
-  name: GOC高出力指向性電磁照射兵装《HID-Ω》
+- id: logicer-super
+  name: Super Logicer
   category: 武器
-  base: Micro H.I.D.
-  summary: 財団製Micro H.I.D.をGOCが大幅改修した高出力モデル。
-  tags: [weapon, goc, hid]
+  base: Logicer
+  version: v2.0 変更
+  summary: 給弾機構と銃身を強化したLogicer。
+  where: Chaos Commando
+  stats: ダメージ25、装弾数150
+  tags: [weapon, chaos]
 
-- id: project-90
-  name: Project-90
+- id: sl-8g
+  name: SL-8 DMR
   category: 武器
-  base: CROSSVEC
-  version: v1.9.0.1
-  summary: 昔ながらの安定した撃ち心地を重視した特殊CROSSVEC。九尾狐 士官候補生が装備する。
-  stats: ダメージ38、装弾数50。
-  effect: 発砲・空撃ち・リロード・サプレッサー射撃に専用の音が設定されている。
-  tags: [weapon]
-
-- id: revolver-x
-  name: Revolver-X
-  category: 武器
-  base: リボルバー
-  summary: ある博士の特注品とされる強化リボルバー。
-  tags: [weapon, revolver]
-
-- id: recoil-ramp-revolver
-  name: Recoil Ramp Revolver
-  category: 管理者 / デバッグ
-  base: リボルバー
-  summary: 発射するたびにリコイル値を増減させるテスト用リボルバー。
-  effect: モード切替でAll、AnimationTime、ZAxis、FovKick、UpKick、SideKickの増減方向を選べる。
-  tags: [weapon, revolver, debug]
-
-- id: gun-sound-testbench
-  name: Gun Sound Testbench
-  category: 管理者 / デバッグ
-  version: v1.9.0.1
-  summary: モード切替で全銃器を巡回し、鳴った音のクリップ名と種類をログへ出す採取用アイテム。
-  effect: 音の差し替えは行わないため、バニラ音を聞きながら発砲・空撃ち・リロード・アンロードのクリップを収集できる。
-  tags: [weapon, debug, sound]
-
-- id: scp-7381
-  name: SCP-7381
-  category: 武器
-  base: 3-X Particle Disruptor
-  summary: 3-X Particle Disruptorを大型化した特殊兵装。低威力のエネルギー弾を長時間撃ち続けられる。
-  tags: [weapon]
+  base: FR-MG-0
+  version: v2.0 変更
+  summary: 貫通力の高い消音ライフル。弾は少ないが、頭に当てれば大ダメージになる。
+  where: Chaos Sniper
+  stats: ダメージ36、装弾数5、貫通75%
+  effect: ヘッドショットで20ダメージ追加。
+  notes:
+    - アタッチメントは変更できない。
+  tags: [weapon, chaos, sniper]
 
 - id: suppressiver
   name: Suppressiver
   category: 武器
   base: FSP-9
-  version: v1.9.0.1
-  summary: カオスが開発した工作員向けの特殊なサブマシンガン。消音性能に優れる一方、安定性はイマイチ。
-  stats: ダメージ30、装弾数42。
-  effect: 射撃時に妨害電波とノイズを発する専用の発砲音が鳴り、射撃音の捕捉を妨害する。
+  version: v2.0 変更
+  summary: 静かに撃てるカオス製の短機関銃。専用の発砲音が付いている。
+  where: Chaos Signal、Chaos Undercover Agent
+  stats: ダメージ22、装弾数36、貫通25%
   notes:
-    - ドットサイト、サプレッサー、弾数カウンター、収納ストックで固定されており、アタッチメントは変更できない。
+    - アタッチメントは変更できない。
   tags: [weapon, chaos]
 
-- id: hid-continuous-model
-  name: MicroHID-C（連続運用モデル）
+- id: tactical-revolver
+  name: Tactical Revolver
   category: 武器
-  base: Micro H.I.D.
-  summary: 財団が運用する低出力型Micro H.I.D.改修モデル。継続使用に向く。
-  tags: [weapon, hid]
+  base: .44 リボルバー
+  version: v2.0 変更
+  summary: 戦術仕様に調整された大口径リボルバー。
+  where: Chaos Tactical Unit
+  stats: ダメージ52、装弾数6
+  effect: ヘッドショットで6秒間の脳震盪を与える。リロードすると10秒間、銃の扱いが良くなる。
+  tags: [weapon, chaos, revolver]
 
-- id: unknown-keycard
-  name: 正体不明のキーカード
-  category: キーカード / アクセスデバイス
-  base: 地上アクセスパス
-  summary: 正体不明のキーカード。通常のアクセスパスとは異なる用途を持つ可能性がある。
-  tags: [keycard, mystery]
+- id: goc-emr-x1
+  name: GOC戦略兵装 EMR-X1
+  category: 武器
+  base: 3-X 粒子破壊銃
+  summary: GOCのホワイトスーツ用主砲を、歩兵向けに作り直した電磁加速兵装。1発しか撃てない。
+  where: 中層 Project 108の奥
+  stats: 最大6000ダメージ、装弾数1
+  tags: [weapon, goc, railgun]
 
-- id: chaos-intruder-device
-  name: カオス侵入兵アクセスデバイス
-  category: キーカード / アクセスデバイス
-  base: カオス・インサージェンシーアクセスデバイス
-  permission: 収容1 / 武器2 / 管理1
-  version: v1.9.0.1
-  summary: カオス侵入部隊用のアクセスデバイス。v1.9.0.1で武器庫レベル2に対応した。
-  tags: [keycard, chaos]
+- id: cooling-gas-grenade
+  name: 強化冷却ガスグレネード
+  category: 投擲物
+  base: 閃光手榴弾
+  version: v2.0 新規
+  summary: ぶつかった場所に冷却霧を広げるグレネード。
+  where: 上層武器庫のケージ、中層武器庫の入口
+  effect: 20秒間、霧を出し続ける。直撃したSCP-049、SCP-049-2、SCP-939、SCP-3114は50秒間、極度に冷やされる。
+  tags: [grenade, anti-scp]
 
-- id: mysterious-keycard
-  name: なぞのキーカード
-  category: キーカード / アクセスデバイス
-  base: キーカード
-  summary: 死体が持っていたと思われる謎のカード。
-  tags: [keycard, mystery]
-
-- id: site-director-keycard
-  name: 施設管理長キーカード
-  category: キーカード / アクセスデバイス
-  base: 管理職員カード
-  permission: 収容3 / 武器3 / 管理3
-  summary: 施設管理長用の管理カード。ほぼ全てのエリアにアクセスできる。
-  tags: [keycard, management]
-
-- id: head-researcher-keycard
-  name: 主席研究員キーカード
-  category: キーカード / アクセスデバイス
-  base: カスタムキーカード
-  permission: 収容3 / 武器1 / チェックポイント / インターコム
-  summary: サイト-02の高位研究員に配布されるキーカード。反ミーム部門職員などが所持する。
-  tags: [keycard, scientist, antimeme]
-
-- id: site-navigator-keycard
-  name: 施設ナビゲーターキーカード
-  category: キーカード / アクセスデバイス
-  base: キーカード
-  summary: S-NAV担当職員に支給されるキーカード。
-  tags: [keycard, scientist]
-
-- id: supply-manager-keycard
-  name: 供給管理官キーカード
-  category: キーカード / アクセスデバイス
-  base: 管理職員カード
-  summary: サイト-02の供給管理課職員が持つキーカード。
-  tags: [keycard, guard]
-
-- id: surveillance-keycard
-  name: 監視課職員キーカード
-  category: キーカード / アクセスデバイス
-  base: キーカード
-  summary: 監視担当職員に支給されるキーカード。
-  tags: [keycard, scientist]
-
-- id: fifthist-mindblaster-item
-  name: 第五思壊線
-  category: アノマリー / 特殊
-  base: 特殊キーカード
-  version: v1.9.0.0
-  summary: 非常に第五的な光を発射し、当たった相手の思考を破壊するアイテム。第五教会 思壊師が所持する。
-  effect: 投げる操作で前方へ第五的な光を撃ち出す。命中した相手は火傷・脳震盪・窒息を15秒受け、ダメージを負う。
+- id: decontam-gas-grenade
+  name: 劣化除染ガスグレネード
+  category: 投擲物
+  base: 高出力グレネード
+  version: v2.0 新規
+  summary: 除染ガスを撒くグレネード。爆発そのものの威力は低い。
+  where: 上層武器庫のケージ（2個）
+  effect: 半径6m以内のSCP、Dクラス、研究員を5秒間除染する。効き目は本物の3割。
   notes:
-    - 発射後はチャージ状態になり、カード表示が「CHARGING」へ変わる。チャージ中は再発射できない。
-    - チャージが完了すると自動で発射可能状態へ戻る。
-  tags: [fifthist, weapon, mindblaster]
+    - 機動部隊、警備員、カオスはガスマスクで防げる。
+  tags: [grenade, anti-scp, decontamination]
 
-- id: master-card
-  name: MasterCard
-  category: キーカード / アクセスデバイス
-  base: カード
-  summary: 何にも使えないように見えるカード。SCP-914では特殊な変換ルートを持つ。
-  tags: [keycard, joke, scp914]
+- id: lavender-oil
+  name: ラベンダーの精油
+  category: 投擲物
+  base: 閃光手榴弾
+  version: v2.0 新規
+  summary: SCP-049を落ち着かせる香り。浴びせ続けると再収容できる。
+  where: 上層武器庫のケージ
+  effect: 落ちた場所に12秒間、半径4mの香りを残す。中にいるSCP-049は減速し、鎮静度が上がる。100%になると再収容される。
+  notes:
+    - 直撃させると鎮静度が一気に30%上がる。
+    - 香りから離れて5秒たつと、鎮静度は少しずつ下がる。
+  tags: [grenade, anti-scp, scp049]
+
+- id: n7-tongs
+  name: N7-G "Tongs"
+  category: 投擲物
+  base: 高出力グレネード
+  version: v2.0 新規
+  summary: すぐに固まる粘着フォームを撒くNu-7の制圧弾。
+  where: Nu-7 Commander
+  effect: 範囲内のSCPを3秒間、30%減速させる（SCP-049-2を除く）。爆発ダメージはない。
+  tags: [grenade, mtf, nu7, anti-scp]
 
 - id: neutralize-grenade
   name: 対反ミーム無力化グレネード
-  category: 武器
-  base: 高性能手榴弾
-  summary: 反ミーム存在および影響を受けた者を一時的に無力化し、ダメージを与える。
-  tags: [weapon, antimeme]
+  category: 投擲物
+  base: 高出力グレネード
+  summary: 反ミーム存在とその仲間だけに効くグレネード。
+  where: Eta-10 Purify、Neutralitist、Gears
+  effect: 第五教会に25、SCP-3005に5000のダメージを与え、20秒間動きを鈍らせる。それ以外の人には効かない。
+  tags: [grenade, antimeme, eta10]
 
-- id: nvg-normal
-  name: ナイトビジョンゴーグル
-  category: 医療 / ユーティリティ
-  base: 暗視ゴーグル
-  summary: 遠くや暗い場所を見やすくする暗視ゴーグル。使用中は電池を消費する。
-  tags: [nvg, equipment]
+- id: multipurpose-grenade
+  name: 訓練用グレネード
+  category: 投擲物
+  base: 高出力グレネード
+  summary: 演習用のダミー手榴弾。人に害はないが、ごく稀に実弾が混ざっている。
+  where: 用務員（6個）、Chamber Guard、Chaos Penal
+  effect: 爆風でSCP-173の汚物を掃除できる。11回に1回は本物として爆発する。
+  tags: [grenade, janitor]
 
-- id: nvg-blue
-  name: ナイトビジョンゴーグル - 青
-  category: 医療 / ユーティリティ
-  base: 暗視ゴーグル
-  summary: 視界補助に加え、周囲の情報も確認しやすい青色モデル。使用中は電池を消費する。
-  tags: [nvg, equipment]
+- id: spear
+  name: 槍
+  category: 近接武器
+  base: Jailbird
+  summary: SCP-076が作り出す槍。
+  where: SCP-076
+  stats: ダメージ50
+  tags: [melee, scp076]
 
-- id: nvg-red
-  name: ナイトビジョンゴーグル - 赤
-  category: 医療 / ユーティリティ
-  base: 暗視ゴーグル
-  summary: 電池を消費せずに暗所視界を補助する赤色モデル。
-  tags: [nvg, equipment]
+- id: battle-axe
+  name: バトルアックス
+  category: 近接武器
+  base: Jailbird
+  version: v2.0 変更
+  summary: 一撃で重傷を与える巨大な斧。
+  where: SCP-076のアビリティ「武器生成」
+  stats: ダメージ140、攻撃間隔4秒
+  tags: [melee, scp076]
 
-- id: omega-warhead-access-pass
-  name: OMEGA WARHEADアクセスパス
-  category: キーカード / アクセスデバイス
-  base: 地上アクセスパス
-  summary: OMEGA WARHEADサイロへアクセスできる使い捨てカード。
+- id: throw-knife
+  name: 投げナイフ
+  category: 近接武器
+  base: SCP-1509
+  summary: 攻撃操作で前へ投げるナイフ。投げると無くなる。
+  where: SCP-076のアビリティ「武器生成」
+  stats: ダメージ50、射程25m
+  effect: 当たった敵に12秒間の出血を与える。壁に当たると止まる。
   notes:
-    - ゲート解放に使うと本来の目的に使えなくなるため注意。
-  tags: [keycard, omega]
+    - SCP-1509の蘇生効果は無い。
+  tags: [melee, scp076, throwable]
 
-- id: playing-card
-  name: Playing Card
-  category: キーカード / アクセスデバイス
-  base: カード
-  summary: ただのトランプ。通常用途はないが、SCP-914では別カードへ変換されることがある。
-  tags: [keycard, joke, scp914]
+- id: cane-of-the-stars
+  name: Cane of the Stars
+  category: 近接武器
+  base: Jailbird
+  summary: 第五主義を頭へ直接流し込む杖。
+  where: 第五教会 案内人
+  stats: ダメージ55、突進555
+  effect: この杖で倒した相手を第五教会 改宗者に変える。
+  tags: [melee, fifthist, convert]
 
-- id: quarter
-  name: Quarter
-  category: 医療 / ユーティリティ
+- id: infantry-armor
+  name: 歩兵用コンバットアーマー
+  category: 防具
+  base: 戦闘アーマー
+  version: v2.0 変更
+  summary: 動きやすさと防御力を両立した強化アーマー。
+  where: Security Chief、Supply Manager、九尾狐 Pointman、Nu-7 Bulwark、Striker、Infantry、Eta-10 Neutralitist、Gears、Operator、Omega-7 Watcher、Chaos Tactical Unit
+  stats: 胴体70、頭部75
+  effect: 走ったときのスタミナ消費が少ない。
+  tags: [armor]
+
+- id: vip-armor
+  name: VIP重装防弾ベスト
+  category: 防具
+  base: 重量アーマー
+  version: v2.0 変更
+  summary: 重要人物のために作られた、軽くて硬い特注アーマー。
+  where: Facility Manager、Nu-7 Marshal、Nu-7 Commander、Eta-10 Purify、Omega-7 Warden、Chaos Commando
+  stats: 胴体85、頭部85
+  effect: 重量アーマーより軽い。走ったときのスタミナ消費も少なめ。
+  tags: [armor]
+
+- id: mediholder
+  name: メディホルダー
+  category: 医療
+  base: 応急処置キット
+  version: v2.0 新規
+  summary: 回復アイテムを1枠にまとめて持てるケース。
+  where: 九尾狐 General、Captain、Sergeant、Medical Specialist、Generic Specialist、Nu-7 Marshal
+  effect: 拾った鎮痛剤、応急処置キット、アドレナリン、SCP-500を3つまで自動でしまう。
+  notes:
+    - 投げる操作で中身を選び、使う操作で取り出す。
+    - 血清などのカスタムアイテムもしまえる。
+    - 取り出すにはインベントリに空きが必要。
+  tags: [medical, utility]
+
+- id: advanced-medkit
+  name: 高度救急キット
+  category: 医療
+  base: 応急処置キット
+  version: v2.0 変更
+  summary: 普通の応急処置キットより高性能な救急セット。
+  where: 九尾狐 Medical Specialist、Eta-10 Gears、Chaos Commando
+  effect: HPを85回復し、AHPを25得る。出血、脳震盪、火傷、毒も治す。
+  tags: [medical]
+
+- id: serum-c
+  name: Serum-C
+  category: 医療
+  base: アドレナリン
+  version: v2.0 変更
+  summary: 戦闘用の血清。しばらく速く、強くなる。
+  where: 九尾狐 General、Captain、Combat Specialist、Nu-7 Marshal、Eta-10 Purify、Neutralitist
+  effect: AHPを30得る。約20秒間、移動速度が15%上がり、与えるダメージと銃の扱いも良くなる。目くらましと脳震盪も治す。
+  tags: [medical, serum]
+
+- id: serum-d
+  name: Serum-D
+  category: 医療
+  base: アドレナリン
+  version: v2.0 変更
+  summary: 耐久と回復のための血清。
+  where: 九尾狐 General、Containment Specialist、Medical Specialist、Eta-10 Purify、Operator
+  effect: HPを35回復し、AHPを40得る。18秒間ダメージを受けにくくなり、しばらく自然回復する。出血、毒、火傷も治す。
+  tags: [medical, serum]
+
+- id: peanuts-killer
+  name: ピーナッツキラー-X1
+  category: 医療
+  base: 鎮痛剤
+  version: v2.0 新規
+  summary: Super Creemy Peanuts社の新製品。どれだけ恐ろしいピーナッツと出会っても、一度は首が無事でいられる。
+  where: 下層研究室 R-04（1〜4個）
+  effect: SCP-173からの致命傷を一度だけ防ぐ。防ぐとHPは1になる。
+  tags: [medical, scp173]
+
+- id: ls-d5
+  name: LS-D5
+  category: 医療
+  base: アドレナリン
+  version: v2.0 新規
+  summary: その辺に落ちていた薬を、安全にハイになれるよう改良したもの。
+  where: 第五教会 司祭
+  effect: アドレナリンの効果に加えて、視界が奇妙な霧に包まれる。
+  tags: [medical, fifthist]
+
+- id: mcb3
+  name: MCB3
+  category: 道具
+  base: 応急処置キット
+  version: v2.0 新規
+  summary: 好きな場所に置ける防壁。
+  where: 九尾狐 Combat Specialist（2つ）、Generic Specialist
+  stats: 耐久400
+  effect: 1回使うと置き場所が表示され、もう一度使うと設置する。
+  notes:
+    - 設置した壁は、近くで操作すれば誰でも片付けられる。
+  tags: [utility, cover]
+
+- id: portable-sra
+  name: 携帯型SRA
+  category: 道具
+  base: 応急処置キット
+  version: v2.0 新規
+  summary: 設置型のスクラントン現実錨。SCPのヒュームシールドを削る。
+  where: 上層武器庫のケージ（50%の確率）
+  effect: 半径8m以内のSCPのシールドを、入った瞬間に半減させる。その後も毎秒40ずつ削り、回復も止める。30秒で消える。
+  notes:
+    - 1回使うと置き場所が表示され、もう一度使うと設置する。
+    - 近くにもう1台あると置けない。
+  tags: [utility, anti-scp]
+
+- id: containment-case
+  name: 密封型展開式大型収容ケース
+  category: 道具
+  base: 応急処置キット
+  version: v2.0 新規
+  summary: SCP-096かSCP-173を、その場で再収容する大型ケース。
+  where: 上層武器庫のケージ（25%の確率）
+  effect: 怒っていないSCP-096、または3人以上に見られているSCP-173の3.5m以内で使うと、2.5秒で再収容する。
+  notes:
+    - 1回で無くなる。使っている途中で離れると失敗する。
+  tags: [utility, anti-scp, scp096, scp173]
+
+- id: toolbox
+  name: Toolbox
+  category: 道具
   base: コイン
-  summary: 25セント硬貨。通常用途はほぼないが、SCP-914変換に絡むことがある。
-  tags: [coin, scp914]
-
-- id: s41-medical-pistol
-  name: S-41 MEDICAL PISTOL
-  category: 武器
-  base: COM-18
-  summary: 命中した人間に再生効果を付与し、火傷・出血・窒息・心停止を治療する医療拳銃。SCPには効果がない。
-  tags: [weapon, medical]
+  summary: 技術者が使う工具箱。扉を壊したり直したりできる。
+  where: Engineer、九尾狐 Breacher
+  effect: 投げる操作で「作業」と「メンテナンスロック」を切り替える。使うと60秒間は次の作業ができない。
+  notes:
+    - '作業: 扉を触ると壊す。壊れた扉の近くで使うと直す。発電機を触ると鍵を開ける。'
+    - 'メンテナンスロック: 触った扉を閉めて30秒間ロックする。'
+  tags: [utility, engineer, door]
 
 - id: snav-300
   name: S-Nav 300
-  category: 医療 / ユーティリティ
+  category: 道具
   base: 無線機
-  summary: 近くのユニークな部屋を調べられるナビ端末。投げて使用する。
-  tags: [snav, navigation]
+  summary: 近くにある特別な部屋までの距離を調べる端末。
+  where: Zone Manager、Engineer、Object Observer、九尾狐 Recon
+  effect: 投げる操作で調べる。範囲は無線機の設定で30m、60m、80m、100mから選ぶ。
+  notes:
+    - 調べるたびに電池を使う。範囲が広いほど減りが早い。
+  tags: [utility, navigation]
 
 - id: snav-310
   name: S-Nav 310 Navigator
-  category: 医療 / ユーティリティ
+  category: 道具
   base: 無線機
-  summary: S-Nav 300の改良型。電池不要で、より広い範囲のユニークな部屋を調べられる。
-  tags: [snav, navigation]
+  summary: S-Nav 300の改良型。電池がいらず、見つけられる部屋も多い。
+  where: Chaos Signal
+  effect: 投げる操作で調べる。範囲は無線機の設定で30m、60m、80m、100mから選ぶ。
+  tags: [utility, navigation]
+
+- id: anti-meme-goggle
+  name: 対反ミーム・フィルターゴーグル
+  category: 道具
+  base: SCP-1344
+  version: v2.0 変更
+  summary: 反ミームの影響を遮断する財団の装備。暗い場所も見やすくなる。
+  where: Eta-10の全員
+  effect: 着けている間、SCP-3005と第五教会 司祭からダメージを受けない。第五教会とSCP-3005へのダメージが1.1倍になる。
+  notes:
+    - 電池はいらない。
+  tags: [utility, antimeme, nvg]
+
+- id: pandra-breaker
+  name: Pandora's Breaker
+  category: 道具
+  base: コイン
+  summary: SCP-076に埋め込まれた抑制装置を起爆するスイッチ。
+  where: Omega-7 Warden、Watcher
+  effect: 使うと、反逆中のSCP-076を起爆して倒す。反逆していないときは何も起きない。
+  notes:
+    - 起爆すると60秒間は再使用できない。
+  tags: [utility, scp076, omega7]
+
+- id: cua-spykit
+  name: CUA式スパイキット
+  category: 道具
+  base: カスタムキーカード
+  summary: カオスの諜報員が持つ変装セット。
+  where: Chaos Undercover Agent
+  effect: 投げる操作で変装先を選び、カードを調べる操作で変装する。選べるのはDクラス職員、研究員、変装解除。
+  notes:
+    - Chaos Undercover Agentだけが使える。
+    - 捨てる、手錠をかける、手錠をかけられると変装が解ける。
+  tags: [utility, chaos, disguise]
+
+- id: security-chief-card
+  name: Security Chief Keycard
+  category: キーカード
+  base: カスタムキーカード
+  summary: 施設警備部門の最上位カード。
+  where: Security Chief
+  permission: 収容2 / 武器3 / チェックポイント / ゲート / 放送室
+  tags: [keycard, guard]
+
+- id: supply-manager-keycard
+  name: Supply Manager Keycard
+  category: キーカード
+  base: カスタムキーカード
+  summary: 全ての武器庫を開けられる補給責任者のカード。
+  where: Supply Manager
+  permission: 武器3 / チェックポイント / 放送室
+  tags: [keycard, guard]
+
+- id: security-team-keycard
+  name: 保安部隊キーカード
+  category: キーカード
+  base: カスタムキーカード
+  version: v2.0 新規
+  summary: 緊急時に派遣される保安部隊のカード。
+  where: 九尾狐 Cadet、Security Team Guard
+  permission: 収容1 / 武器2 / チェックポイント / 放送室
+  tags: [keycard, guard]
+
+- id: emergency-force-keycard
+  name: 緊急部隊キーカード
+  category: キーカード
+  base: 地上アクセスパス
+  version: v2.0 新規
+  summary: ゲートを行き来するためだけのカード。何度でも使える。
+  where: 九尾狐 Cadet
+  permission: ゲート
+  tags: [keycard, guard]
+
+- id: chaos-intruder-device
+  name: Chaos Intruder Keycard
+  category: キーカード
+  base: カスタムキーカード
+  version: v2.0 変更
+  summary: 先遣侵入班が施設へ突入するためのカード。
+  where: Chaos Intruder
+  permission: 収容2 / 武器2 / チェックポイント / ゲート
+  tags: [keycard, chaos]
+
+- id: chaos-conscripts-card
+  name: Chaos Conscript Access Device
+  category: キーカード
+  base: カスタムキーカード
+  version: v2.0 変更
+  summary: カオスの下級兵に渡される簡易カード。
+  where: Chaos Penal、Chaos Undercover Agent
+  permission: 収容1 / 武器1 / チェックポイント
+  tags: [keycard, chaos]
+
+- id: fifthist-device
+  name: 第五教会 第五デバイス
+  category: キーカード
+  base: カスタムキーカード
+  summary: 扉やゲートを第五して侵入するためのデバイス。
+  where: 第五教会の救出師、案内人、思壊師、改宗者
+  permission: 収容3 / 武器3 / チェックポイント / ゲート / 放送室
+  tags: [keycard, fifthist]
+
+- id: fifthist-priest-device
+  name: 第五教会 司祭デバイス
+  category: キーカード
+  base: カスタムキーカード
+  summary: 第五デバイスの上位版。核弾頭にもアクセスできる。
+  where: 第五教会 司祭
+  permission: 収容3 / 武器3 / チェックポイント / ゲート / 放送室 / 核弾頭
+  tags: [keycard, fifthist]
+
+- id: scp-035-mask
+  name: SCP-035の仮面
+  category: SCP・第五教会
+  base: SCP-1344
+  version: v2.0 新規
+  summary: 笑みを浮かべた白い陶磁器の仮面。触れた人の体を乗っ取る。
+  where: 中層 SCP-035収容室（最初からSCP-035がいるラウンドを除く）、倒されたSCP-035の足元
+  effect: 拾うとその場でSCP-035になる。機動部隊だけは拾っても耐えられ、自分で使ったときだけSCP-035になる。
+  notes:
+    - 一度着けると自分では外せない。
+  tags: [scp, scp035, mask]
+
+- id: scp-513
+  name: SCP-513
+  category: SCP・第五教会
+  base: コイン
+  summary: 錆びたカウベル。鳴らすと、何かの視線を感じるようになる。
+  where: 中層 SCP-513収容室
+  effect: 鳴らした人の前に、時々不気味な人影が現れるようになる。死ぬか役職が変わるまで続く。
+  notes:
+    - 鳴らすと消えて、中層のどこかの部屋にまた現れる。
+  tags: [scp, scp513]
+
+- id: scp-1425
+  name: SCP-1425
+  category: SCP・第五教会
+  base: 応急処置キット
+  version: v2.0 変更
+  summary: 第五的な力を感じる本。使うたびに1ページ読み進む。
+  where: 下層研究室 R-04、第五教会 改宗者
+  effect: 3ページ目まで読むと第五教会 改宗者になる。5ページ目まで読むとFifthist Marionetteになる。
+  notes:
+    - 読んだページ数は本ではなく人ごとに数える。死ぬと最初からになる。
+  tags: [scp, fifthist, convert]
+
+- id: fifthist-mindblaster-item
+  name: 第五思壊線
+  category: SCP・第五教会
+  base: カスタムキーカード
+  summary: 第五的な光を撃ち出して思考を破壊するカード。
+  where: 第五教会 思壊師
+  stats: ダメージ10、再使用10秒
+  effect: 投げる操作で前方25mまで光を放つ。当たった相手は火傷、脳震盪、窒息を受ける。近いほど強い。
+  notes:
+    - 味方にも当たる。
+  tags: [fifthist, mindblaster]
+
+- id: omega-warhead-access-pass
+  name: OMEGA WARHEAD アクセスパス
+  category: いまは手に入らないもの
+  base: カスタムキーカード
+  version: v2.0 変更
+  summary: OMEGA WARHEADサイロの認証に使う使い捨てのパス。
+  where: 入手方法は未設定
+  permission: 収容3
+  effect: 2人が1枚ずつ、別々のスロットに6秒以内に使うと、起爆レバーのカバーが開く。
+  tags: [keycard, omega, warhead]
+
+- id: nvg-normal
+  name: ナイトビジョンゴーグル
+  category: いまは手に入らないもの
+  base: SCP-1344
+  summary: 暗い場所や遠くを見やすくするゴーグル。電池を使う。
+  where: 入手方法は未設定
+  effect: 着けている間、電池が減り続ける。切れると真っ暗になる。
+  tags: [nvg]
+
+- id: nvg-blue
+  name: ナイトビジョンゴーグル - 青
+  category: いまは手に入らないもの
+  base: SCP-1344
+  summary: 周りの生き物も見える高性能モデル。電池の減りが早い。
+  where: 入手方法は未設定
+  tags: [nvg]
+
+- id: nvg-red
+  name: ナイトビジョンゴーグル - 赤
+  category: いまは手に入らないもの
+  base: SCP-1344
+  summary: 電池がいらないモデル。
+  where: 入手方法は未設定
+  tags: [nvg]
+
+- id: scpcb-batteries
+  name: 9V / 18V / Strange Battery
+  category: いまは手に入らないもの
+  base: 応急処置キット
+  summary: 暗視ゴーグル、S-Nav 300、無線機を充電する電池。当たりは9Vだけ。
+  where: 入手方法は未設定
+  effect: 9Vは選んだ機器を満充電にする。18Vは電圧が合わず使えない。Strange Batteryは拾った人を感電死させる。
+  tags: [battery]
 
 - id: snav-ultimate
   name: S-Nav Ultimate
-  category: 医療 / ユーティリティ
+  category: いまは手に入らないもの
   base: 無線機
-  summary: SCP-914によって強化されたS-Nav。電池不要でマップ範囲が大幅に広がり、SCP情報も得られる。
-  tags: [snav, navigation, scp914]
+  summary: S-Navの最上位モデル。部屋だけでなくSCPの位置も分かる。
+  where: 入手方法は未設定
+  tags: [utility, navigation]
 
-- id: scp-148
-  name: SCP-148
-  category: アノマリー / 特殊
-  base: SCP-1509
-  summary: プロメテウス研究所製の精神遮断合金剣。SCP特効ダメージとテレパシー防御を持つ。
+- id: flashbang-e
+  name: Flashbang-E
+  category: いまは手に入らないもの
+  base: 閃光手榴弾
+  summary: SCPにだけ効くように改良された閃光手榴弾。
+  where: 入手方法は未設定
+  tags: [grenade, anti-scp]
+
+- id: medicine
+  name: 注射器型メディキット
+  category: いまは手に入らないもの
+  base: アドレナリン
+  summary: 血清をもとにした即効性の医療薬。
+  where: 入手方法は未設定
+  effect: HPを75回復し、AHPを60得る。アドレナリンの効果もある。
+  tags: [medical]
+
+- id: copi-cola
+  name: Copi-Cola
+  category: いまは手に入らないもの
+  base: SCP-207
+  summary: 「スッカリ冴える コピ・コーラ」
+  where: 入手方法は未設定
+  effect: SCP-207の効果を消し、AHPを25得る。10秒間、与えるダメージが大きく上がる。
+  tags: [medical, drink]
+
+- id: papsi-cola
+  name: Papsi Cola
+  category: いまは手に入らないもの
+  base: アンチコーラ
+  summary: 「パプシの力で生き生きと」
+  where: 入手方法は未設定
+  effect: アンチコーラの効果を消し、AHPを25得る。10秒間、与えるダメージが大きく上がる。
+  tags: [medical, drink]
+
+- id: suspicious-tablet
+  name: 怪しい薬
+  category: いまは手に入らないもの
+  base: アドレナリン
+  summary: 「誰でも100%安心・安全に一時的な死亡を体験することが可能です！」
+  where: 入手方法は未設定
+  effect: 飲むと死に、120秒後に同じ場所、同じ役職で復活する。それまでに増援で湧くか、死体が無くなると失敗する。
   notes:
-    - 質量増加によるリスクに注意。
-  tags: [scp, weapon, antimeme]
+    - SCP陣営は使えない。
+  tags: [medical, anomaly]
 
-- id: veritas
-  name: VERITAS
-  category: 医療 / ユーティリティ
-  base: SCP-1344
-  summary: GOC系ロールが遠距離の敵や脅威を認識するための視覚補助装備。
-  tags: [goc, equipment]
+- id: mysterious-keycard
+  name: なぞのキーカード
+  category: いまは手に入らないもの
+  base: カスタムキーカード
+  summary: 死体が持っていたと思われるカード。持っているだけで発電機の鍵も開けられる。
+  where: 入手方法は未設定
+  permission: 収容3 / 武器1 / チェックポイント / 放送室
+  tags: [keycard]
 
+- id: master-card
+  name: MasterCard
+  category: いまは手に入らないもの
+  base: カスタムキーカード
+  summary: ただのMasterCard。何にも使えない。
+  where: 入手方法は未設定
+  tags: [keycard, joke]
 
+- id: playing-card
+  name: Playing Card
+  category: いまは手に入らないもの
+  base: カスタムキーカード
+  summary: ただのトランプ。何にも使えない。
+  where: 入手方法は未設定
+  tags: [keycard, joke]
+
+- id: quarter
+  name: Quarter
+  category: いまは手に入らないもの
+  base: コイン
+  summary: 25セント硬貨。特に意味はない。
+  where: 入手方法は未設定
+  tags: [coin, joke]

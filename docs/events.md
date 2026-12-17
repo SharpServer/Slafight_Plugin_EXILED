@@ -1,20 +1,21 @@
 ---
 layout: catalog
 title: 特殊イベント
-description: Slafight Pluginの特殊イベント一覧。
+description: シャープ鯖の特殊イベント一覧。
 permalink: /events/
 code: EVNT
-lead: 通常ラウンドとは違う流れになる特殊イベントの概要です。発生条件、目的、主な展開を確認できます。
+lead: 普段とは違う流れになるラウンドです。次のイベントは、ラウンド開始前の画面に表示されます。
 catalog:
   data: events
   group: status
-  placeholder: 例 Warhead, Raid, 季節
+  badge: version
+  placeholder: 例 OMEGA, Raid, 季節
   fields:
-    - { key: requirement, label: 表示条件 }
+    - { key: requirement, label: 発生条件 }
     - { key: min_players, label: 最低人数, suffix: 人 }
-    - { key: season, label: 季節条件 }
-    - { key: win_condition, label: 勝利 / 目的, wide: true }
+    - { key: season, label: 季節 }
+    - { key: win_condition, label: 結末, wide: true }
   lists:
-    - { key: flow, label: 主な流れ }
-    - { key: notes, label: 注意 }
+    - { key: flow, label: 流れ }
+    - { key: notes, label: メモ }
 ---

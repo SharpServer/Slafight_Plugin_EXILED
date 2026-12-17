@@ -1,175 +1,98 @@
-# 実装中
+# 特殊イベント。status ごとに見出しになる。
+# 開催中のものは GameModes/ の各クラス（Name / MinimumPlayers / Weight）と合わせる。
 
 - id: omega-warhead
   name: OMEGA WARHEAD
-  status: 実装中
-  requirement: 無し
+  status: 開催中
+  version: v2.0 変更
+  requirement: 6人以上のとき、約10%の確率
   min_players: 6
-  summary: 大規模な収容違反に対処するため、Alpha以上の力を持つOMEGA WARHEADを使用するイベント。
-  win_condition: 爆発までに生き延びる、または抵抗する。
+  summary: SCPの力が異常に高まり、施設ごと葬るOMEGA WARHEADが使われるラウンド。
+  win_condition: 爆発の瞬間に施設にいる全員が死ぬ。それまでに決着をつける。
   flow:
-    - OMEGA WARHEADが起動し、爆発猶予が始まる。
-    - 全プレイヤーが爆発対象になる。
+    - 開始と同時に収容違反の放送が流れる。SCPの最大HPが2000増え、しばらく大きく回復し、5分間ダメージも上がる。
+    - 80秒後、監督委員会がOMEGAプロトコルを宣言する。
+    - さらに20秒後、OMEGA WARHEADが起動する。照明が青くなり、全ての扉が開いたまま固定される。
+    - 起動から約160秒後に爆発する。
+  notes:
+    - 地上にいても助からない。
+    - 起動するとALPHA WARHEADは止まる。
   tags: [warhead, omega]
-
-- id: endless-cry
-  name: ENDLESS CRY
-  status: 実装中
-  requirement: 4人以上のプレイヤー
-  min_players: 4
-  summary: SCP-096が大激怒するイベント。
-  tags: [scp096, scp, event]
-
-- id: scp1509-battlefield
-  name: SCP-1509 BattleField
-  status: 実装中
-  requirement: 4人以上のプレイヤー
-  min_players: 4
-  summary: 初期スポーン時にカオスとNTFへ分かれ戦うイベント。
-  tags: [battlefield, scp1509]
-
-- id: fifthists-raid
-  name: THE FIFTHIST'S RAID
-  status: 実装中
-  requirement: 4人以上のプレイヤー
-  min_players: 4
-  summary: SCP-3005を護送して脱出させるイベント。
-  tags: [fifthist, scp3005, raid]
-
-- id: chaos-insurgency-raid
-  name: CHAOS INSURGENCY RAID
-  status: 実装中
-  requirement: 5人以上のプレイヤー
-  min_players: 5
-  season: 通常シーズンのみ
-  summary: カオス・インサージェンシーによる大型襲撃イベント。
-  tags: [chaos, raid, surface-attack]
 
 - id: facility-termination
   name: FACILITY TERMINATION
-  status: 実装中
-  requirement: 無し
-  min_players: 8
-  summary: SCP-5000世界をモチーフにしたサイト攻防戦。
-  tags: [scp5000, termination, warhead]
+  status: v2.0では準備中
+  summary: SCP-5000の世界をもとにしたサイト攻防戦。
+  tags: [scp5000]
 
-- id: dante-battle
-  name: "-=[ DANTE ─ 業火の指揮者 ]=-"
-  status: 手動実行
-  requirement: Manual Trigger
-  min_players: 1
-  summary: 地上に出現する巨大ボスDANTEを、専用の討伐部隊で削り切る多段階ボスレイド。
-  win_condition: DANTEの仮想HPを0にし、中央触手による無敵状態を解除しながら撃破する。
-  flow:
-    - 生存プレイヤーがダンテ討伐部隊へ変換され、DANTE NPCがアリーナ中央に出現する。
-    - HPに応じて第一幕、第二幕、第三幕へ移行し、酸沼、跳躍、爆発、触手攻撃が増える。
-    - 第二幕と第三幕では中央触手を破壊するまでコアが無敵になる。
-  notes:
-    - 通常抽選には乗らない管理者トリガー専用イベント。
-    - BGMを使う場合は `dante.ogg` が必要。
-  tags: [dante, boss, manual, raid]
+- id: endless-cry
+  name: ENDLESS CRY
+  status: v2.0では準備中
+  summary: SCP-096が大激怒するイベント。
+  tags: [scp096]
 
+- id: scp1509-battlefield
+  name: Scp1509BattleField
+  status: v2.0では準備中
+  summary: カオスと機動部隊に分かれてSCP-1509で戦うイベント。
+  tags: [scp1509]
 
-# 季節限定
+- id: fifthists-raid
+  name: Fifthists Raid
+  status: v2.0では準備中
+  summary: 第五教会がSCP-3005を迎えに来るイベント。
+  tags: [fifthist, scp3005]
 
-- id: snow-warriers-raid
-  name: SNOW WARRIERS RAID
-  status: 季節限定
-  requirement: 5人以上のプレイヤー
-  min_players: 5
-  season: クリスマスシーズン
-  summary: Snow Warrier's Divisionによる襲撃イベント。
-  tags: [snow, seasonal, raid]
-
-- id: candy-warriers-raid
-  name: Candy Warrier's Raid
-  status: 季節限定
-  requirement: 5人以上のプレイヤー
-  min_players: 5
-  season: エイプリルフール / ハロウィン
-  summary: Candy Warrier's Divisionによる襲撃イベント。
-  tags: [candy, seasonal, raid]
-
-- id: water-warriors-raid
-  name: Water Warriors Raid
-  status: 季節限定
-  requirement: 5人以上のプレイヤー
-  min_players: 5
-  season: 夏シーズン
-  summary: WATER WARRIORが施設へ攻め込み、玄妙除却システムDSS-08を制御不能にして施設を水没させる襲撃イベント。
-  win_condition: WATER WARRIORを全滅させて施設を安定化させる。安定化に失敗した場合は脱出口から脱出する。
-  flow:
-    - SCP陣営の約1/3がWATER WARRIORへ変換され、放送室が破壊されDSS-08が制御不能になる。
-    - 安定化猶予の間にWATER WARRIORを全滅させれば施設は安定化し、イベントは終了する。
-    - 全滅させられなかった場合、水が溢れ出して施設の浸水が始まる。
-    - 浸水中は脱出口が触手でふさがれ、約158秒後に触手が破壊されて脱出できるようになる。
-    - 水位が地上へ到達すると、残っている全員が溺死する。
-  notes:
-    - 浸水中は水没した部屋の色が変わり、水中にいると溺れてダメージを受ける。
-    - 起動中はALPHA WARHEADの解除とデッドマンスイッチがロックされる。
-  tags: [water, seasonal, raid, summer, flood]
-
-- id: sergey-makarov-returns
-  name: -=[管理官の帰還]=-
-  status: 季節限定
-  requirement: エイプリルフール期間
-  min_players: 8
-  season: エイプリルフール
-  summary: セルゲイ・マカロフが帰還する特殊イベント。
-  tags: [april]
-
-- id: speed-up-event
-  name: ULTIMATE SPEED EX
-  status: 季節限定
-  requirement: エイプリルフール期間
-  min_players: 0
-  season: エイプリルフール
-  summary: 全体速度が上昇するイベント。
-  tags: [april]
-
-- id: case-colourless-green
-  name: CASE COLOURLESS GREEN
-  status: 季節限定
-  requirement: 無し
-  min_players: 3
-  season: Fifth Festival
-  summary: 第五フェスティバル向けイベント。
-  tags: [fifthist, antimeme, seasonal]
-
-
-# 廃止中
-
-- id: old-delta-warhead
-  name: DELTA WARHEAD
-  status: 廃止中
-  requirement: 無し
-  min_players: 0
-  summary: FacilityTerminationに置き換えられた旧イベント。
-  tags: [warhead, deprecated]
+- id: chaos-insurgency-raid
+  name: Chaos Insurgency Raid
+  status: v2.0では準備中
+  summary: カオス・インサージェンシーの大襲撃。
+  tags: [chaos]
 
 - id: operation-blackout
-  name: "OPERATION: BLACKOUT"
-  status: 廃止中
-  requirement: 無し
-  min_players: 0
-  summary: 現在は通常抽選で発生しない停電イベント。
-  tags: [blackout, disabled]
+  name: Operation Blackout
+  status: v2.0では準備中
+  summary: 施設が停電に包まれるイベント。
+  tags: [blackout]
 
 - id: revolver-battles
   name: Revolver Battles
-  status: 廃止中
-  requirement: 無し
-  min_players: 0
-  summary: リボルバー戦闘イベント。
-  tags: [revolver, battle]
+  status: v2.0では準備中
+  summary: リボルバーだけの撃ち合い。
+  tags: [revolver]
 
+- id: dante-battle
+  name: DANTE ─ 業火の指揮者
+  status: v2.0では準備中
+  summary: 巨大ボスDANTEに全員で挑むボス戦。
+  tags: [dante, boss]
 
-# 通常発生なし
+- id: case-colourless-green
+  name: CASE COLOURLESS GREEN
+  status: v2.0では準備中
+  summary: 反ミーム部門とSCP-3125の戦い。第五フェスティバルの季節イベント。
+  tags: [antimeme, seasonal]
 
-- id: classic-event
-  name: ClassicEvent
-  status: 通常発生なし
-  requirement: 通常発生なし
-  min_players: 0
-  summary: クラシックルール用の旧イベント。
-  tags: [disabled]
+- id: snow-warriers-raid
+  name: Snow Warriors Raid
+  status: v2.0では準備中
+  summary: クリスマスの季節イベント。
+  tags: [seasonal, christmas]
+
+- id: candy-warriers-raid
+  name: Candy Warriors Raid
+  status: v2.0では準備中
+  summary: エイプリルフールとハロウィンの季節イベント。
+  tags: [seasonal, april, halloween]
+
+- id: water-warriors-raid
+  name: Water Warriors Raid
+  status: v2.0では準備中
+  summary: 施設が水没していく夏の季節イベント。
+  tags: [seasonal, summer]
+
+- id: sergey-makarov-returns
+  name: 管理官の帰還
+  status: v2.0では準備中
+  summary: セルゲイ・マカロフが蘇るエイプリルフールの季節イベント。
+  tags: [seasonal, april]

@@ -1,7 +1,7 @@
 ---
 layout: default
 title: ホーム
-description: Slafight Plugin EXILEDのユーザー向けWiki。
+description: シャープ鯖で追加された役職、アイテム、マップ、ルールのまとめ。
 ---
 <header class="doc-head home-head">
   <p class="doc-meta">
@@ -10,12 +10,12 @@ description: Slafight Plugin EXILEDのユーザー向けWiki。
     <span>CLEARANCE: PUBLIC</span>
   </p>
   <h1>Slafight Plugin Wiki</h1>
-  <p class="lead">シャープ鯖（SCP: Secret Laboratory / EXILED）で追加されているロール、アイテム、特殊イベント、マップギミックの公開資料です。</p>
+  <p class="lead">シャープ鯖（SCP: Secret Laboratory）で追加された役職、アイテム、部屋、ルールをまとめた資料です。内容は {{ site.data.wiki.version }}（{{ site.data.wiki.updated }} 時点）に合わせています。</p>
 </header>
 
 <aside class="notice">
-  <strong>ACCESS</strong>
-  <span>上部の検索（<kbd>/</kbd> キー）から全項目を横断検索できます。各項目の番号をクリックするとその項目へのリンクになります。</span>
+  <strong>はじめに</strong>
+  <span>参加したら、ゲームの設定の Server Specific にあるキーを割り当ててください。<a href="{{ '/server-specifics/' | relative_url }}">キー設定</a>のうち、瞬き（<kbd>X</kbd>）、アビリティ使用（左 <kbd>Alt</kbd>）、定型文（<kbd>Y</kbd>）は特によく使います。</span>
 </aside>
 
 <section class="index-section">
@@ -34,4 +34,15 @@ description: Slafight Plugin EXILEDのユーザー向けWiki。
     </li>
     {% endfor %}
   </ul>
+</section>
+
+<section class="index-section">
+  <h2 class="group-title">v2.0 にはまだ無いもの</h2>
+  <p>v2.0 は中身をほぼ作り直した版です。v1.9 にあった次の要素は、まだ移し終えていません。</p>
+  <dl class="entry-meta">
+    {% for group in site.data.wiki.absent %}
+    <div class="wide"><dt>{{ group.title }}</dt><dd>{{ group.items }}</dd></div>
+    {% endfor %}
+    <div class="wide"><dt>特殊イベント</dt><dd><a href="{{ '/events/' | relative_url }}">特殊イベント</a>の「v2.0では準備中」にあるもの</dd></div>
+  </dl>
 </section>

@@ -1,147 +1,234 @@
-- id: welcome-broadcast
-  name: 参加時ウェルカム表示
-  category: ロビー / 表示
-  source: EventHandler.OnVerified
-  summary: プレイヤー認証時にシャープ鯖へのウェルカムブロードキャストを表示する。
+# ゲームの仕組み。category ごとに見出しになり、書いた順に並ぶ。
+# source は実装の場所。公開ページには出ないので、直すときの手がかりとして必ず書く。
+
+- id: first-roles
+  name: 最初の役職の決まり方
+  category: ラウンドと施設
+  source: SpawnSets/RoundStart/FirstRolesSet.cs
+  summary: 5人に1人がSCPになる（最低1人）。残りの人間は、Dクラス、研究員、警備員へ順番に割り振られる。
   details:
-    - ラウンド進行中でなければ、少し遅延してロビー情報Hintも表示される。
-  tags: [lobby, broadcast]
+    - カスタム役職は、それぞれの枠の中から抽選で選ばれる。
+    - SCP-079、SCP-3005、SCP-999は、ほかのSCPが1人決まったあとでだけ選ばれる。
+  tags: [round-start, role]
 
-- id: lobby-next-event-hint
-  name: 次回イベントとTipsのロビーHint
-  category: ロビー / 表示
-  source: EventHandler.ShowLobbyInfoHint
-  summary: ロビー中、画面下部に次のイベント名とランダムTipsを表示する。
+- id: scp173-gaze
+  name: SCP-173と目の乾き
+  category: ラウンドと施設
+  version: v2.0 新規
+  source: CustomRoles/SCPs/Scp173Gaze.cs
+  summary: SCP-173を見ている間は目が乾いていく。乾き切ると勝手に瞬きし、見ている全員が目を閉じた一瞬だけSCP-173が動ける。
   details:
-    - 特殊イベントのキューが変わった時にも同期される。
-    - ラウンド開始時にこのHintは削除される。
-  tags: [lobby, event, tips]
+    - 乾き切るまでの時間は、1人なら約3秒、2人なら約5秒。Object Observerは1.5倍長く耐えられる。
+    - 3人以上なら自動で交代に瞬きするので、SCP-173は動けなくなる。
+    - 目をそらすと1.5秒で元に戻る。SCP-173が高速移動している間は、2倍の速さで乾く。
+  tags: [scp173, blink]
 
-- id: player-state-cleanup
-  name: 退出時の状態クリーンアップ
-  category: プレイヤー状態
-  source: EventHandler.OnLeft
-  summary: プレイヤー退出時にデバッグモード、RP名、エフェクト偽同期などの状態を削除する。
-  tags: [cleanup]
+- id: decontamination-time
+  name: 下層の除染時間
+  category: ラウンドと施設
+  source: Handlers/Changes/DecontaminationChanges.cs
+  summary: 下層の除染は、ラウンド開始から15分後に始まる。放送のタイミングもそれに合わせてずれる。
+  tags: [lcz, decontamination]
 
-- id: early-scp-disconnect-replacement
-  name: 早期SCP切断時の代替スポーン
-  category: プレイヤー状態
-  source: EventHandler.OnLeft
-  summary: ラウンド開始から約3分以内に最後のSCPプレイヤーが切断した場合、死亡者の1人を代替SCPとして復帰させる。
+- id: scp-door-access
+  name: SCPが開けられる扉
+  category: ラウンドと施設
+  source: Handlers/Changes/ScpPermissions.cs
+  summary: SCP陣営は、カードが無くてもチェックポイントとゲートA武器庫の扉を開けられる。人間の体を持つSCPも同じ。
+  tags: [scp, door]
+
+- id: scp1509-resurrect
+  name: SCP-1509での蘇生
+  category: ラウンドと施設
+  source: Handlers/Changes/Scp1509Handler.cs
+  summary: SCP-1509で蘇生させた相手は、蘇生させた人の陣営に合わせた役職になる。
   details:
-    - SCP-049-2やZombified系は対象外。
-    - 他に生存SCPがいる場合は発動しない。
-  tags: [scp, disconnect, respawn]
-
-- id: round-start-reset
-  name: ラウンド開始時の状態リセット
-  category: ラウンド開始
-  source: EventHandler.OnRoundStarted
-  summary: ラウンド開始時にエフェクト偽同期を初期化し、全プレイヤーのロビーHintと古いHintを消す。
-  details:
-    - Pickupを一度UnSpawnしてから再Spawnする。
-  tags: [round-start, reset]
-
-- id: round-start-cassie
-  name: ラウンド開始CASSIEとライトフリッカー
-  category: ラウンド開始
-  source: EventHandler.OnRoundStarted
-  summary: 一部イベントを除き、ラウンド開始時に収容違反発生のCASSIEを流し、全室のライトを短時間フリッカーさせる。
-  details:
-    - Omega Warhead時は大規模収容違反向けの専用文面になる。
-    - Operation Blackout、SCP-1509 BattleField、Facility Termination、Sergey Makarov Returnsなどではスキップされる。
-  tags: [cassie, lights]
-
-- id: scp173-gate-open
-  name: SCP-173収容室ゲートの自動開放
-  category: ラウンド開始
-  source: EventHandler.OnRoundStarted
-  summary: ラウンド開始後、SCP-173収容室のゲートをアンロックして開放する。
-  tags: [scp173, door]
-
-- id: gate-lock-start
-  name: Gate A / Gate Bの一時ロック
-  category: ラウンド開始
-  source: EventHandler.OnRoundStarted / DoorGet
-  summary: 通常イベントではラウンド開始後にGate A / Gate Bを120秒ロックする。
-  details:
-    - NuclearAttack、SnowWarriersAttack、CandyWarriersAttack、FacilityTermination、SergeyMakarovReturnsではスキップされる。
-    - 通常イベント中にロックされたゲートへ触ると「収容違反への対応として暫くロックされているようだ・・・」というHintを表示する。
-  tags: [gate, door, lock]
-
-- id: spawn-item-seasonal
-  name: 非SCPへの初期補助アイテム
-  category: ロール変更
-  source: EventHandler.OnChangingRole
-  summary: ロール変更後、非SCPでインベントリに空きがあるプレイヤーへ補助アイテムを付与する。
-  details:
-    - 通常シーズンではFlashlightを付与する。
-    - Aprilシーズンではランダムキャンディーを付与する。
-    - 観戦者、インベントリ満杯、既に対象アイテム所持の場合は付与しない。
-  tags: [spawn, item, season]
-
-- id: scp-team-anomalous-target
-  name: SCP同士のAnomalousTarget同期
-  category: ロール変更
-  source: EventHandler.ConfigureScpTeamAnomalousTarget
-  summary: SCPチームのプレイヤーには、他の生存SCPを対象にAnomalousTargetエフェクトを偽同期する。
-  details:
-    - SCPチームでなくなった場合はAnomalousTargetの偽同期を解除する。
-  tags: [scp, effect]
-
-- id: deadman-decon-cancel
-  name: Deadman Switch / 除染キャンセル制御
-  category: イベント制御
-  source: EventHandler.DeadmanCancel / DeconCancel
-  summary: 特殊イベントはフラグを使ってDeadman SwitchやLCZ除染をキャンセルできる。
-  details:
-    - DeadmanDisableが有効な時はDeadman Switch開始を拒否する。
-    - DeconCancellFlagが有効な時は除染開始を拒否する。
-  tags: [warhead, decontamination]
-
-- id: vanilla-scp-termination-cassie
-  name: 通常SCP死亡時の終了アナウンス
-  category: CASSIE / 勝敗演出
-  source: EventHandler.OnDying
-  summary: 通常SCPが死亡すると、CASSIEの終了アナウンスを流す。
-  details:
-    - カスタムロール、SCP-049-2、SCP-079は対象外。
-  tags: [scp, cassie]
-
-- id: scp500-antimeme-and-610
-  name: SCP-500の特殊治療
-  category: アイテム使用
-  source: EventHandler.OnUsed
-  summary: 特定フラグを持つプレイヤーが通常SCP-500を使った時、追加の状態回復が行われる。
-  details:
-    - AntiMemeEffectDisabled中かつScp207Level4フラグがある場合、SCP-207 Level 4とInvigorated 60秒を再付与する。
-    - Infecting610フラグがある場合、SCP-610感染を治療する。
-    - カスタムアイテム化されたSCP-500ではなく通常SCP-500が対象。
-  tags: [scp500, antimeme, scp610]
-
-- id: scp207-resistance
-  name: SCP-207ダメージ耐性
-  category: ダメージ処理
-  source: EventHandler.OnHurting
-  summary: Scp207Resistanceフラグを持つプレイヤーはSCP-207由来のダメージを受けない。
-  tags: [scp207, resistance]
-
-- id: debug-door-info
-  name: デバッグモード中のドア情報記録
-  category: 管理者 / デバッグ
-  source: EventHandler.DoorGet
-  summary: デバッグモードのプレイヤーがドアに触ると、ドア種別、部屋種別、ローカル座標などをDebugModeHandlerへ記録する。
-  tags: [debug, door]
+    - SCP陣営ならZombified、機動部隊なら九尾狐 Private、カオスなら徴集兵、第五教会なら改宗者になる。
+    - 警備員、研究員、Dクラスは、それぞれ同じ役職になる。
+  tags: [scp1509, resurrect]
 
 - id: void-fall-pocket-rescue
-  name: 虚空落下からのPocket Dimension救出
-  category: プレイヤー状態 / 落下
-  source: VoidFallRescueHandler.Scan
-  summary: マップ外へ落ちて戻れなくなったプレイヤーをPocket Dimensionへ救出する。
+  name: マップの外に落ちたとき
+  category: ラウンドと施設
+  version: v2.0 新規
+  source: CustomMaps/Features/VoidFallRescueHandler.cs
+  summary: 床の無い場所へ落ち続けた人は、ポケットディメンションへ拾われる。
   details:
-    - Y座標のしきい値ではなく、着地できない自由落下が続いているかで判定する。
-    - 2.5秒以上の連続落下、下向き速度14m/s以上、400m以内に床が無い、周囲3mに障害物が無い状態が1.5秒以上、部屋の外に居ることを同時に満たした場合のみ発動する。
-    - 通常の落下、縦穴、リフト、部屋の中では発動しない。
-    - 無敵、noclip、Pocket Dimension内、SCP-079などの非FPC役職、NPCは対象外。
-  tags: [pocket, fall, rescue]
+    - 普通に高い所から落ちただけでは発動しない。
+  tags: [pocket, fall]
+
+- id: waiting-lobby
+  name: ラウンド開始前の映像
+  category: ラウンドと施設
+  version: v2.0 新規
+  source: Handlers/WaitingForPlayersLobbyHandler.cs
+  summary: ラウンドが始まるまでは、施設を舞台にした映像が流れる。待っている人数と次のイベントは画面に表示される。
+  tags: [lobby]
+
+- id: opening-wave
+  name: 最初の増援
+  category: 増援
+  source: SpawnSets/FoundationForces/SecurityTeamWaveSet.cs, SpawnSets/ChaosInsurgents/ChaosIntruderWaveSet.cs
+  summary: ラウンドで最初に来る増援は、ほぼ必ず専用の部隊になる。財団側なら保安部隊、カオス側なら先遣侵入班。
+  details:
+    - 先遣侵入班は、到着しても放送が流れない。
+  tags: [wave, security-team, chaos]
+
+- id: foundation-waves
+  name: 財団側の増援
+  category: 増援
+  source: SpawnSets/FoundationForces/
+  summary: 2回目からは、九尾狐とNu-7のどちらかが来る。条件がそろうと、Eta-10も候補に入る。
+  details:
+    - 普段は、九尾狐が約80%、Nu-7が約20%。
+    - SCPが3体以上残っていると、Nu-7は約40%まで上がる（SCP-049-2は数えない）。
+    - SCP-3005か第五教会 司祭が生きていると、Eta-10が約50%の確率で来る。
+    - 小規模な予備部隊も、同じ組み合わせから選ばれる。
+    - 到着の放送の最後に、残っているSCPの数が読み上げられる。
+  tags: [wave, mtf, ntf, nu7, eta10]
+
+- id: enemy-waves
+  name: カオス側の増援
+  category: 増援
+  source: SpawnSets/ChaosInsurgents/, SpawnSets/Fifthists/
+  summary: 普段はカオス・インサージェンシーが来る。SCP-3005か第五教会 司祭が生きていると、約40%の確率で第五教会が来る。
+  tags: [wave, chaos, fifthist]
+
+- id: omega7-wave
+  name: Omega-7の緊急投入
+  category: 増援
+  source: Handlers/PandrasBoxTriggerHandler.cs
+  summary: ALPHA WARHEADが起爆すると、3分の1の確率でSCP-076を連れたOmega-7が送り込まれる。
+  details:
+    - 観戦者が2人以上いるときだけ。1ラウンドに1回まで。
+  tags: [wave, omega7, scp076, warhead]
+
+- id: wave-vehicles
+  name: 乗り物での到着
+  category: 増援
+  version: v2.0 変更
+  source: API/Core/Features/WaveSpawnContext.cs
+  summary: 機動部隊はヘリ、カオスは車両で到着する。カスタム役職も全員、乗り物から降りてくる。
+  details:
+    - 第五教会には専用の乗り物が無い。
+  tags: [wave, vehicle]
+
+- id: force-basics
+  name: 部隊とは
+  category: 部隊
+  version: v2.0 新規
+  source: ForceSystem/
+  summary: 機動部隊、カオス、Dクラスは、一緒に行動すると「部隊」になる。近くにいるだけで全員が強くなる。
+  details:
+    - 増援で来た人たちは、最初から1つの本隊になる。隊長は役職の高い人が務める。
+    - 部隊の名前や階級は、画面と名札に表示される。
+    - 隊長が死ぬと、補佐か、貢献した隊員が引き継ぐ。
+  tags: [force, squad]
+
+- id: force-buffs
+  name: 部隊の効果
+  category: 部隊
+  version: v2.0 新規
+  source: ForceSystem/ForceBase.cs
+  summary: 人数が多いほど移動が速くなる。さらに集まると、攻撃力と自然回復も付く。
+  details:
+    - '本隊: 1人につき移動速度が2%上がる（最大10%）。4人以上で攻撃力、6人以上で自然回復（毎秒2）が付く。'
+    - '分隊: 1人につき1%上がる（最大4%）。補佐がいるとさらに2%上がり、攻撃力も付く。4人以上で自然回復（毎秒1）が付く。'
+  tags: [force, buff]
+
+- id: force-squads
+  name: 単独行動と分隊
+  category: 部隊
+  version: v2.0 新規
+  source: ForceSystem/ForceEvaluator.cs
+  summary: 隊長から30m以上離れると、部隊から外れて単独行動になる。単独の人どうしが15m以内に集まると、分隊ができる。
+  details:
+    - 単独の人は、部隊の仲間に15m以内まで近づくと、また部隊に入れる。
+    - 分隊の隊長が本隊の隊長から20m以内に1分間いると、分隊は本隊に合流する。
+    - 本隊が無くなると、分隊の1つが本隊に昇格する。
+  tags: [force, squad]
+
+- id: force-rank
+  name: 階級と貢献度
+  category: 部隊
+  version: v2.0 新規
+  source: ForceSystem/ForceContributionHandler.cs
+  summary: 部隊の中で活躍すると貢献度がたまり、隊員から補佐へ昇進できる。
+  details:
+    - 部隊に居続ける、発電機を起動する、脱出する、SCPを倒すと貢献度が上がる。声で連絡を取っても少し上がる。
+    - 敵が近くにいないのに味方を撃つ、武器を持たない相手を一撃で殺す、SCP-018を投げると下がる。
+    - 部隊全体の貢献度の70%以上を1分間保つと、補佐に昇進する。
+  tags: [force, contribution]
+
+- id: classd-gang
+  name: Dクラスのギャング
+  category: 部隊
+  version: v2.0 新規
+  source: ForceSystem/Forces/ClassDGang.cs
+  summary: Dクラスの部隊は「ギャング」と呼ばれる。隊長は「ボス」、補佐は「幹部」、隊員は「構成員」になる。
+  details:
+    - キーカードを拾ったり、SCP-914でカードを加工したりすると貢献度が上がる。
+    - 単独の人は「はぐれ者」と表示される。
+  tags: [force, classd]
+
+- id: escape-targets
+  name: 脱出したあとの役職
+  category: 脱出と勝敗
+  source: CustomTeams/, Handlers/EscapeHandler.cs
+  summary: 脱出すると、陣営と、誰に拘束されているかで次の役職が決まる。持ち物は一緒に運ばれる。
+  details:
+    - '研究員: 九尾狐 Containment Specialist。カオス側に拘束されていると、カオスの徴集兵。'
+    - 'Dクラス: カオスの徴集兵。財団側に拘束されていると、九尾狐 Combat Specialist。'
+    - 'SCP-3005: 第五教会 司祭。'
+    - '機動部隊、警備員: カオス側に拘束されていると徴集兵。拘束されていなければ脱出しない。'
+    - 'カオス: 財団側に拘束されていると九尾狐 Private。拘束されていなければ脱出しない。'
+    - '第五教会: 財団側に拘束されていると九尾狐 Private、カオス側に拘束されていると徴集兵。'
+    - 研究員、Dクラス、警備員、機動部隊、カオスは、第五教会に拘束されていると第五教会 改宗者になる。
+  tags: [escape]
+
+- id: victory
+  name: 勝利条件
+  category: 脱出と勝敗
+  source: CustomTeams/, API/Core/Features/RoundEndHandler.cs
+  summary: 敵対する陣営が全ていなくなると、残った陣営の勝ちになる。
+  details:
+    - 財団側は機動部隊、警備員、研究員。カオス側はカオスとDクラス。この組はそれぞれ味方どうし。
+    - SCP-999は、どの陣営の勝ちも邪魔しない。
+  tags: [victory]
+
+- id: fifthist-victory
+  name: 第五教会の勝利
+  category: 脱出と勝敗
+  version: v2.0 変更
+  source: CustomTeams/FifthistTeam.cs
+  summary: 第五教会とSCP-3005以外がいなくなると、第五教会が勝つ。専用の勝利画面が流れる。
+  details:
+    - 第五教会の人間が全滅していても、SCP-3005が残っていれば勝てる。
+    - SCP-3005とほかのSCPだけが残ったときは、SCP陣営の勝ちになる。
+  tags: [victory, fifthist, scp3005]
+
+- id: proximity-voice
+  name: 近接チャット
+  category: 会話
+  source: ProximityChat/Handler.cs
+  summary: 一部のSCPは、SCPの会話を近くの人間にも聞こえるようにできる。声は約20m先まで届く。
+  tags: [voice, proximity]
+
+- id: canned-communication
+  name: 定型文通信
+  category: 会話
+  version: v2.0 新規
+  source: API/Features/CommunicationApi.cs
+  summary: マイクが無くても、決まった文章で連絡できる。声は出ず、相手の画面に文字で表示される。
+  details:
+    - 財団、カオス、研究員、Dクラスが使える。SCPではSCP-049とSCP-079だけが使える。
+    - 近くにいる人（8m以内）に届く。無線機を持っていれば、無線の相手にも送れる。
+  tags: [chat, communication]
+
+- id: teleporter-voice
+  name: 扉の向こうの声
+  category: 会話
+  version: v2.0 新規
+  source: ProjectMER TeleporterVoice
+  summary: 追加の部屋へ続く扉のそばでは、扉の向こう側にいる人の声も聞こえる。
+  tags: [voice, teleporter]

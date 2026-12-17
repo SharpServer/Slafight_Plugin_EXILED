@@ -665,8 +665,8 @@ kbd {
 }
 
 .entry-meta {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 1px;
   margin: 12px 0 0;
   border: 1px solid var(--line);
@@ -674,12 +674,13 @@ kbd {
 }
 
 .entry-meta > div {
+  flex: 1 1 150px;
   padding: 6px 10px;
   background: var(--surface);
 }
 
 .entry-meta > div.wide {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
 }
 
 .entry-meta dt {
@@ -799,6 +800,10 @@ kbd {
 }
 
 /* ===== ホーム ===== */
+.index-section + .index-section {
+  margin-top: 40px;
+}
+
 .index-section {
   max-width: var(--content-w);
 }
@@ -1086,8 +1091,8 @@ kbd {
     padding: 12px 14px 14px;
   }
 
-  .entry-meta {
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  .entry-meta > div {
+    flex-basis: 120px;
   }
 
   .index-list a {

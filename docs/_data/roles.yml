@@ -1,1360 +1,1150 @@
-# Normalized role configuration
-# - side is normalized as a top-level faction/category.
-# - team is normalized as the sub-faction, unit, department, or role group.
-# - Entries are sorted by side -> team -> role order.
-# - IDs are kept unchanged for compatibility.
+# カスタムロール。side ごとに見出しになり、書いた順に並ぶ。
+# hp / hume / base / items は CustomRoles/ の各クラスと同じ値にする。
+# version は「v2.0 新規」のような短いバッジ。無ければ書かない。
+
+- id: scp-173
+  name: SCP-173
+  side: SCP
+  team: SCP
+  version: v2.0 変更
+  base: SCP-173
+  hp: 4500
+  hume: 1500
+  spawn: 下層 SCP-173収容室
+  condition: ラウンド開始時の抽選
+  summary: 見ている人間が全員目を閉じた一瞬だけ動ける彫刻。3人以上に見られると交代で瞬きされ、抑え込まれる。
+  abilities:
+    - 見ている人間の目は、1人なら約3秒、2人なら約5秒で乾き切り、勝手に瞬きする。2人のときは、目が半分以上乾いた相方もつられて瞬きする。
+    - 3人以上に見られている間はブリンクできない。代わりに受けるダメージが半分になる。
+    - 人間を殺すと、見ていた人間の目の余裕が半分になる。
+    - アビリティ「明滅」「ランダムテレポート」「汚物生成」を使う。
+  notes:
+    - 開始から60秒間は強い減速を受ける。
+    - 密封型の収容ケースを使われると、3人以上に見られている間に再収容される。
+  tags: [scp, scp173, ability]
 
 - id: scp-035
   name: SCP-035
   side: SCP
   team: SCP
-  base: チュートリアル
-  hp: 2500
-  hume: 初期AHP 500
-  version: v1.7.0.0
-  summary: 仮面に精神を乗っ取られかけた科学者。安定、不安定、発狂の3状態をローテーションするRP性の高いSCP。
-  items:
-    - 科学者キーカード
-    - 鎮痛剤
+  version: v2.0 変更
+  base: 元の役職（抽選時は研究員）
+  hp: 元の役職 +650
+  hume: 元の役職 +150
+  spawn: SCP-035収容室（仮面で変わった場合はその場）
+  condition: ラウンド開始時の抽選、またはSCP-035の仮面を着ける
+  summary: 白い仮面に体を乗っ取られた人間。元の役職の体力に上乗せして強くなるが、仮面が体を少しずつ蝕む。
   abilities:
-    - 発狂時にアビリティ「触手」を使用できる。
-    - ALPHAまたはOMEGA弾頭を起動すると完全覚醒し、常時発狂状態になる。
-  tags:
-    - scp
-    - scp035
-    - tentacle
+    - 元の役職の最大HPに650、ヒュームシールドに150が加わり、与えるダメージも増える。
+    - アビリティ「触手」を使う。
+    - 30〜60秒ごとに腐食で30ダメージを受ける。
+    - 他人の攻撃でHPが100以下になると仮面が外れ、元の人間に戻る。財団側の人間だった場合はDクラス職員になる。
+    - ALPHA WARHEADを自分で起動すると覚醒する。HP1000、シールド250になり、腐食も仮面外れも起きなくなる。近づいた敵の足元に触手が自動で生え、弾頭は解除できなくなる。
+  notes:
+    - 使える回復アイテムは鎮痛剤だけ。
+    - 仮面が外れた人は、そのラウンド中は二度と仮面を拾えない。その後1分間、後遺症のダメージを受ける。
+    - 手錠はかけられない。SCP-096を見ても標的にならない。
+    - 覚醒前に倒されると、また使える仮面が床に落ちる。覚醒後に倒された場合は、力を失った悲しい顔の仮面になる。
+  tags: [scp, scp035, tentacle, mask, warhead]
+
 - id: scp-049-custom
   name: SCP-049
   side: SCP
   team: SCP
   base: SCP-049
-  hp: 2200
-  hume: 1200
-  summary: 悪疫を根絶する使命を抱いたペスト医師。近接チャットと専用感知能力を持つSCP-049。
+  hp: 本家と同じ
+  condition: ラウンド開始時の抽選
+  summary: 悪疫を信じて人々を救済する医師。近くの人間と会話でき、専用の定型文も持つ。
   abilities:
-    - アビリティ「名医の感」で患者を探知できる。
     - 近接チャットで人間と会話できる。
-  tags:
-    - scp
-    - scp049
-    - proximity-chat
-- id: scp-076
-  name: SCP-076
-  side: SCP
-  team: SCP
-  base: チュートリアル
-  hp: 1500
-  hume: 500（再生速度2.5倍）
-  version: v1.9.0.0
-  condition: MTF Omega-7 "Pandra's Box" と共にスポーン
-  summary: 機動部隊Omega-7 "Pandra's Box" に運用される、財団制御下の異常戦闘員。未反逆の間は財団側の勝利に貢献する。
-  items:
-    - 槍
-  abilities:
-    - 'アビリティ「驚異的な力」で近くのドアを破壊できる。CD 120秒。'
-    - 'アビリティ「武器の錬成」でバトルアックスか投げナイフを錬成できる。CD 120秒。'
-    - 常時移動速度上昇。キル60秒後に30秒間、火力と移動速度がさらに上がる。
-    - SCP-1853と自然治癒効果を持ち、アイテムの取得・投棄はできない。
+    - 定型文メニューで「遭遇」「悪疫」「救済」「追跡」の台詞を話せる。
   notes:
-    - 財団職員を3人殺害、またはOmega-7が全滅すると反逆状態になる。
-    - 反逆状態に入るとロール名が赤くなり、10分後に抑制装置が起爆して爆死する。
-    - Pandra Breakerを使われると、反逆状態の間は即座に起爆される。
-  tags:
-    - scp
-    - scp076
-    - omega7
-    - ability
+    - ラベンダーの精油を浴び続けると鎮静化し、再収容される。
+  tags: [scp, scp049, proximity-chat]
+
 - id: scp-079-custom
   name: SCP-079
   side: SCP
   team: SCP
   base: SCP-079
-  summary: 施設制御システムを操るSCP。ドアや施設機能を利用し、収容違反を有利に進める。
+  condition: ラウンド開始時の抽選（SCPの2人目以降）
+  summary: 施設のシステムに入り込み、扉や照明で周囲を混乱させるAI。最初から高いレベルで始まる。
   abilities:
-    - 初期レベル5、最大エネルギー1000で開始する。
-    - 全発電機起動後、条件を満たすとALPHA WARHEAD OVERRIDEを使用できる。
-    - Remote Door ControlがONになると20秒間シグナルを失う。
-  tags:
-    - scp
-    - facility-control
-- id: scp-096-anger
-  name: 'SCP-096: ANGER'
+    - レベル5、最大エネルギー1000で始まる。
+    - SCP-2176で信号を失う時間が5秒になる。
+    - 全ての発電機が起動して60秒たつと、ALPHA WARHEAD OVERRIDEを1回だけ使える。
+    - 定型文メニューで人間に話しかけられる。送り主は「???」と表示される。
+  tags: [scp, scp079, warhead]
+
+- id: scp-096-custom
+  name: SCP-096
   side: SCP
   team: SCP
   base: SCP-096
-  condition: ENDLESS CRYイベントでスポーン
-  summary: ENDLESS CRYで出現するCB仕様寄りのSCP-096。一度見られると対象が死ぬまで追跡し続ける。
-  tags:
-    - scp
-    - endless-cry
+  hp: 本家と同じ
+  condition: ラウンド開始時の抽選
+  summary: 顔を見た相手を、死ぬまで追い続ける。性能は本家のまま。
+  notes:
+    - 怒っていない間は、密封型の収容ケースで再収容される。
+  tags: [scp, scp096]
+
 - id: scp-106-custom
   name: SCP-106
   side: SCP
   team: SCP
+  version: v2.0 変更
   base: SCP-106
-  summary: Sinkholeやポケットディメンション関連の追加ギミックを扱うSCP。
+  hp: 本家と同じ
+  condition: ラウンド開始時の抽選
+  summary: ポケットディメンションへ人々を連れて行く老人。自分を深く傷つけた相手をしつこく追いかける。
   abilities:
-    - Sinkholeを使って対象をポケットディメンションへ送る。
-    - PDExでは脱出を許可する能力を持つ。
-  tags:
-    - scp
-    - scp106
-    - pdex
-- id: scp-173
-  name: SCP-173
-  side: SCP
-  team: SCP
-  base: SCP-173
-  hp: 4500
-  hume: 1500
-  spawn: 下層SCP-173収容室
-  summary: 見ている人間が全員瞬きした一瞬だけ動ける。3人以上に見られると交代で瞬きされ、抑え込まれる。
-  abilities:
-    - '見ている人間は、1人なら3秒、2人なら5秒で目が乾き切って瞬きする。2人のときは、目が半分以上乾いた相方もつられる。'
-    - '3人以上に見られている間はブリンクできない。代わりに受けるダメージが半分になる。'
-    - '人間を殺すと、見ていた人間の目の余裕が半分になる。'
-    - '明滅: 自分のいる部屋の照明を3回瞬かせる。灯りも暗視も無い人間は、暗い間こちらを見失う。CD 60秒。'
-    - 'ランダムテレポート: 照明を落とし、人間のいない部屋へ移動する。見られていても使える。CD 180秒。'
-    - '汚物生成: 周囲5m以内に汚物を5個生成する。見られている間は使えない。CD 80秒。'
-  tags:
-    - scp
-    - ability
-    - teleport
+    - アビリティ「陥没穴生成」で、踏んだ人間をポケットディメンションへ落とす穴を作る。
+    - 1人から合計500ダメージを受けると、その相手を100秒間追跡する。追跡中は移動速度が20%上がり、アビリティ「追跡対象へ侵食」が使える。
+  notes:
+    - 追跡された側は、100m以上離れるか、時間切れまで生き延びれば逃げ切れる。
+  tags: [scp, scp106, sinkhole, hunt]
+
 - id: scp-610
   name: SCP-610
   side: SCP
   team: SCP
   base: チュートリアル
   hp: 800
-  version: v1.8.0.1
-  summary: SCP-610に感染し変異した人間。アイテム取得・投棄不可で、SCP-1509を持つ。
+  spawn: SCP-939収容室
+  condition: ラウンド開始時の抽選、または感染
+  summary: 感染して変異した人間。殴って感染させ、仲間を増やしていく。
   items:
     - SCP-1509
   abilities:
-    - ダメージ耐性80/255。
-    - 攻撃時は元ダメージの1/3.5を与える。
-    - HP40以下の人間を殴ると感染させ、200秒以内にSCP-500で治療されなければSCP-610へ変化させる。
-    - 感染者はダメージ耐性60/255を得る。
-  tags:
-    - scp
-    - infection
-- id: scp-682
-  name: SCP-682
+    - 近接チャットで人間と会話できる。受けるダメージが軽減される。
+    - 攻撃で相手のHPを40以下まで削ると感染させる。感染した人は200秒後にSCP-610になる。
+    - 感染済みの相手に与えるダメージは大きく下がる。
+  notes:
+    - 感染はSCP-500で治る。
+    - アイテムを拾ったり捨てたりできない。SCP-1509で人を蘇生させることもできない。
+  tags: [scp, scp610, infection, proximity-chat]
+
+- id: scp-939-custom
+  name: SCP-939
   side: SCP
   team: SCP
   base: SCP-939
-  hp: 999
-  summary: 大規模な収容違反で目覚めた不死身の爬虫類。財団に対する強い敵対性を持つ高耐久SCP。
-  tags:
-    - scp
-    - scp682
-- id: scp-966
-  name: SCP-966
-  side: SCP
-  team: SCP
-  base: SCP-3114
-  hp: 1000
-  hume: 500
-  spawn: GR-18
-  summary: 肉眼では不可視の睡眠殺し。NVGやナイトビジョンスコープで視認可能。
-  tags:
-    - scp
-    - scp966
-    - sleep
-    - invisible
+  hp: 本家と同じ
+  condition: ラウンド開始時の抽選
+  summary: 声を真似て獲物をおびき寄せる捕食者。性能は本家のまま。
+  notes:
+    - 近接チャットで、近くの人間に自分の声を聞かせられる。最初はOFFになっている。
+  tags: [scp, scp939, proximity-chat]
+
 - id: scp-953
   name: SCP-953
   side: SCP
   team: SCP
+  version: v2.0 新規
   base: SCP-953
-  summary: 人間からSCPまで任意の姿に化ける九尾狐。他者向けの名札とHUDは変装先を名乗るが、判定は常に本物のSCP-953。
+  hp: 本家と同じ
+  condition: ラウンド開始時の抽選
+  summary: 人間からSCPまで、あらゆる姿に化ける九尾狐。化けている間は名札も部隊表示も化けた先のものになる。
   abilities:
-    - 任意の役職へ変装し、解除できる。変装中も勝敗・敵味方・SCP残数・体力・所持品は本物のSCP-953として扱われる。
-    - 変装中は名札・観戦HUD・部隊表示が変装先を名乗り、SCP無線は使えない。近接チャットで会話できる。
-  tags:
-    - scp
-    - scp953
-    - disguise
-    - proximity-chat
-- id: scp-999
-  name: SCP-999
+    - 好きな役職に変装し、いつでも解除できる。
+    - 変装中は名札、観戦画面、部隊表示が変装先のものになる。近くの人間とも会話できる。
+  notes:
+    - 見た目が変わるだけで、体力、勝敗、SCPの残り数は本物のSCP-953として扱われる。
+  tags: [scp, scp953, disguise, proximity-chat]
+
+- id: scp-3005
+  name: SCP-3005
   side: SCP
   team: SCP
-  summary: 勝敗に影響しないペット的SCP。一見無害だが、扱いを誤るべきではない。
-  tags:
-    - scp
-    - limited
+  version: v2.0 変更
+  base: SCP-049-2
+  hp: 55556
+  spawn: 下層 SCP-3005収容室（LCZ-05）
+  condition: ラウンド開始時の抽選（SCPの2人目以降）
+  summary: 第五的なピンクの光を放つ謎の存在。普通の攻撃は効かず、第五教会を施設へ呼び寄せる。
+  abilities:
+    - 半径2.75m以内にいる人間へ、1.5秒ごとに25ダメージを与える。
+    - 攻撃してきた相手に20ダメージを返す。陥没穴に沈んでいる間だけは普通に傷つく。
+    - 死体を食べると、その人をFifthist Marionetteに変える。
+    - アビリティ「第五思壊線」「第五からの音」「残光」を使う。
+  notes:
+    - 移動速度は25%低い。
+    - 対反ミーム・フィルターゴーグルを着けた人にはダメージを与えられない。対反ミーム無力化グレネードは大ダメージになる。
+    - 脱出すると第五教会 司祭になる。
+    - 第五教会の仲間として数えられる。SCP-3005だけが残っても第五教会の勝ちになる。
+  tags: [scp, scp3005, fifthist, antimeme]
+
 - id: scp-3114
   name: SCP-3114
   side: SCP
   team: SCP
   base: SCP-3114
   hp: 3114
-  spawn: SCP-127部屋上空の橋
-  summary: 変身可能時間が通常150秒から300秒へ強化されたほねほねSCP。
-  tags:
-    - scp
+  spawn: SCP-127収容室の上の橋
+  condition: ラウンド開始時の抽選
+  summary: 人の皮をかぶって紛れ込む骨。本家より長く化けていられる。
+  abilities:
+    - 変装が300秒間続く。
+    - 近接チャットで人間と会話できる。
+  notes:
+    - スポーン地点に変装用の死体が2つ用意されている。橋から落ちると、下の部屋へ運ばれる。
+  tags: [scp, scp3114, disguise, proximity-chat]
+
+- id: scp-999
+  name: SCP-999
+  side: SCP
+  team: SCP
+  base: チュートリアル
+  hp: 999
+  spawn: 下層PCルーム
+  condition: ラウンド開始時の抽選（SCPの2人目以降、低確率）
+  summary: くすぐりオバケ。近くにいる人を少しずつ癒やす、どの陣営でもない存在。
+  abilities:
+    - 半径2.5m以内の全員を、2秒ごとに4回復する。
+  notes:
+    - 勝敗には影響しない。
+    - 銃は拾えない。
+  tags: [scp, scp999, heal]
+
 - id: zombified-subject
-  name: Zombified Subject
+  name: Zombified
   side: SCP
   team: SCP
   base: SCP-049-2
   hp: 125
-  summary: 何らかの要因でゾンビ化した人間。施設に混沌を広げるSCP側の追加ゾンビ。
-  tags:
-    - scp
-    - zombie
-- id: janitor
-  name: Janitor
-  side: Facility Personnels
-  team: D-Class
-  base: Dクラス
-  hp: 100
-  summary: SCP-173の清掃係。多目的グレネードで汚物を清掃する。
+  spawn: 蘇生された場所
+  condition: SCP陣営がSCP-1509で誰かを蘇生させる
+  summary: 異常に侵されて理性を失った感染体。
+  abilities:
+    - 近接チャットで人間と会話できる。
+  tags: [scp, zombie, proximity-chat]
+
+- id: scp-076
+  name: SCP-076
+  side: SCP
+  team: Omega-7と共闘
+  base: チュートリアル
+  hp: 1500
+  hume: 500
+  spawn: ヘリで到着
+  condition: Omega-7の増援に必ず1人
+  summary: 機動部隊Omega-7 "Pandora's Box" に運用される異常戦闘員。最初は財団の味方だが、制御を失うと全員の敵になる。
   items:
-    - 多目的グレネード
-  tags:
-    - classd
-    - neutral
-- id: candy-subject
-  name: 菓子被験者
-  side: Facility Personnels
-  team: D-Class
-  base: Dクラス
+    - 槍
+  abilities:
+    - アビリティ「Absolute Power」で扉を壊し、「武器生成」で武器を作る。
+    - 移動速度が25%高く、自然に回復する。シールドの回復も2.5倍速い。
+  notes:
+    - 財団職員を3人殺すか、Omega-7が全滅すると反逆する。反逆するとSCP陣営になり、移動速度がさらに上がる。
+    - 反逆の10分後に体内の抑制装置が起爆して死ぬ。反逆中は、Omega-7が持つPandora's Breakerでも起爆される。
+    - アイテムを拾ったり捨てたりできない。
+  tags: [scp, scp076, omega7, ability]
+
+- id: janitor
+  name: 用務員
+  side: 施設職員
+  team: Dクラス
+  base: Dクラス職員
   hp: 100
-  summary: お菓子好きの博士の実験に巻き込まれたDクラス職員。キャンディーを多く持つ。
+  spawn: 下層 SCP-173収容室への連絡通路
+  condition: ラウンド開始時の抽選（最大3人）
+  summary: SCP-173収容室の清掃を命じられていた作業員。訓練用グレネードの爆風で汚物を掃除できる。
   items:
     - 用務員キーカード
-    - SCP-330
-  tags:
-    - classd
-    - candy
-- id: bloodfiend
-  name: Bloodfiend
-  side: Facility Personnels
-  team: D-Class
-  base: Dクラス
-  hp: 100
-  summary: 代謝と自然治癒能力を強化されたDクラス。出血中の相手を攻撃すると回復し、自身が追い詰められると攻撃力が上がる。
-  items:
-    - Bloodyknife
-  abilities:
-    - HP35以下になるとDamageBoostを20秒得る。
-    - 出血中の相手を攻撃すると5HP回復し、撃破時は30HP回復する。
-  tags:
-    - classd
-    - bloodfiend
-    - bleeding
+    - 懐中電灯
+    - 訓練用グレネード x6
+  tags: [classd, scp173]
+
 - id: facility-manager
   name: Facility Manager
-  side: Facility Personnels
-  team: Scientists
-  summary: 施設を管理する重要な科学者。赤カードを持つ。
+  side: 施設職員
+  team: 研究員
+  base: 研究員
+  hp: 120
+  spawn: 施設管理者オフィス
+  condition: ラウンド開始時の抽選（最大1人）
+  summary: サイト-02の運営を統括する施設管理官。強い防具と銃を持つが、狙われやすい。
   items:
-    - 赤カード
-  tags:
-    - scientist
-    - neutral
+    - 施設管理者キーカード
+    - COM-18
+    - 応急処置キット
+    - 無線機
+    - VIP重装防弾ベスト
+  tags: [scientist]
+
 - id: zone-manager
   name: Zone Manager
-  side: Facility Personnels
-  team: Scientists
-  summary: 各区画を管理する上位科学者。青カードと黄色カードを持つ。
+  side: 施設職員
+  team: 研究員
+  base: 研究員
+  hp: 100
+  spawn: 下層PCルームかMicroHID格納庫のどちらか
+  condition: ラウンド開始時の抽選（最大2人）
+  summary: 施設の区画を管理する研究員。S-Navで生存者を誘導できる。
   items:
-    - 青カード
-    - 黄色カード
-  tags:
-    - scientist
-    - neutral
+    - 区画管理者キーカード
+    - 応急処置キット
+    - 無線機
+    - S-Nav 300
+  tags: [scientist, navigation]
+
 - id: engineer
   name: Engineer
-  side: Facility Personnels
-  team: Scientists
-  summary: 施設点検やタスク処理を担う技術者。最終的に強力なアイテムを得られる可能性がある。
-  tags:
-    - scientist
-    - engineer
+  side: 施設職員
+  team: 研究員
+  base: 研究員
+  hp: 100
+  spawn: 中層 トイレのある直線通路
+  condition: ラウンド開始時の抽選
+  summary: 中層の保守を担当する技術者。工具箱で扉や発電機をこじ開けられる。
+  items:
+    - 収容技術者キーカード
+    - 無線機
+    - 懐中電灯
+    - Toolbox
+    - S-Nav 300
+  tags: [scientist, engineer, navigation]
+
 - id: object-observer
   name: Object Observer
-  side: Facility Personnels
-  team: Scientists
-  summary: 収容室のSCPオブジェクト監視役。見張りに慣れており、SCP-173を見ていても人の1.5倍長く瞬きを我慢できる。
-  tags:
-    - scientist
-- id: site-navigator
-  name: サイトナビゲーター
-  side: Facility Personnels
-  team: Scientists
-  base: 科学者
+  side: 施設職員
+  team: 研究員
+  version: v2.0 変更
+  base: 研究員
   hp: 100
-  summary: 携帯マップ端末S-NAVを持った研究員。構造が変化し続けるサイト内で道案内役になる。
+  spawn: 下層 SCP-173収容室への連絡通路
+  condition: ラウンド開始時の抽選（最大1人）
+  summary: SCP-173収容室の観察担当。見張りに慣れていて、人の1.5倍長く瞬きを我慢できる。
   items:
-    - S-Nav 300
-    - 医療キット
+    - 主任研究員キーカード
+    - 応急処置キット
     - 懐中電灯
-  tags:
-    - scientist
-    - navigation
-- id: surveillance
-  name: Surveillance
-  side: Facility Personnels
-  team: Scientists
-  base: SCP-079
-  hp: 100
-  summary: SCP-079のような視点で施設を監視する科学者ロール。SCP陣営のボイスチャンネルには参加できない。
-  tags:
-    - scientist
-    - surveillance
-- id: marion-wheeler
-  name: マリオン・ホイーラー
-  side: Facility Personnels
-  team: Scientists
-  base: 科学者
-  hp: 120
-  condition: CASE COLOURLESS GREENで出現
-  summary: 反ミーム部門の部門長。反ミーム爆弾を起動し、アウトブレイクのリセットを目指す。
-  items:
-    - 収容技術者カード
-    - 医療キット x3
-  tags:
-    - scientist
-    - antimeme
-- id: candy-researcher
-  name: お菓子研究者
-  side: Facility Personnels
-  team: Scientists
-  base: 科学者
-  hp: 100
-  summary: キャンディー研究に巻き込まれた科学者。SCP-330を持ってスポーンする。
-  items:
-    - 科学者キーカード
-    - SCP-330
-  tags:
-    - scientist
-    - candy
-- id: anti-meme-division-scientist
-  name: 反ミーム部門職員
-  side: Facility Personnels
-  team: Scientists
-  base: 科学者
-  hp: 100
-  condition: CASE COLOURLESS GREENで出現
-  summary: 壊滅状態の反ミーム部門職員。反ミーム爆弾を起動してアウトブレイクのリセットを目指す。
-  items:
-    - COM-15
-    - 主席研究員キーカード
-    - Class-Z 記憶補強剤
-  tags:
-    - scientist
-    - antimeme
-    - case-colourless-green
+    - S-Nav 300
+  tags: [scientist, scp173, navigation]
+
 - id: chamber-guard
   name: Chamber Guard
-  side: The Foundation
-  team: Foundation Security
-  summary: Dクラス職員の作業やSCPオブジェクトの監視を行う収容室警備。
-  tags:
-    - guard
-    - foundation
-- id: security-team-guard
-  name: Security Team Guard（保安部隊）
-  side: The Foundation
-  team: Foundation Security
-  base: 警備員
+  side: 警備員
+  team: 警備員
+  base: 施設警備員
   hp: 100
-  version: v1.8.0.0
-  summary: 保安部隊の標準警備ロール。
+  spawn: 下層 SCP-173収容室への連絡通路
+  condition: ラウンド開始時の抽選（最大1人）
+  summary: SCP-173収容室の警備担当。観察員や用務員と同じ場所から始まる。
   items:
-    - FSP-18
-    - 戦闘アーマー
-    - 警備員カード
-  tags:
-    - guard
-    - foundation
-- id: ntf-cadet
-  name: 'MTF Epsilon-11: Nine-Tailed Fox Cadet（九尾狐 士官候補生）'
-  side: The Foundation
-  team: Foundation Security
-  base: MTF二等兵
-  hp: 100
-  version: v1.9.0.1
-  condition: 保安部隊の湧きに必ず1人出現
-  summary: MTFの士官養成課程を受講中の候補生。サイト-02死守のため保安部隊の隊長として緊急動員されたため、装備は一世代前の型落ち品になっている。
-  items:
-    - Project-90
-    - MTF二等兵カード
-    - 戦闘アーマー
-    - 医療キット
+    - 警備員キーカード
+    - FSP-9
+    - 軽量アーマー
+    - 応急処置キット
     - 無線機
     - 懐中電灯
-    - 9x19mm弾薬 x120
-  tags:
-    - foundation
-    - guard
-    - mtf
-    - ntf
+    - 訓練用グレネード
+  tags: [guard, scp173]
+
+- id: evac-guard
+  name: Evacuation Guard
+  side: 警備員
+  team: 警備員
+  base: 施設警備員
+  hp: 100
+  spawn: 下層武器庫
+  condition: ラウンド開始時の抽選（最大1人）
+  summary: 下層の避難誘導を担う警備員。研究員の確保とDクラスの鎮圧を行う。
+  items:
+    - 警備員キーカード
+    - FSP-9
+    - 戦闘アーマー
+    - 応急処置キット
+    - 閃光手榴弾
+    - 無線機
+    - 懐中電灯
+  tags: [guard]
+
 - id: security-chief
   name: Security Chief
-  side: The Foundation
-  team: Foundation Security
-  spawn: 施設管理者室
-  summary: 施設管理者室にスポーンする警備員。警備主任カードとFSP-18を持ち、職員を脱出させる。
+  side: 警備員
+  team: 警備員
+  base: 施設警備員
+  hp: 115
+  spawn: 上層 施設管理者オフィス前の通路
+  condition: ラウンド開始時の抽選（最大1人）
+  summary: 警備員を統括する保安部長。強い武器と権限の高いカードを持つ。
   items:
-    - 警備主任カード
+    - 応急処置キット
+    - アドレナリン
+    - 閃光手榴弾
+    - 無線機
+    - Security Chief Keycard
     - FSP-18
-  tags:
-    - guard
-    - foundation
-- id: evac-guard
-  name: Emergency Evacuation Guard
-  side: The Foundation
-  team: Foundation Security
-  spawn: 下層
-  summary: 下層にスポーンする緊急用警備員。職員避難を助ける役割がある。
-  tags:
-    - guard
-    - foundation
+    - 歩兵用コンバットアーマー
+  tags: [guard]
+
 - id: supply-manager
-  name: 施設供給管理官
-  side: The Foundation
-  team: Foundation Security
-  base: 警備員
-  hp: 100
-  summary: 施設の備品搬出入を管理する職員。施設内で警備員と合流し、避難や防衛を支援する。
+  name: Supply Manager
+  side: 警備員
+  team: 警備員
+  base: 施設警備員
+  hp: 110
+  spawn: 地上の部隊スポーン地点
+  condition: ラウンド開始時の抽選（最大2人）
+  summary: 地上の物資搬入を担当する補給責任者。全ての武器庫を開けられる。
   items:
-    - COM-18
-    - 医療キット x2
-    - 軽装アーマー
-    - 無線機
-  tags:
-    - guard
-    - support
-- id: ntf-general
-  name: 'MTF Epsilon-11: Nine-Tailed Fox Commander'
-  side: The Foundation
-  team: MTF Epsilon-11
-  base: MTF隊長
-  hp: 100
-  summary: NTFの重鎮。部隊に指令を発し、事態の収束へ導く。
-  items:
-    - FRMG-X
-    - 要人用アーマー
-    - MTF隊長カード
-    - Serum-D
-    - Advanced 医療キット
-    - 無線機
-  tags:
-    - foundation
-    - mtf
-    - ntf
-- id: ntf-lieutenant
-  name: 'MTF Epsilon-11: Nine-Tailed Fox Lieutenant'
-  side: The Foundation
-  team: MTF Epsilon-11
-  summary: 隊長補佐を目的とし、万一の際は代理・臨時隊長として指示を下せる。
-  items:
-    - MTF-E11-SR
-    - 重装アーマー
-    - MTF隊長カード
-    - 医療キット
-    - アドレナリン x2
-    - 高性能手榴弾 Flash
-    - 無線機
-  tags:
-    - foundation
-    - mtf
-    - ntf
-- id: ntf-specialist
-  name: 'MTF Epsilon-11: Nine-Tailed Fox Specialist'
-  side: The Foundation
-  team: MTF Epsilon-11
-  base: MTFスペシャリスト
-  hp: 100
-  version: v1.8.0.0
-  summary: オブジェクトに精通した戦術スペシャリスト。専用の対物ライフルでSCiPを無力化する。
-  items:
-    - MTF-E11-AR
-    - COM-18
-    - 重装アーマー
-    - MTF隊長カード
-  tags:
-    - foundation
-    - mtf
-    - ntf
-- id: ntf-detainer
-  name: 'MTF Epsilon-11: Nine-Tailed Fox Detainer'
-  side: The Foundation
-  team: MTF Epsilon-11
-  base: MTF軍曹
-  hp: 100
-  summary: SCiPの行動阻害に特化したNTF特技兵。XE-11 ANOMALY DETAINERで対象の逃走を防ぐ。
-  items:
-    - XE-11 ANOMALY DETAINER
-    - FSP-9
-    - MTF工作員カード
-    - 戦闘アーマー
-  tags:
-    - foundation
-    - mtf
-    - ntf
-- id: ntf-field-medic
-  name: 'MTF Epsilon-11: Nine-Tailed Fox Field Medic'
-  side: The Foundation
-  team: MTF Epsilon-11
-  base: MTF二等兵
-  hp: 100
-  summary: S-41 MEDICAL PISTOLで遠距離から味方を治療できる野戦衛生兵。敵も回復するため射線に注意。
-  items:
-    - S-41 MEDICAL PISTOL
-    - CROSSVEC
-    - MTF工作員カード
-    - 戦闘アーマー
-  tags:
-    - foundation
-    - mtf
-    - medic
-- id: ntf-gunslinger
-  name: 'MTF Epsilon-11: Nine-Tailed Fox Gunslinger'
-  side: The Foundation
-  team: MTF Epsilon-11
-  base: MTF軍曹
-  hp: 100
-  summary: 複合小銃XE-11K MRを運用するライフルマン。通常ライフルとグレネードランチャーを切り替えて戦う。
-  items:
-    - XE-11K MR
-    - MTF工作員カード
-    - 歩兵用アーマー
-    - 医療キット
+    - 応急処置キット
+    - アドレナリン
     - 無線機
     - 懐中電灯
-  tags:
-    - foundation
-    - mtf
-    - ntf
-    - hybrid-weapon
-- id: hd-marshal
-  name: 'MTF Nu-7: Hammer Down Marshal'
-  side: The Foundation
-  team: MTF Nu-7
-  base: MTF隊長
-  hp: 125
-  summary: Nu-7の元帥。分隊支援火器Anvilの弾幕で戦線を支える。出現は確率枠。
+    - Supply Manager Keycard
+    - Project 90
+    - 歩兵用コンバットアーマー
+  tags: [guard, support]
+
+- id: ntf-cadet
+  name: Nine-tailed Fox Cadet（士官候補生）
+  side: 警備員
+  team: 保安部隊
+  base: 九尾狐 二等兵
+  hp: 100
+  spawn: ヘリで到着
+  condition: 保安部隊の増援に必ず1人
+  summary: 訓練中に緊急動員された、保安部隊の隊長役。装備は一世代前のもの。
   items:
+    - 応急処置キット
+    - アドレナリン
+    - 無線機
+    - 戦闘アーマー
+    - Project 90
+    - 保安部隊キーカード
+    - 緊急部隊キーカード
+  tags: [guard, security-team]
+
+- id: security-team-guard
+  name: Security Team Guard
+  side: 警備員
+  team: 保安部隊
+  base: 施設警備員
+  hp: 100
+  spawn: ヘリで到着
+  condition: 保安部隊の増援
+  summary: 緊急時に派遣される保安部隊の一般隊員。普通の警備員より権限の高いカードを持つ。
+  items:
+    - FSP-9
+    - 応急処置キット
+    - アドレナリン
+    - 無線機
+    - 戦闘アーマー
+    - 保安部隊キーカード
+  tags: [guard, security-team]
+
+- id: ntf-general
+  name: Nine-tailed Fox General
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  base: 九尾狐 隊長
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援（最大1人、確率枠）
+  summary: 九尾狐の重鎮。強化型の機関銃FRMG-Xで部隊を率いる。
+  items:
+    - 九尾狐 隊長キーカード
+    - 高出力グレネード
+    - 無線機
+    - 重量アーマー
+    - FRMG-X
+    - 'メディホルダー（中身: 応急処置キット、Serum-C、Serum-D）'
+  tags: [mtf, ntf]
+
+- id: ntf-captain
+  name: Nine-tailed Fox Captain
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  base: 九尾狐 隊長
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援に必ず1人
+  summary: 九尾狐の隊長。回復アイテムをメディホルダーにまとめて持っている。
+  items:
+    - 九尾狐 隊長キーカード
+    - FR-MG-0
+    - 高出力グレネード
+    - 無線機
+    - 重量アーマー
+    - 'メディホルダー（中身: 応急処置キット、Serum-C）'
+  tags: [mtf, ntf]
+
+- id: ntf-sergeant
+  name: Nine-tailed Fox Sergeant
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  base: 九尾狐 軍曹
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援（最大2人）、予備部隊に必ず1人
+  summary: 隊長を支える軍曹。隊長がいない予備部隊では隊長役になる。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - MTF-E11-SR
+    - 高出力グレネード
+    - 無線機
+    - 戦闘アーマー
+    - 'メディホルダー（中身: 応急処置キット）'
+  tags: [mtf, ntf]
+
+- id: ntf-lieutenant
+  name: Nine-tailed Fox Lieutenant
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  base: 九尾狐 軍曹
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援（最大1人）
+  summary: 当たった相手を拘束するDisarmer Rifleを持つ副隊長格。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - Crossvec
+    - 応急処置キット
+    - 閃光手榴弾
+    - 無線機
+    - 戦闘アーマー
+    - Disarmer Rifle
+  tags: [mtf, ntf, restraint]
+
+- id: ntf-containment-specialist
+  name: Nine-tailed Fox Containment Specialist
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  version: v2.0 新規
+  base: 九尾狐 スペシャリスト
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援（最大1人）、研究員の脱出
+  summary: SCPの足止めと対物射撃に特化した専門家。研究員が脱出するとこの役職になる。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - 応急処置キット
+    - 鎮痛剤
+    - 無線機
+    - 戦闘アーマー
+    - XE-11 ANOMALY DETAINER
+    - M-82-APR
+    - Serum-D
+  tags: [mtf, ntf, scp]
+
+- id: ntf-combat-specialist
+  name: Nine-tailed Fox Combat Specialist
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  version: v2.0 新規
+  base: 九尾狐 スペシャリスト
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援（最大1人）、財団側に拘束されたDクラスの脱出
+  summary: 設置型の防壁MCB3を2つ持つ戦闘の専門家。財団に拘束されて脱出したDクラスもこの役職になる。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - MTF-E11-SR
+    - アドレナリン
+    - 無線機
+    - 戦闘アーマー
+    - MCB3 x2
+    - Serum-C
+  tags: [mtf, ntf]
+
+- id: ntf-medical-specialist
+  name: Nine-tailed Fox Medical Specialist
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  version: v2.0 新規
+  base: 九尾狐 スペシャリスト
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援（最大1人）
+  summary: 回復アイテムを大量に持つ医療担当。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - Crossvec
+    - 無線機
+    - 戦闘アーマー
+    - 'メディホルダー（中身: 応急処置キット、鎮痛剤 x2、高度救急キット、Serum-D）'
+  tags: [mtf, ntf, medic]
+
+- id: ntf-generic-specialist
+  name: Nine-tailed Fox Generic Specialist
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  version: v2.0 新規
+  base: 九尾狐 スペシャリスト
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の予備部隊（最大1人）
+  summary: 予備部隊に入る、何でもこなす専門家。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - MTF-E11-SR
+    - 無線機
+    - 戦闘アーマー
+    - MCB3
+    - 'メディホルダー（中身: アドレナリン、応急処置キット）'
+  tags: [mtf, ntf]
+
+- id: ntf-breacher
+  name: Nine-tailed Fox Breacher
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  version: v2.0 新規
+  base: 九尾狐 二等兵
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援と予備部隊（最大1人）
+  summary: ショットガンと工具箱で、閉じた扉や立てこもりを突破する二等兵。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - ショットガン
+    - 戦闘アーマー
+    - 応急処置キット
+    - 閃光手榴弾
+    - 無線機
+    - Toolbox
+  tags: [mtf, ntf]
+
+- id: ntf-recon
+  name: Nine-tailed Fox Recon
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  version: v2.0 新規
+  base: 九尾狐 二等兵
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援と予備部隊（最大1人）
+  summary: 軽装で先行する偵察兵。S-Navで周囲の部屋を調べられる。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - 軽量アーマー
+    - 応急処置キット
+    - 閃光手榴弾
+    - 無線機
+    - FSP-18
+    - S-Nav 300
+  tags: [mtf, ntf, navigation]
+
+- id: ntf-pointman
+  name: Nine-tailed Fox Pointman
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  version: v2.0 新規
+  base: 九尾狐 二等兵
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援（最大2人）、予備部隊（最大1人）
+  summary: 閃光手榴弾を2つ持ち、先頭で突入する二等兵。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - Crossvec
+    - 応急処置キット
+    - 閃光手榴弾 x2
+    - 無線機
+    - 歩兵用コンバットアーマー
+  tags: [mtf, ntf]
+
+- id: ntf-marksman
+  name: Nine-tailed Fox Marksman
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  version: v2.0 新規
+  base: 九尾狐 二等兵
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援（最大2人）、予備部隊（最大1人）
+  summary: ライフルで中距離から前衛を援護する二等兵。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - MTF-E11-SR
+    - 戦闘アーマー
+    - 応急処置キット
+    - 鎮痛剤
+    - 無線機
+  tags: [mtf, ntf]
+
+- id: ntf-private
+  name: Nine-tailed Fox Private
+  side: 機動部隊
+  team: Epsilon-11 九尾狐
+  base: 九尾狐 二等兵
+  hp: 100
+  spawn: ヘリで到着
+  condition: 九尾狐の増援と予備部隊
+  summary: 九尾狐の基本となる隊員。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - Crossvec
+    - 応急処置キット
+    - 無線機
+    - 戦闘アーマー
+  tags: [mtf, ntf]
+
+- id: hd-marshal
+  name: Nu-7 Marshal
+  side: 機動部隊
+  team: Nu-7 ハンマーダウン
+  version: v2.0 変更
+  base: 九尾狐 隊長
+  hp: 125
+  spawn: ヘリで到着
+  condition: Nu-7の増援（最大1人、確率枠）
+  summary: Nu-7の元帥。大容量の分隊支援火器Anvilで戦線を支える。
+  items:
+    - 九尾狐 隊長キーカード
+    - 無線機
     - MTF-N7-SAW "Anvil"
     - VIP重装防弾ベスト
-    - MTF隊長カード
-    - メディホルダー（医療キット、Serum-C）
-    - 無線機
-  tags:
-    - foundation
-    - mtf
-    - nu7
+    - 'メディホルダー（中身: 応急処置キット、Serum-C）'
+  tags: [mtf, nu7]
+
 - id: hd-commander
-  name: 'MTF Nu-7: Hammer Down Commander'
-  side: The Foundation
-  team: MTF Nu-7
-  base: MTF軍曹
+  name: Nu-7 Commander
+  side: 機動部隊
+  team: Nu-7 ハンマーダウン
+  version: v2.0 変更
+  base: 九尾狐 軍曹
   hp: 115
-  summary: Nu-7の指揮官。部隊で唯一N7-G "Tongs"を持ち、SCPの足を止める起点になる。
+  spawn: ヘリで到着
+  condition: Nu-7の増援と予備部隊に必ず1人
+  summary: Nu-7の指揮官。部隊で唯一Tongsを持ち、SCPの足を止める起点になる。
   items:
+    - 九尾狐 作戦隊員キーカード
+    - 応急処置キット
+    - 無線機
     - MTF-N7-BR "Sledge"
     - N7-G "Tongs"
     - VIP重装防弾ベスト
-    - MTF工作員カード
-    - 医療キット
-    - 無線機
-  tags:
-    - foundation
-    - mtf
-    - nu7
+  tags: [mtf, nu7]
+
 - id: hd-bulwark
-  name: 'MTF Nu-7: Hammer Down Bulwark'
-  side: The Foundation
-  team: MTF Nu-7
-  base: MTF二等兵
+  name: Nu-7 Bulwark
+  side: 機動部隊
+  team: Nu-7 ハンマーダウン
+  version: v2.0 新規
+  base: 九尾狐 二等兵
   hp: 100
-  summary: 回復しないシールド75を持つ盾兵。シールドが残っていればSCPの即死攻撃・SCP-049の接触を一度だけ防ぐ。
+  spawn: ヘリで到着
+  condition: Nu-7の増援（最大2人）、予備部隊（最大1人）
+  summary: 回復しないシールド75を持つ盾兵。
   items:
+    - 九尾狐 作戦隊員キーカード
+    - 応急処置キット
+    - 無線機
     - FSP-18
     - 歩兵用コンバットアーマー
-    - MTF工作員カード
-    - 医療キット
-    - 無線機
-  tags:
-    - foundation
-    - mtf
-    - nu7
-    - shield
+  abilities:
+    - シールドがある間は、ダメージをシールドが全て受け止める。
+    - シールドが残っていれば、SCPの即死攻撃とSCP-049の接触を一度だけ防ぐ。防ぐとシールドは無くなる。
+  tags: [mtf, nu7, shield]
+
 - id: hd-striker
-  name: 'MTF Nu-7: Hammer Down Striker'
-  side: The Foundation
-  team: MTF Nu-7
-  base: MTF二等兵
+  name: Nu-7 Striker
+  side: 機動部隊
+  team: Nu-7 ハンマーダウン
+  version: v2.0 新規
+  base: 九尾狐 二等兵
   hp: 110
-  summary: Nu-7の向こう鎚。ショットガンMaulで足の止まったSCPへ踏み込む近距離担当。
+  spawn: ヘリで到着
+  condition: Nu-7の増援と予備部隊（最大1人）
+  summary: ショットガンMaulで、足の止まったSCPへ踏み込む近距離担当。
   items:
+    - 九尾狐 作戦隊員キーカード
+    - 応急処置キット
+    - 無線機
     - MTF-N7-SG "Maul"
     - 歩兵用コンバットアーマー
-    - MTF工作員カード
-    - 医療キット
-    - 無線機
-  tags:
-    - foundation
-    - mtf
-    - nu7
+  tags: [mtf, nu7]
+
 - id: hd-infantry
-  name: 'MTF Nu-7: Hammer Down Infantry'
-  side: The Foundation
-  team: MTF Nu-7
-  base: MTF二等兵
+  name: Nu-7 Infantry
+  side: 機動部隊
+  team: Nu-7 ハンマーダウン
+  version: v2.0 変更
+  base: 九尾狐 二等兵
   hp: 105
-  summary: Nu-7の歩兵。最下級でも装備は一級品。
+  spawn: ヘリで到着
+  condition: Nu-7の増援と予備部隊
+  summary: Nu-7の歩兵。最下級でも良い防具を着けている。
   items:
-    - CROSSVEC
-    - 歩兵用コンバットアーマー
-    - MTF工作員カード
-    - 医療キット
-    - フラッシュバン
+    - 九尾狐 作戦隊員キーカード
+    - Crossvec
+    - 応急処置キット
+    - 閃光手榴弾
     - 無線機
-  tags:
-    - foundation
-    - mtf
-    - nu7
-- id: sne-operator
-  name: 'MTF Eta-10: See No Evil Operator'
-  side: The Foundation
-  team: MTF Eta-10
-  base: MTF隊長
-  hp: 150
-  version: v1.7.0.0
-  summary: Eta-10の指揮・高火力枠。FRMG-0と対反ミーム装備を持つ。
-  items:
-    - FRMG-0
-    - 対反ミームゴーグル
-    - 対反ミーム存在無力化グレネード x2
-    - Serum-C
-  tags:
-    - foundation
-    - mtf
-    - eta10
-    - antimeme
-- id: sne-gears
-  name: 'MTF Eta-10: See No Evil Gears'
-  side: The Foundation
-  team: MTF Eta-10
-  base: MTF軍曹
-  hp: 125
-  version: v1.7.0.0
-  summary: 対反ミームゴーグルとSerum-Cを持つEta-10隊員。
-  items:
-    - E-11-SR
-    - 対反ミームゴーグル
-    - Serum-C
-  tags:
-    - foundation
-    - mtf
-    - eta10
-    - antimeme
-- id: sne-neutralitist
-  name: 'MTF Eta-10: See No Evil Neutralitist'
-  side: The Foundation
-  team: MTF Eta-10
-  base: MTF二等兵
-  hp: 125
-  version: v1.7.0.0
-  summary: 対反ミーム存在無力化グレネードを持つEta-10隊員。
-  items:
-    - E-11-SR
-    - 対反ミーム存在無力化グレネード x2
-  tags:
-    - foundation
-    - mtf
-    - eta10
-    - antimeme
+    - 歩兵用コンバットアーマー
+  tags: [mtf, nu7]
+
 - id: sne-purify
-  name: 'MTF Eta-10: See No Evil Purify'
-  side: The Foundation
-  team: MTF Eta-10
-  base: MTF二等兵
-  hp: 125
-  version: v1.7.0.0
-  summary: Eta-10 See No Evil所属。SCP-1509を持つ対反ミーム系ロール。
-  items:
-    - SCP-1509
-  tags:
-    - foundation
-    - mtf
-    - eta10
-    - antimeme
-- id: lws-judgement
-  name: 'MTF Omega-1: Law''s Left Hand Judgement'
-  side: The Foundation
-  team: MTF Omega-1
-  base: MTF隊長
+  name: Eta-10 Purify
+  side: 機動部隊
+  team: Eta-10 シー・ノー・イーヴル
+  version: v2.0 変更
+  base: 九尾狐 隊長
   hp: 120
-  summary: Omega-1を率いる裁定担当。財団の秩序を回復し、敵対勢力を排除する。
+  spawn: ヘリで到着
+  condition: Eta-10の増援に必ず1人
+  summary: Eta-10の指揮官。重武装と2種類の血清で反ミーム汚染を根絶する。
   items:
-    - E-11-SR
-    - MTF隊長カード
-    - 高性能手榴弾
-    - フラッシュバン
-  tags:
-    - foundation
-    - mtf
-    - omega1
-- id: lws-liaison
-  name: 'MTF Omega-1: Law''s Left Hand Liaison'
-  side: The Foundation
-  team: MTF Omega-1
-  base: MTF軍曹
+    - 九尾狐 隊長キーカード
+    - 無線機
+    - FRMG-X
+    - 対反ミーム・フィルターゴーグル
+    - 対反ミーム無力化グレネード
+    - VIP重装防弾ベスト
+    - Serum-C
+    - Serum-D
+  abilities:
+    - 第五教会とSCP-3005から受けるダメージが23%減る。
+  tags: [mtf, eta10, antimeme]
+
+- id: sne-neutralitist
+  name: Eta-10 Neutralitist
+  side: 機動部隊
+  team: Eta-10 シー・ノー・イーヴル
+  base: 九尾狐 スペシャリスト
   hp: 110
-  summary: Omega-1の連絡官。味方との連携と重要人物の保護を担当する。
+  spawn: ヘリで到着
+  condition: Eta-10の増援（最大2人）、予備部隊（最大1人）
+  summary: 反ミーム無力化の専門員。無力化グレネードを2つ持つ。
   items:
-    - CROSSVEC
-    - MTF隊長カード
-    - 重装アーマー
-  tags:
-    - foundation
-    - mtf
-    - omega1
-- id: lws-forensic
-  name: 'MTF Omega-1: Law''s Left Hand Forensic'
-  side: The Foundation
-  team: MTF Omega-1
-  base: MTFスペシャリスト
+    - 九尾狐 作戦隊員キーカード
+    - MTF-E11-SR
+    - 無線機
+    - 対反ミーム・フィルターゴーグル
+    - 対反ミーム無力化グレネード x2
+    - Serum-C
+    - 歩兵用コンバットアーマー
+  abilities:
+    - 第五教会とSCP-3005から受けるダメージが23%減る。
+  tags: [mtf, eta10, antimeme]
+
+- id: sne-gears
+  name: Eta-10 Gears
+  side: 機動部隊
+  team: Eta-10 シー・ノー・イーヴル
+  base: 九尾狐 軍曹
+  hp: 105
+  spawn: ヘリで到着
+  condition: Eta-10の増援（最大2人）、予備部隊（最大1人）
+  summary: 装備支援担当。高度救急キットで前線を維持する。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - MTF-E11-SR
+    - 無線機
+    - 対反ミーム・フィルターゴーグル
+    - 対反ミーム無力化グレネード
+    - 高度救急キット
+    - 歩兵用コンバットアーマー
+  abilities:
+    - 第五教会とSCP-3005から受けるダメージが23%減る。
+  tags: [mtf, eta10, antimeme]
+
+- id: sne-operator
+  name: Eta-10 Operator
+  side: 機動部隊
+  team: Eta-10 シー・ノー・イーヴル
+  version: v2.0 変更
+  base: 九尾狐 二等兵
   hp: 100
-  summary: Omega-1の調査官。施設内の脅威を見極め、部隊の生存を支援する。
+  spawn: ヘリで到着
+  condition: Eta-10の増援と予備部隊
+  summary: Eta-10の基本となる隊員。
   items:
+    - 九尾狐 作戦隊員キーカード
+    - Crossvec
+    - 応急処置キット
+    - 無線機
+    - 対反ミーム・フィルターゴーグル
+    - 歩兵用コンバットアーマー
+    - Serum-D
+  abilities:
+    - 第五教会とSCP-3005から受けるダメージが23%減る。
+  tags: [mtf, eta10, antimeme]
+
+- id: pdx-warden
+  name: Omega-7 Warden
+  side: 機動部隊
+  team: Omega-7 Pandora's Box
+  base: 九尾狐 隊長
+  hp: 125
+  spawn: ヘリで到着
+  condition: Omega-7の増援に必ず1人
+  summary: Omega-7の現場指揮官。SCP-076が反逆したら、Pandora's Breakerで止める。
+  items:
+    - 九尾狐 隊長キーカード
+    - 応急処置キット
+    - アドレナリン
+    - 高出力グレネード
+    - 無線機
+    - FRMG-X
+    - VIP重装防弾ベスト
+    - Pandora's Breaker
+  tags: [mtf, omega7, scp076]
+
+- id: pdx-watcher
+  name: Omega-7 Watcher
+  side: 機動部隊
+  team: Omega-7 Pandora's Box
+  base: 九尾狐 スペシャリスト
+  hp: 110
+  spawn: ヘリで到着
+  condition: Omega-7の増援
+  summary: SCP-076を援護しながら見張る隊員。
+  items:
+    - 九尾狐 作戦隊員キーカード
+    - MTF-E11-SR
+    - 応急処置キット
+    - アドレナリン
+    - 無線機
+    - 歩兵用コンバットアーマー
+    - Pandora's Breaker
+  notes:
+    - WardenとWatcherが全滅すると、SCP-076が反逆する。
+  tags: [mtf, omega7, scp076]
+
+- id: chaos-commando
+  name: Chaos Commando
+  side: カオス・インサージェンシー
+  team: カオス・インサージェンシー
+  base: カオス 抑圧兵
+  hp: 135
+  spawn: 車両で到着
+  condition: カオスの増援（最大1人、確率枠）
+  summary: 重武装の精鋭指揮官。150発のSuper Logicerで敵部隊を圧倒する。
+  items:
+    - カオスアクセスデバイス
+    - アドレナリン
+    - 高出力グレネード
+    - Super Logicer
+    - VIP重装防弾ベスト
+    - 高度救急キット
+  tags: [chaos]
+
+- id: chaos-sniper
+  name: Chaos Sniper
+  side: カオス・インサージェンシー
+  team: カオス・インサージェンシー
+  base: カオス 略奪兵
+  hp: 100
+  spawn: 車両で到着
+  condition: カオスの増援と予備部隊（最大1人）
+  summary: 消音・高貫通のライフルSL-8を持つ狙撃手。
+  items:
+    - カオスアクセスデバイス
     - COM-18
-    - MTF工作員カード
     - 戦闘アーマー
-  tags:
-    - foundation
-    - mtf
-    - omega1
-- id: lws-agent
-  name: 'MTF Omega-1: Law''s Left Hand Agent'
-  side: The Foundation
-  team: MTF Omega-1
-  base: MTF二等兵
+    - 応急処置キット
+    - アドレナリン
+    - SL-8 DMR
+  tags: [chaos, sniper]
+
+- id: chaos-tactical-unit
+  name: Chaos Tactical Unit
+  side: カオス・インサージェンシー
+  team: カオス・インサージェンシー
+  base: カオス 突撃兵
+  hp: 110
+  spawn: 車両で到着
+  condition: カオスの増援（最大2人）、予備部隊（最大1人）
+  summary: AKとTactical Revolverを使い分ける戦術兵。
+  items:
+    - カオスアクセスデバイス
+    - AK
+    - 応急処置キット
+    - 鎮痛剤
+    - 閃光手榴弾
+    - Tactical Revolver
+    - 歩兵用コンバットアーマー
+  tags: [chaos, revolver]
+
+- id: chaos-signal
+  name: Chaos Signal
+  side: カオス・インサージェンシー
+  team: カオス・インサージェンシー
+  base: カオス 徴集兵
   hp: 100
-  summary: Omega-1の実働員。命令に従い、施設の秩序回復を支援する。
+  spawn: 車両で到着
+  condition: カオスの増援と予備部隊（最大1人）、先遣侵入班に必ず1人
+  summary: S-Nav 310で部屋を調べ、味方を誘導する通信兵。先遣侵入班では隊長役になる。
+  items:
+    - カオスアクセスデバイス
+    - 戦闘アーマー
+    - 応急処置キット
+    - 無線機
+    - Suppressiver
+    - S-Nav 310 Navigator
+  tags: [chaos, navigation]
+
+- id: chaos-penal
+  name: Chaos Penal
+  side: カオス・インサージェンシー
+  team: カオス・インサージェンシー
+  version: v2.0 変更
+  base: カオス 徴集兵
+  hp: 95
+  spawn: 車両で到着
+  condition: カオスの増援と予備部隊（最大2人）
+  summary: 最低限の武装だけで送り込まれる懲罰兵。
   items:
     - FSP-9
-    - MTF工作員カード
-    - 戦闘アーマー
-  tags:
-    - foundation
-    - mtf
-    - omega1
-- id: pdx-warden
-  name: "MTF Omega-7: Pandra's Box Warden"
-  side: The Foundation
-  team: MTF Omega-7
-  base: MTF隊長
-  hp: 130
-  version: v1.9.0.0
-  summary: Omega-7の監督官。SCP-076を監視し、暴走時にはPandra Breakerで抑制装置を起爆させて制御する。
-  items:
-    - FRMG-X
-    - Pandra Breaker
-    - 要人用アーマー
-    - MTF隊長カード
-    - 高性能手榴弾
-    - フラッシュバン
-    - アドレナリン
-    - 医療キット
-  tags:
-    - foundation
-    - mtf
-    - omega7
-    - scp076
-- id: pdx-watcher
-  name: "MTF Omega-7: Pandra's Box Watcher"
-  side: The Foundation
-  team: MTF Omega-7
-  base: MTF軍曹
-  hp: 100
-  version: v1.9.0.0
-  summary: Wardenの補助を行い、SCP-076を監視する監視員。異常を感知したら迅速に上官へ連絡する。
-  items:
-    - E-11-SR
-    - MTF隊長カード
-    - 重装アーマー
-    - アドレナリン x2
-    - 医療キット
-    - フラッシュバン
-    - 無線機
-  notes:
-    - Omega-7が全滅するとSCP-076が反逆状態に入る。
-  tags:
-    - foundation
-    - mtf
-    - omega7
-    - scp076
-- id: rrh-warden
-  name: 'MTF Alpha-1: Red Right Hand Warden'
-  side: The Foundation
-  team: MTF Alpha-1
-  base: MTF隊長
-  hp: 130
-  summary: Alpha-1の監督官。O5の意思として現場を制圧し、高位職員の脱出を支援する。
-  tags:
-    - foundation
-    - mtf
-    - alpha1
-- id: rrh-enforcer
-  name: 'MTF Alpha-1: Red Right Hand Enforcer'
-  side: The Foundation
-  team: MTF Alpha-1
-  base: MTF軍曹
-  hp: 120
-  summary: Alpha-1の執行官。敵対勢力を素早く排除し、部隊の前進を支援する。
-  tags:
-    - foundation
-    - mtf
-    - alpha1
-- id: rrh-aegis
-  name: 'MTF Alpha-1: Red Right Hand Aegis'
-  side: The Foundation
-  team: MTF Alpha-1
-  base: MTF軍曹
-  hp: 140
-  summary: Alpha-1の護衛担当。重要人物を守りながら作戦継続を支援する。
-  tags:
-    - foundation
-    - mtf
-    - alpha1
-- id: rrh-assaulter
-  name: 'MTF Alpha-1: Red Right Hand Assaulter'
-  side: The Foundation
-  team: MTF Alpha-1
-  base: MTF二等兵
-  hp: 110
-  summary: Alpha-1の突入要員。強襲で敵の戦線を崩し、財団側の優位を作る。
-  tags:
-    - foundation
-    - mtf
-    - alpha1
-- id: ara-orun
-  name: アラ・オルン
-  side: The Foundation
-  team: Foundation Special
-  base: SCP-079
-  hp: 100
-  condition: CASE COLOURLESS GREENで出現
-  summary: ミームで構成された機動部隊。マリオン・ホイーラーを支援し、SCP-3125と傀儡を食い止める。
-  tags:
-    - foundation
-    - mtf
-    - antimeme
-- id: sculpture
-  name: Sculpture
-  side: The Foundation
-  team: Foundation Special
-  base: MTF二等兵
-  summary: Facility TerminationでSCP側から変換される彫刻兵。瞬きの隙を突いて高速移動し、敵を攻撃する。
-  tags:
-    - foundation
-    - facility-termination
-- id: chaos-commando
-  name: Chaos Insurgency Commando
-  side: GoI - Chaos Insurgency
-  team: Chaos Insurgency
-  base: カオス抑圧兵
-  hp: 120
-  summary: 大量の弾薬と改造された肉体を持つ、強靭なカオス精鋭兵。
-  items:
-    - Logicer SUPER
-    - 重装アーマー
-    - カオス・インサージェンシーアクセスデバイス
-    - 医療キット x2
-    - アドレナリン
-    - 高性能手榴弾
-  tags:
-    - chaos
-    - goi
-- id: chaos-sniper
-  name: Chaos Insurgency Sniper
-  side: GoI - Chaos Insurgency
-  team: Chaos Insurgency
-  base: カオス抑圧兵
-  hp: 100
-  version: v1.8.0.0
-  summary: SL-8Gで遠距離から敵を制圧するカオス狙撃兵。
-  items:
-    - SL-8G
-    - 戦闘アーマー
-    - カオス・インサージェンシーアクセスデバイス
-  tags:
-    - chaos
-    - sniper
+    - 軽量アーマー
+    - 鎮痛剤
+    - Chaos Conscript Access Device
+    - 訓練用グレネード
+  tags: [chaos]
+
 - id: chaos-intruder
-  name: Chaos Insurgency Intruder
-  side: GoI - Chaos Insurgency
-  team: Chaos Insurgency
-  base: カオス略奪兵
-  hp: 100
-  version: v1.8.0.0
-  summary: 施設に侵入する小規模部隊。警備隊の壊滅と仲間の脱出を目指す。
+  name: Chaos Intruder
+  side: カオス・インサージェンシー
+  team: カオス・インサージェンシー
+  base: カオス 徴集兵
+  hp: 105
+  spawn: 車両で到着
+  condition: カオスの先遣侵入班
+  summary: 最初に施設へ突入する先遣隊員。権限の高い侵入用カードを持つ。
   items:
-    - Suppressiver
+    - Crossvec
     - 戦闘アーマー
-    - カオス侵入兵デバイス
-  tags:
-    - chaos
-- id: chaos-signal
-  name: Chaos Insurgency Signal Operator
-  side: GoI - Chaos Insurgency
-  team: Chaos Insurgency
-  base: カオスライフル兵
-  hp: 100
-  summary: S-Nav 300を使い、施設内のユニークな部屋を捜索する支援兵。
-  items:
-    - カオス・インサージェンシーアクセスデバイス
-    - AK
-    - 戦闘アーマー
-    - S-Nav 300
-  tags:
-    - chaos
-    - navigation
-- id: chaos-tactical-unit
-  name: Chaos Insurgency Tactical Unit
-  side: GoI - Chaos Insurgency
-  team: Chaos Insurgency
-  base: カオス略奪兵
-  hp: 100
-  summary: Tactical Revolverを用いて敵を排除する戦術兵。
-  items:
-    - Tactical Revolver
-    - 戦闘アーマー
-    - カオス・インサージェンシーアクセスデバイス
-  tags:
-    - chaos
-    - revolver
-- id: chaos-penal
-  name: Chaos Insurgency Penal Unit
-  side: GoI - Chaos Insurgency
-  team: Chaos Insurgency
-  base: カオス徴集兵
-  hp: 100
-  summary: 大量の爆発物を持たされた危険なカオス兵。正面戦闘よりも特攻・攪乱に向く。
-  items:
-    - 戦闘アーマー
-    - 高性能手榴弾 x3
-    - SCP-207
-    - Anti SCP-207
-  tags:
-    - chaos
-    - explosive
+    - 応急処置キット
+    - アドレナリン
+    - 閃光手榴弾
+    - Chaos Intruder Keycard
+  tags: [chaos]
+
 - id: chaos-undercover-agent
-  name: Chaos Insurgency Undercover Agent
-  side: GoI - Chaos Insurgency
-  team: Chaos Insurgency
-  base: カオス略奪兵
+  name: Chaos Undercover Agent
+  side: カオス・インサージェンシー
+  team: カオス・インサージェンシー
+  base: カオス 徴集兵
   hp: 100
-  summary: 施設内へ潜入した先遣隊。偵察、略奪、味方の支援を担当する。
+  spawn: ゲートAの内側
+  condition: ラウンド開始時の抽選（最大1人、Dクラス枠）
+  summary: 財団職員に成りすまして潜入した諜報員。周りからは施設警備員に見える。
   items:
+    - 軽量アーマー
+    - 応急処置キット
+    - 無線機
+    - Chaos Conscript Access Device
     - CUA式スパイキット
-    - フラッシュバン
-    - 医療キット
-    - アドレナリン
-    - 戦闘アーマー
-  tags:
-    - chaos
-    - spy
-- id: dante-slayer
-  name: ダンテ討伐部隊
-  side: GoI - Chaos Insurgency
-  team: Dante Battle
-  base: カオスライフル兵
-  hp: 6500
-  condition: DANTEイベントで出現
-  summary: DANTEを討つために編成される専用部隊。対物ライフルと制圧火器で巨大ボスの仮想HPを削る。
-  items:
-    - MTF-E11-AR
-    - LOGICER SUPER
-    - 要人用アーマー
-    - Advanced 医療キット
-    - 医療キット
-    - SCP-500 x2
-    - アドレナリン
-    - 高性能手榴弾 x2
-  tags:
-    - chaos
-    - dante
-    - boss-raid
-- id: fifthist-rescue
-  name: Fifthists Church Rescue（第五教会 救出師）
-  side: GoI - Fifthists Church
-  team: Fifthists Church
-  base: チュートリアル
-  hp: 135
-  summary: SCP-3005救出のためにSite-02へ侵入した第五教会の実働員。SCPや他の人間陣営との敵対も辞さない。
-  condition: THE FIFTHIST'S RAIDで出現
-  spawn: 脱出口B
-  items:
-    - COM-18
-    - 戦闘アーマー
-    - 第五教会 第五デバイス
-    - SCP-500
-    - 医療キット
-    - アドレナリン
-    - 高性能手榴弾
-  tags:
-    - fifthist
-    - goi
+    - Suppressiver
+  abilities:
+    - CUA式スパイキットで、Dクラス職員や研究員の姿に変装できる。
+  notes:
+    - 手錠をかける、かけられると変装が解ける。
+  tags: [chaos, spy, disguise]
+
 - id: fifthist-priest
-  name: Fifthists Church Priest（第五教会 司祭）
-  side: GoI - Fifthists Church
-  team: Fifthists Church
+  name: 第五教会 司祭
+  side: 第五教会
+  team: 第五教会
   base: チュートリアル
   hp: 555
-  condition: SCP-3005がFifthist Raid中に脱出すると変化可能
-  spawn: 脱出口B
-  summary: 第五的存在の恩寵を受けた第五主義者。SCP-3005と同じ範囲反ミームが可能。
+  spawn: 地上の部隊スポーン地点
+  condition: 第五教会の増援に必ず1人、SCP-3005の脱出
+  summary: 第五的な存在の恩寵を受けた第五主義者。近づくだけで人を蝕む。
   items:
     - COM-18
-    - 重装アーマー
-    - 第五教会 司祭デバイス
+    - 重量アーマー
     - SCP-500
     - アドレナリン
-    - 高性能手榴弾
+    - 高出力グレネード
+    - 第五教会 司祭デバイス
+    - LS-D5
   abilities:
-    - 自身はアンチミーム効果を受けず、足の速度も通常通り。
-    - 半径2.75m以内の非第五教会プレイヤーへ1.5秒ごとに25ダメージを与える。
-  tags:
-    - fifthist
-    - antimeme
-- id: fifthist-convert
-  name: Fifthists Church Convert（第五教会 改宗者）
-  side: GoI - Fifthists Church
-  team: Fifthists Church
-  summary: 第五教会になったばかりの人。武器は弱く、前線よりサポート寄り。
-  tags:
-    - fifthist
+    - 半径2.75m以内にいる第五教会以外の人へ、1.5秒ごとに25ダメージを与える。
+  notes:
+    - 司祭が生きている間も、第五教会とEta-10の増援が来るようになる。
+    - 対反ミーム・フィルターゴーグルを着けた人にはダメージを与えられない。
+  tags: [fifthist, antimeme]
+
+- id: fifthist-rescue
+  name: 第五教会 救出師
+  side: 第五教会
+  team: 第五教会
+  base: チュートリアル
+  hp: 135
+  spawn: 地上の部隊スポーン地点
+  condition: 第五教会の増援（最大3人）、予備部隊（最大1人）
+  summary: SCP-3005を救い出すために送り込まれた実働員。
+  items:
+    - COM-18
+    - 戦闘アーマー
+    - 応急処置キット
+    - アドレナリン
+    - SCP-500
+    - 高出力グレネード
+    - 第五教会 第五デバイス
+  tags: [fifthist]
+
 - id: fifthist-guidance
-  name: Fifthists Church Guidance（第五教会 案内人）
-  side: GoI - Fifthists Church
-  team: Fifthists Church
+  name: 第五教会 案内人
+  side: 第五教会
+  team: 第五教会
   base: チュートリアル
   hp: 125
-  summary: 第五教会の案内役。Cane of the Starsで対象を第五主義へ導く。
+  spawn: 地上の部隊スポーン地点
+  condition: 第五教会の増援と予備部隊（最大1人）
+  summary: 杖で人々を第五世界へ導く案内役。
   items:
+    - 軽量アーマー
+    - 応急処置キット
+    - アドレナリン
+    - SCP-500
+    - 高出力グレネード
     - Cane of the Stars
-  tags:
-    - fifthist
+    - 第五教会 第五デバイス
+  abilities:
+    - Cane of the Starsで倒した相手を第五教会 改宗者に変える。
+  tags: [fifthist, convert]
+
 - id: fifthist-mindblaster
-  name: Fifthists Church Mindblaster（第五教会 思壊師）
-  side: GoI - Fifthists Church
-  team: Fifthists Church
+  name: 第五教会 思壊師
+  side: 第五教会
+  team: 第五教会
   base: チュートリアル
   hp: 155
-  version: v1.9.0.0
-  spawn: 脱出口B
-  summary: 第五の力を用いて敵の思念を破壊する第五教会の術者。第五思壊線で前方を薙ぎ払う。
+  spawn: 地上の部隊スポーン地点
+  condition: 第五教会の増援（最大1人）
+  summary: 第五思壊線で正面の敵の思考を破壊する術者。
   items:
-    - 第五思壊線
     - COM-18
-    - 軽装アーマー
+    - 軽量アーマー
+    - 応急処置キット
+    - 高出力グレネード
     - 第五教会 第五デバイス
-    - 医療キット
-    - 高性能手榴弾
-  tags:
-    - fifthist
-    - goi
-    - mindblaster
-- id: fifthist-marionette
-  name: Fifthists Church Marionette（第五教会 傀儡人形）
-  side: GoI - Fifthists Church
-  team: Fifthists Church
-  base: SCP-049-2
-  hp: 100
-  version: v1.7.5.0
-  summary: SCP-3005により第五された者たちの成れの果て。理性なく人を襲い、第五主義を広める。
-  abilities:
-    - 'パッシブ: 近接チャット。人間とVCで会話できる。'
-  tags:
-    - fifthist
-    - marionette
-- id: scp-3005
-  name: SCP-3005
-  side: GoI - Fifthists Church
-  team: Fifthists Church
-  summary: 非常に第五的な紫の球体。半径2m以内のプレイヤーへ1.5秒ごとに15ダメージを与える。
-  condition: THE FIFTHIST'S RAIDでSCPから変換
-  abilities:
-    - THE FIFTHIST'S RAID中は脱出口から脱出でき、成功すると第五教会陣営の勝利になる。
-  tags:
-    - scp
-    - fifthist
-    - raid
-- id: scp-3125
-  name: SCP-3125
-  side: GoI - Fifthists Church
-  team: Fifthists Church
-  base: MTF隊長
-  condition: CASE COLOURLESS GREENで出現
-  summary: 反ミーム部門を壊滅させた第五的存在。マリオン・ホイーラーの阻止が主目的となる。
-  tags:
-    - fifthist
-    - antimeme
-    - scp3125
-- id: goc-operative
-  name: GOC Broken Dagger Operative
-  side: GoI - Global Occult Coalition
-  team: GOC
-  base: MTF二等兵
-  hp: 100
-  version: v1.7.0.0
-  summary: Broken Daggerの一般工作員。
-  items:
-    - CROSSVEC
-    - 工作員キット
-  tags:
-    - goc
-    - goi
-- id: goc-medic
-  name: GOC Broken Dagger Medic
-  side: GoI - Global Occult Coalition
-  team: GOC
-  base: MTFスペシャリスト
-  hp: 100
-  version: v1.7.0.0
-  summary: Advanced 医療キットを多く持つ医療担当。
-  items:
-    - E-11-SR
-    - Advanced 医療キット x3
-    - SCP-500
-    - 歩兵用アーマー
-  tags:
-    - goc
-    - medic
-- id: goc-communications
-  name: GOC Broken Dagger Communications
-  side: GoI - Global Occult Coalition
-  team: GOC
-  base: MTFスペシャリスト
-  hp: 100
-  version: v1.7.0.0
-  summary: 通信・特殊装備担当。ディスラプター、S-NAV Ultimate、Serum-Cを持つ。
-  items:
-    - E-11-SR
-    - 3-X Particle Disruptor
-    - SNAV Ultimate
-    - Serum-C
-    - 歩兵用アーマー
-  tags:
-    - goc
-- id: goc-thaumaturgist
-  name: GOC Broken Dagger Thaumaturgist
-  side: GoI - Global Occult Coalition
-  team: GOC
-  base: MTFスペシャリスト
-  hp: 100
-  version: v1.7.0.0
-  summary: SCP-148を用いて敵を制圧する超常技術スペシャリスト。
-  items:
-    - E-11-SR
-    - SCP-148
-    - SCP-500
-    - 歩兵用アーマー
-  tags:
-    - goc
-    - thaumaturgist
-- id: goc-deputy
-  name: GOC Broken Dagger Deputy
-  side: GoI - Global Occult Coalition
-  team: GOC
-  base: MTFスペシャリスト
-  hp: 100
-  version: v1.7.0.0
-  summary: COM-45とFlashbang-Eを持つ副官枠。
-  items:
-    - E-11-SR
-    - COM-45
-    - Flashbang-E
-    - 歩兵用アーマー
-  tags:
-    - goc
-- id: goc-squad-leader
-  name: GOC Broken Dagger Squad Leader
-  side: GoI - Global Occult Coalition
-  team: GOC
-  base: MTFスペシャリスト
-  hp: 110
-  version: v1.7.0.0
-  summary: 部隊を指揮し任務を遂行させるBroken Dagger班長。
-  items:
-    - FRMG-0
-    - GOCレールガン
-    - Serum-C
-    - 要人用アーマー
-  tags:
-    - goc
-    - leader
-- id: goc-hound-dog
-  name: GOC Hound Dog Mark II White Suit
-  side: GoI - Global Occult Coalition
-  team: GOC
-  base: MTFスペシャリスト
-  hp: 120
-  summary: GOC製の戦闘強化服。高速移動、VERITAS、自爆装置、自動認証など複数の機能を持つ強力なロール。
-  items:
-    - 外套ジェネレータ
-    - GOC戦略兵装 EMR-01
-    - アドレナリン
-    - 医療キット
-  tags:
-    - goc
-    - hound-dog
-    - power-suit
-- id: initiative-wolf
-  name: Horizon Initiative Wolf
-  side: GoI - Horizon Initiative
-  team: Horizon Initiative
-  base: SCP-049
-  hp: 110
-  summary: Horizon Initiative所属の特殊ロール。近接チャット、常時移動速度上昇、SCP-049型の感知を使う。
-  abilities:
-    - MovementBoost 23を維持する。
-    - SCP-049の感知能力でInitiative用ターゲットを探せる。
-  tags:
-    - initiative
-    - goi
-    - proximity-chat
-- id: snow-warrier
-  name: Snow Warrior
-  side: GoI - Snow Warrior's Division
-  team: Snow Warrior's Division
+    - 第五思壊線
+  tags: [fifthist, mindblaster]
+
+- id: fifthist-convert
+  name: 第五教会 改宗者
+  side: 第五教会
+  team: 第五教会
   base: チュートリアル
-  hp: 1000
-  condition: クリスマスシーズンのSnow Warriors Raid
-  summary: クリスマス季節に施設へ攻め込む謎のSCPのような存在。
+  hp: 100
+  spawn: 地上の部隊スポーン地点（改宗した場合はその場）
+  condition: 第五教会の増援と予備部隊、改宗
+  summary: 教会に加わったばかりの新入り。SCP-1425を読ませて仲間を増やせる。
   items:
-    - SCP-1509
     - COM-18
-    - SCP-500 x2
-    - O5カード
-    - 重装アーマー
-    - 9x19mm弾薬 x80
+    - 応急処置キット
+    - 軽量アーマー
+    - 第五教会 第五デバイス
+    - SCP-1425
   notes:
-    - 移動速度は約90%。
-  tags:
-    - seasonal
-    - snow
-- id: candy-warrier-april
-  name: Candy Warrior (April)
-  side: GoI - Candy Warrior's Division
-  team: Candy Warrior's Division
-  base: チュートリアル
-  hp: 1000
-  version: v1.7.4.0
-  condition: エイプリルフール期間のCandy Warriors Raid
-  summary: お菓子的な戦士。April版はPink Candyを多く持つ。
-  items:
-    - SCP-1509
-    - ピンクキャンディ x6
-    - SCP-500 x2
-    - O5カード
-  tags:
-    - seasonal
-    - candy
-    - april
-- id: candy-warrier-halloween
-  name: Candy Warrior (Halloween)
-  side: GoI - Candy Warrior's Division
-  team: Candy Warrior's Division
-  base: チュートリアル
-  hp: 1000
-  version: v1.7.4.0
-  condition: ハロウィン期間のCandy Warriors Raid
-  summary: Halloween版Candy Warrior。レアキャンディを多く持つ。
-  items:
-    - SCP-1509
-    - ランダムレアキャンディ x6
-    - SCP-500 x2
-    - O5カード
-  tags:
-    - seasonal
-    - candy
-    - halloween
-- id: water-warrior
-  name: WATER WARRIOR
-  side: GoI - Water Warrior's Division
-  team: Water Warrior's Division
-  base: チュートリアル
-  hp: 500
-  version: v1.9.0.0
-  condition: 夏シーズンのWater Warriors Raid
-  spawn: カオス・インサージェンシースポーン地点
-  summary: 夏にヒャッハーしている謎の勢力。水鉄砲で施設を水没まで追い込むことを目指す。
-  items:
-    - アクア・ブラスター
-    - ハイドロ・キャノン
-    - SCP-1509
-    - 重装アーマー
-    - SCP-500 x2
-    - O5カード
-  abilities:
-    - 'アビリティ「アクアジェットジャンプ」で足元に水を噴射し、高く前方へ跳ぶ。CD 12秒。'
-    - 'アビリティ「アクアスプラッシュ」で半径6m以内の敵を吹き飛ばし、SinkHoleを付与する。CD 25秒。'
-  notes:
-    - 常時Slowness 10の鈍足を負う。
-    - テスラゲートから受けるダメージが1.25倍になる。
-    - 特殊武器（Special Weapons）は使用できない。
-  tags:
-    - seasonal
-    - summer
-    - water
-    - warrior
-- id: sergey-makarov
-  name: 施設管理官 - セルゲイ・マカロフ
-  side: Others / Specials
-  team: Special
-  base: 科学者
-  hp: 100
-  condition: セルゲイ・マカロフ・イベント
-  summary: 復讐に憑かれて蘇った施設管理官。持てる全てを使い、自身を裏切った者たちへの復讐を目指す。
-  items:
-    - CROSSVEC
-    - 施設管理官カード
-    - 医療キット x2
-    - 戦闘アーマー
-  tags:
-    - special
-    - april
-- id: sergey-makarov-awaken
-  name: 呪詛 - セルゲイ・マカロフ
-  side: Others / Specials
-  team: Special
+    - 案内人の杖で倒される、SCP-1425を3ページ目まで読む、第五教会に拘束されて脱出する、のどれかで改宗者になる。
+  tags: [fifthist, convert]
+
+- id: fifthist-marionette
+  name: Fifthist Marionette（傀儡人形）
+  side: 第五教会
+  team: 第五教会
   base: SCP-049-2
-  hp: 5000
-  condition: セルゲイ・マカロフ・イベント
-  summary: 怨念に呑まれたセルゲイ・マカロフ。怨みの沼、呪詛、管理官の祟りを使い、邪魔者を排除する。
-  tags:
-    - special
-    - april
-- id: dante-boss
-  name: DANTE ─ 業火の指揮者
-  side: Others / Specials
-  team: Dante
-  base: MTF隊長
-  condition: DANTEイベントでNPCとして出現
-  summary: 地獄の業火を指揮する巨大ボス。実HPではなくイベント側の仮想HPで管理され、フェーズごとに攻撃が激化する。
+  hp: 100
+  spawn: 変化した場所
+  condition: SCP-3005に死体を食べられる、SCP-1425を5ページ目まで読む
+  summary: ピンクの光に作り替えられた人間の成れの果て。
   abilities:
-    - 酸沼、跳躍、爆発、閃光、触手雨などで討伐部隊を妨害する。
-    - 第二幕と第三幕では中央触手が残っている間、コアが無敵になる。
-  tags:
-    - special
-    - dante
-    - boss
-- id: capybara-role
-  name: Xx_CAPYBARA_xX
-  side: Others / Specials
-  team: Special
-  base: チュートリアル
-  summary: カピバラ関連のネタ系特殊ロール。
-  tags:
-    - special
-    - joke
+    - 近接チャットで人間と会話し、味方のふりができる。
+  tags: [fifthist, proximity-chat]

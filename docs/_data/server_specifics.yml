@@ -1,64 +1,102 @@
+# キー設定と個人設定。input_type ごとに見出しになる。
+# API/Features/ServerSpecifics.cs の項目と合わせる。
+
 - id: proximity-chat
   name: 近接チャット
-  input_type: Key
+  input_type: キー
   recommended: V
-  usage: キーを押す
-  summary: SCP-049、SCP-939、Zombified Subjectなど一部ロールが近くの人間と会話するために使う。
+  summary: 近くの人間とも声で話せるようにする。押すたびにONとOFFが切り替わる。
+  notes:
+    - '最初からONになっている役職: SCP-049、SCP-3114、SCP-610、SCP-953、Zombified、Fifthist Marionette。'
+    - SCP-939は最初はOFFで、押すと使えるようになる。
   tags: [voice, proximity]
 
-- id: character-name
-  name: キャラクター名
-  input_type: Text
-  default: 空白
-  usage: 入力して設定
-  summary: RPでキャラクター名を設定する。表示は「キャラ名 (ユーザー名)」形式になる。
+- id: canned-chat
+  name: 定型文通信メニュー
+  version: v2.0 新規
+  input_type: キー
+  recommended: Y
+  summary: マイクを使わずに、決まった文章で仲間や近くの人へ連絡する。
   notes:
-    - 最大20文字まで入力可能。
-    - 空白に戻すと通常の名前に戻る。
-  tags: [rp, name]
-
-- id: ability-switch
-  name: アビリティ切り替え
-  input_type: Key
-  recommended: 中央マウスボタン
-  usage: キーを押す
-  summary: 使用したいアビリティを選択する。
-  notes:
-    - アビリティ使用キーとセットで設定しないと、多くの能力は使えない。
-  tags: [ability, control]
-
-- id: ability-use
-  name: アビリティ使用
-  input_type: Key
-  recommended: 左Alt
-  usage: キーを押す
-  summary: 選択中のアビリティを使用する。
-  tags: [ability, control]
+    - 「状況報告」「要請」「指示」「応答」「移動」などの分類から文を選ぶ。役職によって中身が変わる。
+    - アビリティオプションのキーで選び、アビリティ使用のキーで決定、アビリティ切り替えのキーで戻る操作もできる。
+  tags: [chat, communication]
 
 - id: blink
   name: 瞬き
-  input_type: Key
+  version: v2.0 新規
+  input_type: キー
   recommended: X
-  usage: キーを押す
-  summary: SCP-173を見ている間、自分のタイミングで瞬きして目の乾きを戻す。
+  summary: SCP-173を見ている間に、自分のタイミングで瞬きして目の乾きを戻す。
   notes:
-    - 目が乾き切ると勝手に瞬きする。閉じている一瞬はSCP-173を見ていない扱いになる。
+    - 目が乾き切ると勝手に瞬きする。目を閉じている一瞬は、SCP-173を見ていない扱いになる。
     - 2人で見るときは、ゲージが黄色くなる前に交互に瞬きすると、相方の瞬きにつられない。
-    - 3人以上で見ているときは自動で交代に瞬きするので、押さなくてもよい。
+    - 3人以上なら自動で交代するので、押さなくてもよい。
   tags: [scp173, control]
+
+- id: ability-use
+  name: アビリティ使用
+  input_type: キー
+  recommended: 左Alt
+  summary: 選んでいるアビリティを使う。
+  tags: [ability, control]
+
+- id: ability-switch
+  name: アビリティ切り替え
+  input_type: キー
+  recommended: マウス中央ボタン
+  summary: アビリティを2つ以上持っているとき、使うものを切り替える。
+  tags: [ability, control]
+
+- id: ability-option
+  name: アビリティオプション 左 / 右
+  input_type: キー
+  recommended: ← / →
+  summary: アビリティの中の選択肢を切り替える。SCP-076の「武器生成」で作る武器を選ぶときなどに使う。
+  tags: [ability, control]
 
 - id: item-mode-switch
   name: アイテムモード切り替え
-  input_type: Key
+  input_type: キー
   recommended: G
-  usage: キーを押す
-  summary: XE-11K MR、Schwarzschild Railbreaker、Recoil Ramp RevolverなどのHybridアイテムのモードを切り替える。
-  tags: [item, hybrid, control]
+  summary: 複数のモードを持つアイテムのモードを切り替える。
+  notes:
+    - 今のところ、このキーで切り替えるアイテムは登場しない。
+  tags: [item, control]
+
+- id: suicide
+  name: 自害ボタン
+  input_type: キー
+  recommended: K
+  summary: 銃や近接武器を持っているときに、自分に向けて攻撃する。
+  tags: [control]
+
+- id: character-name
+  name: キャラクター名
+  input_type: 設定
+  default: 空白
+  summary: RP用の名前を設定する。名札に反映される。
+  notes:
+    - 空白に戻すと元の名前に戻る。
+  tags: [rp, name]
+
+- id: document-duration
+  name: 資料表示時間
+  input_type: 設定
+  default: 10秒
+  summary: 資料を調べたときに、内容を表示しておく秒数。
+  tags: [document]
+
+- id: accessibility-mode
+  name: アクセシビリティモード
+  input_type: 設定
+  default: 'OFF'
+  summary: SCP-3005など、光の強いモデルを見やすい表示に変える。
+  tags: [accessibility]
 
 - id: secret-code
-  name: シークレットコード
-  input_type: Text
-  default: 空白
-  usage: 入力して設定
-  summary: 一部の場所へアクセスするために必要なコードを入力する。
+  name: シークレットパスコード
+  input_type: 設定
+  default: '00000'
+  summary: 特別な場面で必要になるかもしれない5桁のコード。
   tags: [code, access]

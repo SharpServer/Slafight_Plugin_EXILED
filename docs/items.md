@@ -1,20 +1,20 @@
 ---
 layout: catalog
-title: カスタムアイテム
-description: Slafight Pluginのカスタムアイテム一覧。
+title: アイテム
+description: シャープ鯖のカスタムアイテム一覧。性能、効果、入手方法。
 permalink: /items/
 code: ITEM
-lead: カード、武器、防具、回復アイテム、S-NAV、特殊ギミック系アイテムを分類しています。
+lead: シャープ鯖で追加されたアイテムです。SCP-914に専用のレシピは無く、カスタムアイテムを入れても別のカスタムアイテムにはなりません。
 catalog:
   data: items
   group: category
   label: base
   badge: version
-  placeholder: 例 Serum, Railgun, キーカード
+  placeholder: 例 Serum, 収容ケース, キーカード
   fields:
-    - { key: permission, label: 権限 }
-    - { key: stats, label: 性能 }
-    - { key: status, label: 状態 }
+    - { key: where, label: 入手方法, wide: true }
+    - { key: permission, label: 権限, wide: true }
+    - { key: stats, label: 性能, wide: true }
     - { key: effect, label: 効果, wide: true }
   lists:
     - { key: notes, label: メモ }
