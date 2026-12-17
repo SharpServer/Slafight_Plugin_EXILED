@@ -10,7 +10,7 @@ using Slafight_Plugin_EXILED.CustomTeams;
 namespace Slafight_Plugin_EXILED.SpawnSets.FoundationForces;
 
 /// <summary>
-/// ラウンド最初の増援でだけ抽選に出る保安部隊です。
+/// ラウンド最初の増援が財団側なら、必ず来る保安部隊です。
 /// </summary>
 public sealed class SecurityTeamWaveSet : SpawnSet
 {
@@ -20,7 +20,9 @@ public sealed class SecurityTeamWaveSet : SpawnSet
 
     public override Faction RespawnFaction => Faction.FoundationStaff;
 
-    public override int RespawnWeight => 999;
+    public override int RespawnWeight => 100;
+
+    public override bool IsGuaranteed => true;
 
     public override float RespawnRatio => 1.0f;
 

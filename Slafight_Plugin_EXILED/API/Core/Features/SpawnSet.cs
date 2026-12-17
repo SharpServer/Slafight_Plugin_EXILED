@@ -90,6 +90,11 @@ public abstract class SpawnSet
     public virtual int RespawnWeight => 0;
 
     /// <summary>
+    /// 抽選条件を満たしている間、他の波を押しのけて必ず選ばれるかどうか。
+    /// </summary>
+    public virtual bool IsGuaranteed => false;
+
+    /// <summary>
     /// <see cref="BoostCondition"/> が成り立つ間、<see cref="RespawnWeight"/> に上乗せする重みです。
     /// </summary>
     public virtual int BoostWeight => 0;
@@ -261,7 +266,7 @@ public abstract class SpawnSet
     public static IReadOnlyList<SpawnSet> SpawnedThisRound => History;
 
     /// <summary>保安部隊と先遣侵入班は両陣営で最初の増援枠を共有する。</summary>
-    protected static bool IsOpeningWave => !History.Any(set =>
+    internal static bool IsOpeningWave => !History.Any(set =>
         set.RespawnFaction is Faction.FoundationStaff or Faction.FoundationEnemy);
 
     /// <summary>

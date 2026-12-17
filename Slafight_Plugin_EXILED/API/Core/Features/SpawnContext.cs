@@ -84,6 +84,9 @@ public abstract class SpawnContext
                 .Where(entry => entry.Weight > 0 && entry.Wave.CanTrigger)
         ];
 
+        if (candidates.Any(entry => entry.Wave.IsGuaranteed))
+            candidates.RemoveAll(entry => !entry.Wave.IsGuaranteed);
+
         if (candidates.Count == 0) return null;
 
         int total = candidates.Sum(entry => entry.Weight);
