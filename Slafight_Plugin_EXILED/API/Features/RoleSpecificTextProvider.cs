@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Exiled.API.Features;
+using Slafight_Plugin_EXILED.API.Core.Features;
 
 namespace Slafight_Plugin_EXILED.API.Features;
 
@@ -17,12 +18,16 @@ public static class RoleSpecificTextProvider
     }
 
     /// <summary>
-    /// ロール固有 HUD テキストを取得
+    /// ロール固有 HUD テキストを取得します。押し込まれた文字列が無ければ <see cref="CustomRole.Status"/> を読みます。
     /// </summary>
     public static string GetFor(Player player)
     {
         if (player == null) return string.Empty;
-        return _texts.TryGetValue(player.Id, out var text) ? text : string.Empty;
+
+        if (_texts.TryGetValue(player.Id, out var text) && !string.IsNullOrEmpty(text))
+            return text;
+
+        return CustomRole.Of(player)?.Status ?? string.Empty;
     }
 
     /// <summary>

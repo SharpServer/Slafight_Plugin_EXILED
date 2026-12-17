@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Exiled.API.Features;
 using Newtonsoft.Json;
 
 namespace Slafight_Plugin_EXILED.API.Features.FilmmakerAnimations;
@@ -18,7 +17,7 @@ public static class FilmmakerAnimationStorage
     };
 
     public static string DirectoryPath =>
-        Path.Combine(Paths.Configs, "Slafight_Plugin_Exiled", "animations");
+        ServerContents.Animations;
 
     public static string GetFilePath(string name)
         => Path.Combine(DirectoryPath, $"{name}.json");
@@ -107,12 +106,14 @@ public static class FilmmakerAnimationStorage
     {
         Directory.CreateDirectory(DirectoryPath);
 
-        return Directory.GetFiles(DirectoryPath, "*.json")
-            .Select(Path.GetFileNameWithoutExtension)
-            .Where(name => string.IsNullOrWhiteSpace(filter) ||
-                           name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
-            .OrderBy(name => name)
-            .ToArray();
+        return
+        [
+            .. Directory.GetFiles(DirectoryPath, "*.json")
+                .Select(Path.GetFileNameWithoutExtension)
+                .Where(name => string.IsNullOrWhiteSpace(filter) ||
+                               name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
+                .OrderBy(name => name)
+        ];
     }
 
     public static bool TryNormalizeName(string input, out string name, out string error)

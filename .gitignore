@@ -29,6 +29,7 @@ Thumbs.db
 # Claude Code / ローカル作業メモ
 .claude/
 .codex-tools/
+.scpsl-version
 IMPLEMENTATION_PLAN.md
 build_log.txt
 build_log_utf8.txt

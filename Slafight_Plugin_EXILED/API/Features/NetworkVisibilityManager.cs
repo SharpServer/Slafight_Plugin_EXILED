@@ -32,9 +32,7 @@ public enum SpectatorVisibility
 // =========================================================
 
 /// <summary>
-/// 1つの NetworkIdentity に紐づく表示状態を保持するクラス。
-/// 外部から直接変更後、<see cref="NetworkVisibilityManager.ApplyShowState"/> を呼ぶか、
-/// UpdateShowState 系 API 経由で変更すること。
+/// 1 つの NetworkIdentity の表示状態です。変更後は <see cref="NetworkVisibilityManager.ApplyShowState"/> を呼ぶこと。
 /// </summary>
 public class NetworkShowState
 {
@@ -63,15 +61,12 @@ public class NetworkShowState
     // ---- 優先順位に従って表示すべきか判定 ----
 
     /// <summary>
-    /// 指定プレイヤーがこのオブジェクトを見るべきかを返す。<br/>
-    /// 優先順位：ExplicitHide > ExplicitShow > ShowToOwner > SpectatorVisibility > デフォルト Hide
+    /// 指定プレイヤーがこのオブジェクトを見るべきかを返す。
+    /// 優先順位: ExplicitHide > ExplicitShow > ShowToOwner > SpectatorVisibility > Hide
     /// </summary>
     /// <param name="player">判定対象のプレイヤー。</param>
-    /// <param name="allPlayers">全プレイヤーリスト（未使用だが拡張用に保持）。</param>
-    /// <param name="overrideIsSpectatingOwner">
-    /// null のとき実際の観戦状態を参照する。
-    /// ChangingSpectatedPlayer イベントで「変更後の状態」を先取りしたいときに渡す。
-    /// </param>
+    /// <param name="allPlayers">未使用。</param>
+    /// <param name="overrideIsSpectatingOwner">観戦状態の上書き。null なら実際の状態を見る。</param>
     public bool ShouldShow(
         Player player,
         IEnumerable<Player> allPlayers,
@@ -123,9 +118,7 @@ public class NetworkShowState
 // =========================================================
 
 /// <summary>
-/// NetworkIdentity を持つ任意のオブジェクト（Primitive / Light / AdminToy / Schematic等）の
-/// 表示を特定プレイヤーだけに限定するヘルパー群。
-/// PublicizedされたMirrorを用いて実装。UnsafeBlockをAllowに設定すること。
+/// NetworkIdentity を持つオブジェクトの表示を特定プレイヤーだけに限定するヘルパー群。
 /// </summary>
 public static class NetworkVisibilityManager
 {
@@ -149,9 +142,7 @@ public static class NetworkVisibilityManager
     // =========================================================
 
     /// <summary>
-    /// Show を最優先で拒否する追加判定。true を返した (identity, player) の組は Show されない。<br/>
-    /// WearsHandler の透明化連動が、Mirror の再送信や ShowState の再適用で
-    /// 意図せず上書きされないようにするために使う。
+    /// Show を最優先で拒否する追加判定。true を返した (identity, player) の組は Show されない。
     /// </summary>
     public static Func<NetworkIdentity, Player, bool>? ShowVeto { get; set; }
 
@@ -177,7 +168,7 @@ public static class NetworkVisibilityManager
         if (_registered)
             return;
 
-        Server.RoundStarted            += OnRoundStarted;
+        Server.RestartingRound         += OnRestartingRound;
         Exiled.Events.Handlers.Player.Verified                += OnVerified;
         Exiled.Events.Handlers.Player.Spawned                 += OnSpawned;
         Exiled.Events.Handlers.Player.ChangingSpectatedPlayer += OnChangingSpectatedPlayer;
@@ -188,7 +179,7 @@ public static class NetworkVisibilityManager
     {
         if (_registered)
         {
-            Server.RoundStarted            -= OnRoundStarted;
+            Server.RestartingRound         -= OnRestartingRound;
             Exiled.Events.Handlers.Player.Verified                -= OnVerified;
             Exiled.Events.Handlers.Player.Spawned                 -= OnSpawned;
             Exiled.Events.Handlers.Player.ChangingSpectatedPlayer -= OnChangingSpectatedPlayer;
@@ -206,7 +197,10 @@ public static class NetworkVisibilityManager
     // イベントハンドラ
     // =========================================================
 
-    private static void OnRoundStarted()
+    /// <summary>
+    /// 初期役職は RoundStarted の中で配られるので、ここで消すとその場で着た物の条件まで失う。
+    /// </summary>
+    private static void OnRestartingRound()
     {
         _states.Clear();
         _identityCache.Clear();
@@ -221,9 +215,7 @@ public static class NetworkVisibilityManager
     }
 
     /// <summary>
-    /// スポーン完了後に呼ばれる。ロール変更後に Mirror が全 NetworkIdentity を
-    /// 再送信するため、管理オブジェクトの表示状態を上書き補正する。
-    /// 観戦者が生者としてスポーンした場合も同様にリセットが必要。
+    /// スポーン後、Mirror の再送信で崩れた管理オブジェクトの表示状態を補正する。
     /// </summary>
     private static void OnSpawned(SpawnedEventArgs? ev)
     {
@@ -323,7 +315,7 @@ public static class NetworkVisibilityManager
     /// <summary>指定プレイヤーにオブジェクトを表示させる。</summary>
     public static void ShowNetworkIdentity(this Player? player, NetworkIdentity identity)
     {
-        if (player?.Connection == null || identity == null) return;
+        if (!API.Core.Features.NetGuards.IsReadyClient(player) || identity == null) return;
         if (IsShowVetoed(identity, player)) return;
         try { NetworkServer.ShowForConnection(identity, player.Connection); }
         catch (Exception ex) { Log.Warn($"[NetworkVisibility] ShowNetworkIdentity 失敗: {ex.Message}"); }
@@ -332,7 +324,7 @@ public static class NetworkVisibilityManager
     /// <summary>指定プレイヤーからオブジェクトを非表示にする。</summary>
     public static void HideNetworkIdentity(this Player? player, NetworkIdentity identity)
     {
-        if (player?.Connection == null || identity == null) return;
+        if (!API.Core.Features.NetGuards.IsReadyClient(player) || identity == null) return;
         try { NetworkServer.HideForConnection(identity, player.Connection); }
         catch (Exception ex) { Log.Warn($"[NetworkVisibility] HideNetworkIdentity 失敗: {ex.Message}"); }
     }
@@ -819,12 +811,12 @@ public static class NetworkVisibilityManager
         try
         {
             var blackout = Primitive.Create(
-                PrimitiveType.Cube,
-                position,
-                owner.Rotation.eulerAngles,
-                scale ?? Vector3.one * 1.8f,
-                true,
-                Color.black);
+                position: position,
+                rotation: owner.Rotation,
+                scale: scale ?? Vector3.one * 1.8f,
+                type: AdminToys.PrimitiveToyType.Cube,
+                color: Color.black,
+                spawn: true);
 
             if (blackout?.Base == null) return null;
             blackout.Collidable = false;
@@ -848,5 +840,27 @@ public static class NetworkVisibilityManager
             Log.Error($"[NetworkVisibility] CreateBlackoutForPlayer 失敗: {ex.Message}");
             return null;
         }
+    }
+}
+
+/// <summary>
+/// <see cref="NetworkVisibilityManager"/> の起動と停止を受け持ちます。
+/// </summary>
+public sealed class NetworkVisibilityManagerLifecycle : Slafight_Plugin_EXILED.API.Core.Features.EventHandlerBase
+{
+    /// <inheritdoc />
+    public override void RegisterEvents()
+    {
+        NetworkVisibilityManager.Register();
+
+        base.RegisterEvents();
+    }
+
+    /// <inheritdoc />
+    public override void UnregisterEvents()
+    {
+        NetworkVisibilityManager.Unregister();
+
+        base.UnregisterEvents();
     }
 }

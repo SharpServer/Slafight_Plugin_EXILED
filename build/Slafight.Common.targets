@@ -1,0 +1,31 @@
+<Project>
+    <!--
+        Slafight.Common.props と対になる設定です。
+        プロジェクト本体の評価後に取り込みます。
+    -->
+
+    <!-- 参照が解決できないまま中身の欠けた DLL が出来るより、はっきり落とす -->
+    <Target Name="ValidateSLRefs" BeforeTargets="ResolveAssemblyReferences" Condition="'$(SL_References)' == ''">
+        <Error Text="SL_References が見つかりません。環境変数 SL_REFERENCES を設定するか、プロジェクトの上位ディレクトリに SL_References を置いてください。" />
+    </Target>
+
+    <!--
+        Linux では net48 のターゲットパックが Microsoft.NETFramework.ReferenceAssemblies
+        パッケージとして暗黙に導入される。その mscorlib は上記の Reference:mscorlib と
+        競合するが、パッケージ側にファイルバージョンが無いため競合解決で勝者が決まらず、
+        パッケージ側が採用されてしまう（netstandard は 2.1 > 2.0 で解決できるため問題ない）。
+        採用された net48 参照アセンブリの mscorlib には
+        RuntimeFeature.DefaultImplementationsOfInterfaces が存在しないため、
+        インターフェースの静的メンバー実装が CS8701 になる。
+        サーバー実体（Unity Mono）と同じ mscorlib を明示的に採用し直して Windows と揃える。
+    -->
+    <Target Name="PreferServerMscorlib" AfterTargets="ResolveAssemblyReferences" Condition="Exists('$(SL_References)\mscorlib.dll')">
+        <ItemGroup>
+            <ReferencePath Remove="@(ReferencePath->WithMetadataValue('Filename', 'mscorlib'))" />
+            <ReferencePath Include="$(SL_References)\mscorlib.dll">
+                <Private>false</Private>
+                <ReferenceSourceTarget>ResolveAssemblyReference</ReferenceSourceTarget>
+            </ReferencePath>
+        </ItemGroup>
+    </Target>
+</Project>

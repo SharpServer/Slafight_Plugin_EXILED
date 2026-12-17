@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using Exiled.API.Interfaces;
+using Slafight_Plugin_EXILED.API.Enums;
 
 namespace Slafight_Plugin_EXILED;
 
@@ -10,19 +11,19 @@ public class Config : IConfig
     [Description("プラグインの有効/無効を設定します")]
     public bool IsEnabled { get; set; } = true;
 
-    [Description("デバッグログを出力するかどうか。本番では false のままにしてください（出力先のI/Oに加え、EXILED の Log.Debug は呼び出しごとにスタックウォークします）")]
-    public bool Debug { get; set; } = false;
+    [Description("デバッグログを出力するかどうか")]
+    public bool Debug { get; set; } = true;
 
     [Description("サーバーが満員になった時に待機時間を飛ばしてラウンドを自動開始する処理を無効化します")]
     public bool DisableFullServerRoundStart { get; set; } = true;
 
-    [Description("サーバーのシーズンを設定します。0=通常, 1=ハロウィン, 2=クリスマス, 3=エイプリルフール, 4=第五祭, 5=夏")]
-    public int Season { get; set; } = 0;
+    [Description("季節を CustomSeason の名前で指定します (None / Halloween / Christmas など)。デフォルトはNoneです。")]
+    public string Season { get; set; } = "None";
 
     [Description("ベータモードを有効にするかどうか")]
     public bool IsBeta { get; set; } = false;
 
-    [field: Description("音声ファイルのディレクトリパス。空欄の場合は EXILED/ServerContents をデフォルトとして使用します")]
+    [field: Description("ServerContents (音声・アニメーション・ObjectPrefab マップ) のディレクトリパス。空欄の場合は EXILED/ServerContents をデフォルトとして使用します")]
     public string AudioReferences
     {
         get => string.IsNullOrEmpty(field)
@@ -35,14 +36,8 @@ public class Config : IConfig
     [Description("ProximityChat のスピーカー音量倍率。1.0 が通常音量、2.0 で約2倍です")]
     public float ProximityChatVolume { get; set; } = 2f;
 
-    [Description("SpecialEvent（ゲーム中に低確率で発生するイベント）の有効/無効を設定します")]
-    public bool EventAllowed { get; set; } = true;
 
-    [Description("Omega Warhead が爆発するまでの時間（秒）")]
-    public float OwBoomTime { get; set; } = 160f;
 
-    [Description("Delta Warhead が爆発するまでの時間（秒）")]
-    public float DwBoomTime { get; set; } = 100f;
 
     [Description("Discord Bot連携(bot.py)のFlask APIエンドポイント。通常は変更不要")]
     public string DiscordBotApiUrl { get; set; } = "http://localhost:5000";
@@ -52,4 +47,6 @@ public class Config : IConfig
                  "空のままだとBot側で401拒否され、人数送信・モデレーション通知が届きません。")]
     public string DiscordBotApiSecret { get; set; } = string.Empty;
 
+    [Description("ドアのアクセス拒否 Hint の文言です。")]
+    public DoorAccessDeniedHintConfig DoorAccessDeniedHint { get; set; } = new();
 }

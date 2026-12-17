@@ -3,7 +3,7 @@ using System.Linq;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
 using LabApi.Events.Arguments.PlayerEvents;
-using Slafight_Plugin_EXILED.API.Interface;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.Extensions;
 using PlayerHandlers = Exiled.Events.Handlers.Player;
 using ServerHandlers = Exiled.Events.Handlers.Server;
@@ -11,13 +11,13 @@ using LabPlayerEvents = LabApi.Events.Handlers.PlayerEvents;
 
 namespace Slafight_Plugin_EXILED.API.Features;
 
-public class KillCounter : IBootstrapHandler
+public class KillCounter : Slafight_Plugin_EXILED.API.Core.Features.EventHandlerBase
 {
     private static readonly Dictionary<int, int> RoundKillCounts = new();
     private static readonly Dictionary<int, int> RoleSessionKillCounts = new();
     private static bool _registered;
 
-    public static void Register()
+    public override void RegisterEvents()
     {
         if (_registered)
             return;
@@ -30,9 +30,11 @@ public class KillCounter : IBootstrapHandler
         LabPlayerEvents.ChangedRole += OnChangedRole;
 
         _registered = true;
+
+        base.RegisterEvents();
     }
 
-    public static void Unregister()
+    public override void UnregisterEvents()
     {
         if (!_registered)
             return;
@@ -46,6 +48,8 @@ public class KillCounter : IBootstrapHandler
 
         ResetAll();
         _registered = false;
+
+        base.UnregisterEvents();
     }
 
     public static int GetRoundKills(Player? player)
@@ -112,7 +116,13 @@ public class KillCounter : IBootstrapHandler
         => ClearPlayer(ev.Player);
 
     private static void OnChangedRole(PlayerChangedRoleEventArgs ev)
-        => ResetRoleSession(ev.Player?.PlayerId ?? 0);
+    {
+        // 演出の一時差し替えは役職の継続とみなす。
+        if (ev.Player?.ReferenceHub is { } hub && RoleHold.IsHeld(Player.Get(hub)))
+            return;
+
+        ResetRoleSession(ev.Player?.PlayerId ?? 0);
+    }
 
     private static void AddKill(int playerId)
     {

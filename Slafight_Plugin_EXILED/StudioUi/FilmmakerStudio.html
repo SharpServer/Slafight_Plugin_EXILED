@@ -1,0 +1,1501 @@
+<!doctype html>
+<html lang="ja" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Slafight Filmmaker Studio</title>
+<style>
+:root {
+  --bg: #ffffff; --surface: #ffffff; --surface-2: #fafafa; --sidebar: #fafafa;
+  --border: #ebebeb; --border-strong: #d4d4d4;
+  --fg: #0a0a0a; --fg-2: #262626; --muted: #737373; --faint: #a3a3a3;
+  --hover: #f4f4f4; --selected: #efefef;
+  --inverse-bg: #0a0a0a; --inverse-fg: #ffffff;
+  --green: #16a34a; --amber: #d97706; --red: #dc2626; --blue: #2563eb;
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #000000; --surface: #0a0a0a; --surface-2: #111111; --sidebar: #050505;
+  --border: #1f1f1f; --border-strong: #2e2e2e;
+  --fg: #ededed; --fg-2: #d4d4d4; --muted: #8f8f8f; --faint: #5c5c5c;
+  --hover: #161616; --selected: #1c1c1c;
+  --inverse-bg: #ededed; --inverse-fg: #0a0a0a;
+  --green: #22c55e; --amber: #f59e0b; --red: #ef4444; --blue: #60a5fa;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.45 var(--font-sans); overflow: hidden; }
+::selection { background: color-mix(in srgb, var(--blue) 28%, transparent); }
+button, [role="button"], select, input[type="checkbox"], input[type="range"], input[type="color"] { cursor: pointer; }
+input[type="text"], input[type="number"], textarea { cursor: text; }
+button:disabled { cursor: not-allowed; opacity: .45; }
+button, .track-header, .ruler, .key-dot, .pill, .tag { user-select: none; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--faint) 50%, transparent); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--faint); }
+
+/* Layout */
+.app { display: flex; flex-direction: column; height: 100vh; }
+.titlebar {
+  height: 44px; flex: 0 0 44px; background: var(--sidebar); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 14px; gap: 12px;
+}
+.title-left, .title-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.logo {
+  width: 20px; height: 20px; border-radius: 5px; background: var(--inverse-bg); color: var(--inverse-fg);
+  display: grid; place-items: center; font: 600 11px var(--font-mono); flex-shrink: 0;
+}
+.app-name { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.app-ver { font: 12px var(--font-mono); color: var(--faint); }
+
+.workspace { flex: 1; display: flex; min-height: 0; }
+.sidebar {
+  width: 248px; flex: 0 0 248px; background: var(--sidebar); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; min-height: 0;
+}
+.center { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
+.inspector {
+  width: 336px; flex: 0 0 336px; background: var(--sidebar); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; min-height: 0;
+}
+
+/* Common Controls */
+.eyebrow { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+
+.pill {
+  height: 22px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface-2); display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11.5px; font-weight: 500; color: var(--fg-2); white-space: nowrap;
+}
+.dot { width: 7px; height: 7px; border-radius: 999px; background: var(--faint); flex-shrink: 0; }
+.dot.green { background: var(--green); }
+.dot.amber { background: var(--amber); }
+.dot.red { background: var(--red); }
+.dot.blue { background: var(--blue); }
+
+.tag {
+  height: 20px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--border);
+  background: var(--surface-2); font: 11px var(--font-mono); color: var(--muted);
+  display: inline-flex; align-items: center; gap: 4px;
+}
+
+.btn {
+  height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border-strong);
+  background: transparent; color: var(--fg); font: 500 12.5px var(--font-sans);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--hover); }
+.btn.primary { background: var(--inverse-bg); color: var(--inverse-fg); border-color: transparent; }
+.btn.primary:hover:not(:disabled) { opacity: .88; background: var(--inverse-bg); }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn.ghost:hover:not(:disabled) { color: var(--fg); background: var(--hover); }
+.btn.danger { border-color: var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); }
+.btn.xs { height: 24px; padding: 0 8px; font-size: 11.5px; border-radius: 6px; }
+.btn.icon { width: 28px; padding: 0; }
+.btn.xs.icon { width: 24px; padding: 0; }
+
+input[type="text"], input[type="number"], select, textarea {
+  width: 100%; height: 30px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--fg); font: 12.5px var(--font-sans); outline: none;
+}
+input[type="number"], .input-mono { font-family: var(--font-mono); font-size: 12px; }
+textarea { height: 64px; padding: 6px 8px; resize: vertical; }
+input:focus, select:focus, textarea:focus { border-color: var(--faint); }
+
+/* Sidebar sections */
+.pane-section { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.pane-section.grow { flex: 1; overflow-y: auto; min-height: 0; }
+.section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 6px; }
+.scene-list { display: flex; flex-direction: column; gap: 2px; }
+.scene-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 6px 8px; border-radius: 7px; cursor: pointer;
+}
+.scene-row:hover { background: var(--hover); }
+.scene-row.active { background: var(--selected); }
+.scene-row-name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.field { margin-bottom: 10px; }
+.field label { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.row { display: flex; align-items: center; gap: 6px; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+
+/* Transport & Timeline */
+.transport {
+  height: 48px; flex: 0 0 48px; border-bottom: 1px solid var(--border); padding: 0 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface);
+}
+.timecode {
+  font: 500 15px var(--font-mono); padding: 3px 10px; border-radius: 7px;
+  border: 1px solid var(--border); background: var(--surface-2); min-width: 158px; text-align: center;
+}
+.addbar {
+  height: 38px; flex: 0 0 38px; border-bottom: 1px solid var(--border); padding: 0 14px;
+  display: flex; align-items: center; gap: 6px; background: var(--surface-2); overflow-x: auto;
+}
+.timeline-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.timeline-scroll { flex: 1; overflow: auto; position: relative; }
+.timeline-grid { min-width: 100%; position: relative; }
+
+.track-row { display: flex; border-bottom: 1px solid var(--border); height: 40px; }
+.track-row.ruler-row { height: 28px; position: sticky; top: 0; z-index: 20; background: var(--surface-2); }
+.track-header {
+  width: 196px; flex: 0 0 196px; position: sticky; left: 0; z-index: 10;
+  background: var(--sidebar); border-right: 1px solid var(--border);
+  padding: 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.ruler-row .track-header { z-index: 25; background: var(--surface-2); }
+.track-header.selected { background: var(--selected); }
+.track-title { font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-sub { font: 11px var(--font-mono); color: var(--faint); }
+.track-lane { position: relative; flex: 1; background: var(--bg); cursor: crosshair; }
+.ruler-lane { position: relative; flex: 1; cursor: ew-resize; }
+
+.tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); pointer-events: none; }
+.tick-label { position: absolute; top: 5px; left: 4px; font: 10.5px var(--font-mono); color: var(--faint); pointer-events: none; }
+.grid-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid color-mix(in srgb, var(--border) 65%, transparent); pointer-events: none; }
+
+/* Playhead */
+.playhead {
+  position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--blue);
+  z-index: 30; pointer-events: none;
+}
+.playhead-cap {
+  position: absolute; top: 0; left: -5px; width: 11px; height: 10px; background: var(--blue);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* Markers */
+.key-dot {
+  position: absolute; top: 50%; width: 11px; height: 11px; margin-left: -5.5px; margin-top: -5.5px;
+  transform: rotate(45deg); border: 1.5px solid var(--fg); background: var(--bg);
+  cursor: grab; z-index: 8;
+}
+.key-dot.linear { background: var(--fg); }
+.key-dot.cut {
+  transform: none; width: 4px; height: 22px; margin-left: -2px; margin-top: -11px;
+  border: none; background: var(--amber); border-radius: 2px;
+}
+.key-dot.selected { border-color: var(--blue); box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 35%, transparent); }
+.key-dot.cut.selected { background: var(--blue); }
+
+.pin-chip {
+  position: absolute; top: 6px; height: 26px; padding: 0 7px; border-radius: 6px;
+  border: 1px solid var(--border-strong); background: var(--surface-2);
+  display: inline-flex; align-items: center; gap: 5px;
+  font: 11px var(--font-mono); color: var(--fg-2); white-space: nowrap; cursor: grab; z-index: 7;
+  max-width: 180px; overflow: hidden; text-overflow: ellipsis;
+}
+.pin-chip.selected { border-color: var(--blue); background: var(--selected); color: var(--fg); }
+.audio-bar {
+  position: absolute; top: 7px; height: 24px; padding: 0 8px; border-radius: 6px;
+  border: 1px solid var(--border-strong); background: var(--surface-2);
+  display: flex; align-items: center; gap: 5px; font: 11px var(--font-mono); color: var(--fg-2);
+  overflow: hidden; white-space: nowrap; cursor: grab; z-index: 7;
+}
+.audio-bar.selected { border-color: var(--blue); background: var(--selected); }
+
+/* Inspector */
+.inspector-head {
+  height: 48px; flex: 0 0 48px; padding: 0 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.inspector-body { flex: 1; overflow-y: auto; padding: 14px 16px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px;
+}
+.action-list {
+  max-height: 180px; overflow-y: auto; border: 1px solid var(--border); border-radius: 7px;
+  background: var(--surface-2); margin-top: 6px;
+}
+.action-item {
+  padding: 5px 8px; font: 11.5px var(--font-mono); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.action-item:last-child { border-bottom: none; }
+.action-item:hover { background: var(--hover); }
+
+/* Toast */
+.toast-stack {
+  position: fixed; right: 16px; bottom: 16px; width: 320px; display: flex; flex-direction: column; gap: 6px; z-index: 100;
+}
+.toast {
+  padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--fg); font-size: 12.5px;
+  display: flex; align-items: center; gap: 8px;
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Title Bar -->
+  <header class="titlebar">
+    <div class="title-left">
+      <div class="logo">FS</div>
+      <span class="app-name">Slafight Filmmaker Studio</span>
+      <span class="app-ver">v1.0 · Live Bridge</span>
+      <span class="pill" id="connPill"><i class="dot" id="connDot"></i><span id="connText">Connecting…</span></span>
+      <span class="tag" id="roundTag">—</span>
+    </div>
+    <div class="title-right">
+      <label class="eyebrow" style="margin:0">Viewport</label>
+      <select id="targetSelect" style="width:168px;height:28px"></select>
+      <label class="pill" style="cursor:pointer" title="タイムライン操作をリアルタイムで SCP:SL クライアントへ反映します">
+        <input type="checkbox" id="liveSyncToggle" checked style="margin:0" />
+        <span>Live Sync</span>
+      </label>
+      <button class="btn" id="btnSetLobby" title="現在のシーンを WaitingForPlayers 待機映像に設定">Set Lobby</button>
+      <button class="btn primary" id="btnSave" title="Ctrl+S で保存">Save Scene</button>
+      <button class="btn ghost icon" id="btnTheme" title="ライト / ダーク切替">◐</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="pane-section" style="max-height:40%;display:flex;flex-direction:column;min-height:140px">
+        <div class="section-head">
+          <span class="eyebrow">Scenes</span>
+          <button class="btn xs primary" id="btnNewScene">+ New</button>
+        </div>
+        <div class="scene-list" id="sceneList" style="overflow-y:auto"></div>
+      </div>
+
+      <div class="pane-section grow">
+        <div class="section-head"><span class="eyebrow">Scene Settings</span></div>
+        <div class="field">
+          <label>Scene Name</label>
+          <input type="text" id="sceneNameInput" />
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Duration (s)</label>
+            <input type="number" id="sceneDurationInput" min="1" step="0.5" />
+          </div>
+          <div class="field">
+            <label>Loop</label>
+            <label class="row" style="height:30px;text-transform:none;font-size:12.5px;color:var(--fg)">
+              <input type="checkbox" id="sceneLoopInput" /> Loop playback
+            </label>
+          </div>
+        </div>
+        <div class="field">
+          <label>Anchor Room (Seed-Safe)</label>
+          <select id="sceneAnchorInput"></select>
+        </div>
+        <div class="card" style="padding:10px;margin-top:8px">
+          <div class="row-between" style="margin-bottom:6px">
+            <span class="eyebrow">Live Player Pose</span>
+            <button class="btn xs ghost" id="btnCopyPose" title="現在座標をコピー">Copy</button>
+          </div>
+          <div class="mono muted" id="livePoseText" style="line-height:1.5;word-break:break-all">—</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Timeline -->
+    <main class="center">
+      <div class="transport">
+        <div class="row">
+          <button class="btn primary" id="btnPlay" title="Space: 再生 / 一時停止">▶ Play</button>
+          <button class="btn" id="btnStop" title="停止してプレビュー実体を片付け">■ Stop</button>
+          <button class="btn xs ghost" id="btnStepBack" title="-0.1s">-0.1s</button>
+          <button class="btn xs ghost" id="btnStepFwd" title="+0.1s">+0.1s</button>
+          <div class="timecode" id="timecode">00:00.00 / 00:15.00</div>
+        </div>
+        <div class="row">
+          <label class="row" style="font-size:12px;color:var(--muted)">
+            <input type="checkbox" id="snapToggle" checked /> Snap 0.1s
+          </label>
+          <label class="row" style="font-size:12px;color:var(--muted)">
+            Zoom <input type="range" id="zoomSlider" min="30" max="220" value="80" style="width:90px" />
+          </label>
+        </div>
+      </div>
+
+      <div class="addbar">
+        <button class="btn xs" id="btnCapCam" title="ショートカット K: 現在のカメラ位置をキー追加">+ Camera Key (K)</button>
+        <button class="btn xs" id="btnCapCut" title="ショートカット C: 現在のカメラ位置で瞬間カットを追加">+ Hard Cut (C)</button>
+        <button class="btn xs" id="btnAddActor">+ Actor Dummy</button>
+        <button class="btn xs" id="btnAddLight">+ Light</button>
+        <button class="btn xs" id="btnAddEvent">+ Game Event</button>
+        <button class="btn xs" id="btnAddAudio">+ SpeakerAPI Audio</button>
+        <button class="btn xs" id="btnAddRoomLight">+ Room Light</button>
+      </div>
+
+      <div class="timeline-wrap">
+        <div class="timeline-scroll" id="timelineScroll">
+          <div class="timeline-grid" id="timelineGrid"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Inspector -->
+    <aside class="inspector">
+      <div class="inspector-head">
+        <span style="font-size:13.5px;font-weight:600" id="inspectorTitle">Inspector</span>
+        <div class="row" id="inspectorActions"></div>
+      </div>
+      <div class="inspector-body" id="inspectorBody"></div>
+    </aside>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<script>
+window.__FILMMAKER_STUDIO_TOKEN__ = '__FILMMAKER_STUDIO_TOKEN__';
+(() => {
+  const $ = id => document.getElementById(id);
+  const state = {
+    catalog: { roles: [], rooms: [], doors: [], eventTypes: [], items: [], audioFiles: [] },
+    status: null,
+    scenes: [],
+    activeLobby: '',
+    scene: createEmptyScene('NewScene'),
+    time: 0,
+    zoom: 80,
+    playing: false,
+    playTimer: null,
+    selected: null, // { kind, trackId?, index?, id? }
+    confirmDeleteKey: null,
+    liveActionsCache: {},
+    lastScrubSent: 0,
+    pendingScrub: null,
+  };
+
+  function uid() { return Math.random().toString(16).slice(2, 10); }
+  function r2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function r3(n) { return Math.round((Number(n) || 0) * 1000) / 1000; }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function fmtTime(sec) {
+    const s = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(s / 60);
+    const rem = (s % 60).toFixed(2).padStart(5, '0');
+    return `${String(m).padStart(2, '0')}:${rem}`;
+  }
+  function snapTime(t) {
+    t = clamp(t, 0, Math.max(1, state.scene.duration));
+    return $('snapToggle').checked ? Math.round(t * 10) / 10 : r2(t);
+  }
+
+  function createEmptyScene(name) {
+    return {
+      formatVersion: 1, name, duration: 15, loop: true, anchorRoom: '',
+      cameraKeys: [], actors: [], lights: [], roomLights: [], audio: [], events: [],
+    };
+  }
+
+  function toast(msg, kind = 'info') {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    const dotCls = kind === 'ok' ? 'green' : kind === 'err' ? 'red' : kind === 'warn' ? 'amber' : 'blue';
+    el.innerHTML = `<i class="dot ${dotCls}"></i><span>${esc(msg)}</span>`;
+    $('toastStack').appendChild(el);
+    setTimeout(() => el.remove(), 3200);
+  }
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
+  async function api(path, method = 'GET', body = null) {
+    const opts = { method, headers: {} };
+    if (body !== null) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(path, opts);
+    return await res.json();
+  }
+
+  // ── Live Scrubbing (throttled ~25Hz) ──
+  function scheduleScrub(force = false) {
+    if (!$('liveSyncToggle').checked) return;
+    const now = performance.now();
+    if (!force && now - state.lastScrubSent < 40) {
+      if (!state.pendingScrub) {
+        state.pendingScrub = setTimeout(() => { state.pendingScrub = null; scheduleScrub(true); }, 42);
+      }
+      return;
+    }
+    state.lastScrubSent = now;
+    api('/api/studio/scrub', 'POST', {
+      scene: state.scene,
+      time: state.time,
+      applyCamera: state.scene.cameraKeys.length > 0,
+    }).catch(() => {});
+  }
+
+  function setTime(t, doScrub = true) {
+    state.time = clamp(Number(t) || 0, 0, Math.max(1, state.scene.duration));
+    $('timecode').textContent = `${fmtTime(state.time)} / ${fmtTime(state.scene.duration)}`;
+    const ph = document.querySelector('.playhead');
+    if (ph) ph.style.left = `${196 + state.time * state.zoom}px`;
+    if (doScrub) scheduleScrub();
+  }
+
+  // ── Data Loading ──
+  async function loadCatalogAndScenes() {
+    try {
+      const [cat, list] = await Promise.all([api('/api/catalog'), api('/api/scenes')]);
+      if (cat.ok) state.catalog = cat;
+      if (list.ok) {
+        state.scenes = list.scenes || [];
+        state.activeLobby = list.activeLobby || '';
+      }
+      renderAnchorSelect();
+      renderSceneList();
+      renderSceneSettings();
+      renderTimeline();
+      renderInspector();
+    } catch (e) {
+      toast('サーバー接続に失敗しました', 'err');
+    }
+  }
+
+  async function pollStatus() {
+    try {
+      const st = await api('/api/status');
+      state.status = st;
+      $('connDot').className = 'dot green';
+      $('connText').textContent = 'Connected';
+      $('roundTag').textContent = st.roundState || '—';
+      state.activeLobby = st.activeLobbyAnimation || state.activeLobby;
+
+      const sel = $('targetSelect');
+      const curVal = sel.value;
+      const players = st.players || [];
+      sel.innerHTML = players.length
+        ? players.map(p => `<option value="${p.id}">${esc(p.nickname)} (#${p.id})</option>`).join('')
+        : '<option value="">No players</option>';
+      if (st.target) sel.value = String(st.target.id);
+      else if (curVal) sel.value = curVal;
+
+      if (st.target) {
+        const p = st.target.position, r = st.target.rotation;
+        $('livePoseText').textContent =
+          `Room: ${st.target.room}\nPos: (${r2(p.x)}, ${r2(p.y)}, ${r2(p.z)})\nRot: (${r2(r.pitch)}, ${r2(r.yaw)}, ${r2(r.roll)})`;
+      } else {
+        $('livePoseText').textContent = 'プレイヤー未接続';
+      }
+
+      if (st.previewPlaying && !state.playing) {
+        state.playing = true;
+        $('btnPlay').textContent = '❚❚ Pause';
+      } else if (!st.previewPlaying && state.playing) {
+        state.playing = false;
+        $('btnPlay').textContent = '▶ Play';
+      }
+      if (st.previewPlaying) setTime(st.previewTime, false);
+    } catch {
+      $('connDot').className = 'dot red';
+      $('connText').textContent = 'Disconnected';
+    }
+  }
+
+  function renderAnchorSelect() {
+    const sel = $('sceneAnchorInput');
+    sel.innerHTML = `<option value="">World (Absolute)</option>` +
+      state.catalog.rooms.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+    sel.value = state.scene.anchorRoom || '';
+  }
+
+  function renderSceneList() {
+    const box = $('sceneList');
+    if (!state.scenes.length) {
+      box.innerHTML = `<div class="muted" style="font-size:12px;padding:8px 4px">保存済みシーンはまだありません。<br/>「+ New」で作成し「Save Scene」で保存します。</div>`;
+      return;
+    }
+    box.innerHTML = state.scenes.map(name => {
+      const active = name === state.scene.name ? 'active' : '';
+      const isLobby = name === state.activeLobby;
+      return `<div class="scene-row ${active}" data-scene="${esc(name)}">
+        <span class="scene-row-name">${esc(name)}</span>
+        <span class="row">${isLobby ? '<span class="tag">Lobby</span>' : ''}</span>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('.scene-row').forEach(row => {
+      row.onclick = () => openScene(row.dataset.scene);
+    });
+  }
+
+  function renderSceneSettings() {
+    $('sceneNameInput').value = state.scene.name;
+    $('sceneDurationInput').value = state.scene.duration;
+    $('sceneLoopInput').checked = !!state.scene.loop;
+    $('sceneAnchorInput').value = state.scene.anchorRoom || '';
+    setTime(state.time, false);
+  }
+
+  async function openScene(name) {
+    const res = await api(`/api/scenes/${encodeURIComponent(name)}`);
+    if (!res.ok) return toast(res.error || '読み込み失敗', 'err');
+    state.scene = normalizeClientScene(res.scene);
+    state.selected = null;
+    state.time = 0;
+    renderSceneList();
+    renderSceneSettings();
+    renderTimeline();
+    renderInspector();
+    scheduleScrub(true);
+    toast(`'${name}' を読み込みました`, 'ok');
+  }
+
+  function normalizeClientScene(s) {
+    s.cameraKeys = s.cameraKeys || [];
+    s.actors = s.actors || [];
+    s.lights = s.lights || [];
+    s.roomLights = s.roomLights || [];
+    s.audio = s.audio || [];
+    s.events = s.events || [];
+    s.cameraKeys.sort((a,b) => a.time - b.time);
+    s.actors.forEach(a => { a.keys = (a.keys || []).sort((x,y)=>x.time-y.time); a.actions = (a.actions || []).sort((x,y)=>x.time-y.time); a.items = a.items || []; });
+    s.lights.forEach(l => { l.keys = (l.keys || []).sort((x,y)=>x.time-y.time); });
+    s.roomLights.sort((a,b) => a.time - b.time);
+    s.audio.sort((a,b) => a.time - b.time);
+    s.events.sort((a,b) => a.time - b.time);
+    return s;
+  }
+
+  async function saveScene() {
+    state.scene.name = $('sceneNameInput').value.trim() || 'UntitledScene';
+    normalizeClientScene(state.scene);
+    const res = await api(`/api/scenes/${encodeURIComponent(state.scene.name)}`, 'POST', state.scene);
+    if (!res.ok) return toast(res.error || '保存失敗', 'err');
+    state.scene = normalizeClientScene(res.scene);
+    const list = await api('/api/scenes');
+    if (list.ok) state.scenes = list.scenes || [];
+    renderSceneList();
+    renderSceneSettings();
+    toast(`'${state.scene.name}' を保存しました`, 'ok');
+  }
+
+  async function capturePose() {
+    const res = await api('/api/studio/capture', 'POST', { anchorRoom: state.scene.anchorRoom });
+    if (!res.ok) { toast(res.error || '座標取得に失敗', 'err'); return null; }
+    return res;
+  }
+
+  // ── Timeline Rendering ──
+  function renderTimeline() {
+    normalizeClientScene(state.scene);
+    const grid = $('timelineGrid');
+    const laneW = Math.max(600, Math.ceil(state.scene.duration * state.zoom) + 120);
+    const step = state.zoom >= 120 ? 0.5 : state.zoom >= 60 ? 1 : 2;
+
+    let ticksHtml = '';
+    let linesHtml = '';
+    for (let t = 0; t <= state.scene.duration + 0.001; t += step) {
+      const x = Math.round(t * state.zoom);
+      ticksHtml += `<div class="tick" style="left:${x}px"><span class="tick-label">${t.toFixed(step < 1 ? 1 : 0)}s</span></div>`;
+      linesHtml += `<div class="grid-line" style="left:${x}px"></div>`;
+    }
+
+    let html = `
+      <div class="playhead" style="left:${196 + state.time * state.zoom}px"><div class="playhead-cap"></div></div>
+      <div class="track-row ruler-row">
+        <div class="track-header"><span class="eyebrow">Tracks</span><span class="mono faint">${state.scene.duration}s</span></div>
+        <div class="ruler-lane" id="rulerLane" style="width:${laneW}px">${ticksHtml}</div>
+      </div>`;
+
+    // 1. Camera Track
+    html += trackRowHtml('Camera', `${state.scene.cameraKeys.length} keys`, 'camera', '', laneW, linesHtml +
+      state.scene.cameraKeys.map((k, i) => {
+        const cls = k.blend === 'Cut' ? 'cut' : k.blend === 'Linear' ? 'linear' : '';
+        const sel = isSel('camKey', null, i) ? 'selected' : '';
+        return `<div class="key-dot ${cls} ${sel}" data-kind="camKey" data-idx="${i}" style="left:${k.time * state.zoom}px" title="Camera @ ${k.time}s (${k.blend})"></div>`;
+      }).join(''));
+
+    // 2. Actor Tracks
+    state.scene.actors.forEach(actor => {
+      const keysHtml = actor.keys.map((k, i) => {
+        const cls = k.blend === 'Cut' ? 'cut' : k.blend === 'Linear' ? 'linear' : '';
+        const sel = isSel('actorKey', actor.id, i) ? 'selected' : '';
+        return `<div class="key-dot ${cls} ${sel}" data-kind="actorKey" data-track="${esc(actor.id)}" data-idx="${i}" style="left:${k.time * state.zoom}px" title="${esc(actor.name)} @ ${k.time}s"></div>`;
+      }).join('');
+      const actsHtml = actor.actions.map((a, i) => {
+        const sel = isSel('actorAction', actor.id, i) ? 'selected' : '';
+        return `<div class="pin-chip ${sel}" data-kind="actorAction" data-track="${esc(actor.id)}" data-idx="${i}" style="left:${a.time * state.zoom}px" title="${esc(a.type ? cueLabel(a) : a.path)} @ ${a.time}s"><i class="dot amber"></i>${esc(cueLabel(a))}</div>`;
+      }).join('');
+      html += trackRowHtml(actor.name, actor.role, 'actor', actor.id, laneW, linesHtml + keysHtml + actsHtml);
+    });
+
+    // 3. Light Tracks
+    state.scene.lights.forEach(light => {
+      const keysHtml = light.keys.map((k, i) => {
+        const sel = isSel('lightKey', light.id, i) ? 'selected' : '';
+        return `<div class="key-dot linear ${sel}" data-kind="lightKey" data-track="${esc(light.id)}" data-idx="${i}" style="left:${k.time * state.zoom}px;background:${esc(k.color || '#fff')}" title="${esc(light.name)} @ ${k.time}s (int ${k.intensity})"></div>`;
+      }).join('');
+      html += trackRowHtml(light.name, 'Light', 'light', light.id, laneW, linesHtml + keysHtml);
+    });
+
+    // 4. Game Events Track
+    html += trackRowHtml('Game Events', `${state.scene.events.length} events`, 'events', '', laneW, linesHtml +
+      state.scene.events.map((ev, i) => {
+        const sel = isSel('event', null, i) ? 'selected' : '';
+        const lbl = ev.label || `${ev.type}${ev.target ? ':' + ev.target : ''}`;
+        return `<div class="pin-chip ${sel}" data-kind="event" data-idx="${i}" style="left:${ev.time * state.zoom}px" title="${esc(ev.type)} @ ${ev.time}s"><i class="dot blue"></i>${esc(lbl)}</div>`;
+      }).join(''));
+
+    // 5. Audio (SpeakerAPI) Track
+    html += trackRowHtml('SpeakerAPI Audio', `${state.scene.audio.length} clips`, 'audio', '', laneW, linesHtml +
+      state.scene.audio.map((a, i) => {
+        const sel = isSel('audio', null, i) ? 'selected' : '';
+        const end = a.stopAt != null ? Math.max(a.time + 0.5, a.stopAt) : Math.min(state.scene.duration, a.time + 4);
+        const w = Math.max(72, (end - a.time) * state.zoom);
+        const shortClip = (a.clipPath || 'Select .ogg').split('/').pop();
+        return `<div class="audio-bar ${sel}" data-kind="audio" data-idx="${i}" style="left:${a.time * state.zoom}px;width:${w}px" title="${esc(a.clipPath)} @ ${a.time}s"><i class="dot green"></i>${a.isSpatial ? '[3D] ' : ''}${esc(shortClip)}</div>`;
+      }).join(''));
+
+    // 6. Room Lights Track
+    html += trackRowHtml('Room Lights', `${state.scene.roomLights.length} cues`, 'roomLights', '', laneW, linesHtml +
+      state.scene.roomLights.map((r, i) => {
+        const sel = isSel('roomLight', null, i) ? 'selected' : '';
+        return `<div class="pin-chip ${sel}" data-kind="roomLight" data-idx="${i}" style="left:${r.time * state.zoom}px"><i class="dot ${r.lightsOn ? 'green' : 'red'}"></i>${esc(r.room || 'Room')} ${r.lightsOn ? 'ON' : 'OFF'}</div>`;
+      }).join(''));
+
+    grid.innerHTML = html;
+    bindTimelineInteractions();
+  }
+
+  function trackRowHtml(title, sub, trackKind, trackId, laneW, inner) {
+    const sel = state.selected && state.selected.kind === 'track' && state.selected.trackKind === trackKind && state.selected.trackId === trackId ? 'selected' : '';
+    return `<div class="track-row">
+      <div class="track-header ${sel}" data-track-kind="${trackKind}" data-track-id="${esc(trackId)}" style="cursor:pointer">
+        <div style="min-width:0"><div class="track-title">${esc(title)}</div><div class="track-sub">${esc(sub)}</div></div>
+      </div>
+      <div class="track-lane" data-track-kind="${trackKind}" data-track-id="${esc(trackId)}" style="width:${laneW}px">${inner}</div>
+    </div>`;
+  }
+
+  function isSel(kind, trackId, idx) {
+    return state.selected && state.selected.kind === kind && (state.selected.trackId || null) === (trackId || null) && state.selected.index === idx;
+  }
+
+  function bindTimelineInteractions() {
+    const ruler = $('rulerLane');
+    if (ruler) {
+      ruler.onpointerdown = e => {
+        const update = ev => {
+          const rect = ruler.getBoundingClientRect();
+          setTime(snapTime((ev.clientX - rect.left) / state.zoom));
+        };
+        update(e);
+        const move = ev => update(ev);
+        const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      };
+    }
+
+    document.querySelectorAll('.track-header[data-track-kind]').forEach(hdr => {
+      hdr.onclick = () => {
+        state.confirmDeleteKey = null;
+        state.selected = { kind: 'track', trackKind: hdr.dataset.trackKind, trackId: hdr.dataset.trackId };
+        renderTimeline();
+        renderInspector();
+      };
+    });
+
+    document.querySelectorAll('.track-lane').forEach(lane => {
+      lane.onpointerdown = e => {
+        if (e.target !== lane) return;
+        const rect = lane.getBoundingClientRect();
+        setTime(snapTime((e.clientX - rect.left) / state.zoom));
+      };
+    });
+
+    document.querySelectorAll('[data-kind]').forEach(el => {
+      el.onpointerdown = e => {
+        e.stopPropagation();
+        const kind = el.dataset.kind;
+        const trackId = el.dataset.track || null;
+        const index = Number(el.dataset.idx);
+        state.confirmDeleteKey = null;
+        state.selected = { kind, trackId, index };
+        const obj = getSelectedObject();
+        if (obj) setTime(obj.time, true);
+        renderTimeline();
+        renderInspector();
+
+        const startX = e.clientX;
+        const startT = obj ? obj.time : 0;
+        let dragged = false;
+        const move = ev => {
+          if (Math.abs(ev.clientX - startX) > 3) dragged = true;
+          if (!dragged || !obj) return;
+          const nt = snapTime(startT + (ev.clientX - startX) / state.zoom);
+          obj.time = nt;
+          el.style.left = `${nt * state.zoom}px`;
+          setTime(nt, true);
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          if (dragged) {
+            normalizeClientScene(state.scene);
+            renderTimeline();
+            renderInspector();
+            scheduleScrub(true);
+          }
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      };
+    });
+  }
+
+  function getSelectedObject() {
+    const s = state.selected;
+    if (!s) return null;
+    if (s.kind === 'camKey') return state.scene.cameraKeys[s.index];
+    if (s.kind === 'actorKey') return state.scene.actors.find(a => a.id === s.trackId)?.keys[s.index];
+    if (s.kind === 'actorAction') return state.scene.actors.find(a => a.id === s.trackId)?.actions[s.index];
+    if (s.kind === 'lightKey') return state.scene.lights.find(l => l.id === s.trackId)?.keys[s.index];
+    if (s.kind === 'event') return state.scene.events[s.index];
+    if (s.kind === 'audio') return state.scene.audio[s.index];
+    if (s.kind === 'roomLight') return state.scene.roomLights[s.index];
+    if (s.kind === 'track' && s.trackKind === 'actor') return state.scene.actors.find(a => a.id === s.trackId);
+    if (s.kind === 'track' && s.trackKind === 'light') return state.scene.lights.find(l => l.id === s.trackId);
+    return null;
+  }
+
+  // ── Inspector ──
+  function renderInspector() {
+    const body = $('inspectorBody');
+    const acts = $('inspectorActions');
+    acts.innerHTML = '';
+
+    const s = state.selected;
+    const obj = getSelectedObject();
+    if (!s || (!obj && s.kind !== 'track')) {
+      $('inspectorTitle').textContent = 'Inspector';
+      body.innerHTML = `<div class="muted" style="padding:20px 4px;line-height:1.7">
+        タイムライン上のキーフレーム・アクター・イベント・音声をクリックするとここで詳細編集できます。<br/><br/>
+        <b>ショートカット</b><br/>
+        <span class="tag">Space</span> 再生 / 一時停止<br/>
+        <span class="tag">K</span> 現在カメラをキー登録<br/>
+        <span class="tag">C</span> 現在カメラで瞬間カット<br/>
+        <span class="tag">Ctrl+S</span> シーン保存<br/>
+        <span class="tag">Del</span> 選択キー削除
+      </div>`;
+      return;
+    }
+
+    if (s.kind === 'camKey') {
+      $('inspectorTitle').textContent = 'Camera Keyframe';
+      addDeleteBtn(acts, 'camKey', () => { state.scene.cameraKeys.splice(s.index, 1); clearSelectionAndRefresh(); });
+      body.innerHTML = transformFormHtml(obj, true) + cameraRigFormHtml(obj);
+      bindTransformForm(obj, true);
+      bindCameraRigForm(obj);
+      return;
+    }
+
+    if (s.kind === 'track' && s.trackKind === 'actor' && obj) {
+      $('inspectorTitle').textContent = `Actor: ${obj.name}`;
+      addDeleteBtn(acts, `actor_${obj.id}`, () => {
+        state.scene.actors = state.scene.actors.filter(a => a.id !== obj.id);
+        clearSelectionAndRefresh();
+      });
+      const cached = state.liveActionsCache[obj.id] || [];
+      body.innerHTML = `
+        <div class="field"><label>Display Name</label><input type="text" id="fName" value="${esc(obj.name)}" /></div>
+        <div class="field"><label>RoleTypeId</label><select id="fRole">${state.catalog.roles.map(r => `<option value="${esc(r)}" ${r===obj.role?'selected':''}>${esc(r)}</option>`).join('')}</select></div>
+        <div class="field"><label>Items (comma separated ItemType)</label><input type="text" class="input-mono" id="fItems" value="${esc((obj.items||[]).join(', '))}" placeholder="GunE11SR, KeycardMTFOperative" /></div>
+        <div class="grid-2">
+          <div class="field"><label>Locomotion</label><select id="fLoco">${optionsHtml(['fpc','puppet'], obj.locomotion || 'fpc', { fpc: 'fpc (本物の歩行)', puppet: 'puppet (座標を直接置く)' })}</select></div>
+          <div class="field"><label>Gait</label><select id="fGait">${optionsHtml(['auto','sneak','walk','sprint','free'], obj.gait || 'auto')}</select></div>
+        </div>
+        <div class="field"><label class="row" style="text-transform:none;font-size:12.5px;color:var(--fg)"><input type="checkbox" id="fFaceTravel" ${obj.faceTravel?'checked':''}/> 歩いている間は進行方向を向く</label></div>
+        <div class="field"><label class="row" style="text-transform:none;font-size:12.5px;color:var(--fg)"><input type="checkbox" id="fNoclip" ${obj.noclip?'checked':''}/> Noclip (宙吊り/床下出現用)</label></div>
+        <div class="row" style="margin-bottom:12px">
+          <button class="btn primary" style="flex:1" id="btnAddActorKey">+ Capture Pose @ ${fmtTime(state.time)}</button>
+          <button class="btn" style="flex:1" id="btnAddCue">+ 演技指示</button>
+        </div>
+        <div class="card">
+          <div class="row-between" style="margin-bottom:6px">
+            <span class="eyebrow">Dummy Actions</span>
+            <button class="btn xs" id="btnFetchActions">Fetch Live Actions</button>
+          </div>
+          <input type="text" id="fActionFilter" placeholder="Filter actions (Reload, Shoot, Call...)" />
+          <div class="action-list" id="liveActionList">${renderActionItemsHtml(cached, '')}</div>
+        </div>`;
+
+      $('fName').oninput = e => { obj.name = e.target.value; renderTimeline(); };
+      $('fRole').onchange = e => { obj.role = e.target.value; renderTimeline(); scheduleScrub(true); };
+      $('fItems').onchange = e => { obj.items = e.target.value.split(',').map(x=>x.trim()).filter(Boolean); scheduleScrub(true); };
+      $('fNoclip').onchange = e => { obj.noclip = e.target.checked; scheduleScrub(true); };
+      $('fLoco').onchange = e => { obj.locomotion = e.target.value; scheduleScrub(true); };
+      $('fGait').onchange = e => { obj.gait = e.target.value; scheduleScrub(true); };
+      $('fFaceTravel').onchange = e => { obj.faceTravel = e.target.checked; scheduleScrub(true); };
+      $('btnAddCue').onclick = () => {
+        const cue = { time: snapTime(state.time), path: '', type: 'look', target: '@camera' };
+        obj.actions.push(cue);
+        normalizeClientScene(state.scene);
+        state.selected = { kind: 'actorAction', trackId: obj.id, index: obj.actions.indexOf(cue) };
+        renderTimeline(); renderInspector();
+      };
+      $('btnAddActorKey').onclick = async () => {
+        const cap = await capturePose();
+        if (!cap) return;
+        obj.keys.push({ time: snapTime(state.time), position: cap.position, rotation: cap.rotation, blend: 'Smooth' });
+        normalizeClientScene(state.scene);
+        renderTimeline(); scheduleScrub(true); toast('アクターのポーズを登録しました', 'ok');
+      };
+      $('btnFetchActions').onclick = async () => {
+        scheduleScrub(true);
+        const res = await api('/api/studio/actor-actions', 'POST', { actorId: obj.id });
+        if (!res.ok) return toast(res.error || '取得失敗', 'warn');
+        state.liveActionsCache[obj.id] = res.actions || [];
+        $('liveActionList').innerHTML = renderActionItemsHtml(state.liveActionsCache[obj.id], $('fActionFilter').value);
+        bindActionListButtons(obj);
+        toast(`${(res.actions||[]).length} 件のアクションを取得しました`, 'ok');
+      };
+      $('fActionFilter').oninput = e => {
+        $('liveActionList').innerHTML = renderActionItemsHtml(state.liveActionsCache[obj.id] || [], e.target.value);
+        bindActionListButtons(obj);
+      };
+      bindActionListButtons(obj);
+      return;
+    }
+
+    if (s.kind === 'actorKey') {
+      $('inspectorTitle').textContent = 'Actor Pose Keyframe';
+      const actor = state.scene.actors.find(a => a.id === s.trackId);
+      addDeleteBtn(acts, 'actorKey', () => { actor?.keys.splice(s.index, 1); clearSelectionAndRefresh(); });
+      body.innerHTML = transformFormHtml(obj, true);
+      bindTransformForm(obj, true);
+      return;
+    }
+
+    if (s.kind === 'actorAction') {
+      $('inspectorTitle').textContent = 'Actor Action Pin';
+      const actor = state.scene.actors.find(a => a.id === s.trackId);
+      addDeleteBtn(acts, 'actorAction', () => { actor?.actions.splice(s.index, 1); clearSelectionAndRefresh(); });
+      const isCue = !!obj.type;
+      body.innerHTML = `
+        <div class="grid-2">
+          <div class="field"><label>Time (s)</label><input type="number" step="0.05" id="fTime" value="${obj.time}" /></div>
+          <div class="field"><label>Type</label><select id="fCueType">${optionsHtml(['', ...CUE_TYPES], obj.type, { '': 'DummyAction' })}</select></div>
+        </div>` + (isCue ? `
+        <div class="field"><label>Target</label><select id="fCueTarget">${targetOptions(obj.target, ['@camera', '@heli', '@car'])}</select></div>
+        <div class="field"><label>Text (役職・アイテム・死因・能力名など)</label><input type="text" class="input-mono" id="fCueText" value="${esc(obj.text || '')}" /></div>
+        ${obj.type === 'cast' ? `<div class="field"><label>Items (comma separated)</label><input type="text" class="input-mono" id="fCueItems" value="${esc((obj.items || []).join(', '))}" placeholder="GunE11SR:HoloSight+Flashlight, ArmorCombat" /></div>` : ''}
+        <div class="grid-2">
+          <div class="field"><label>${obj.type === 'cast' ? '本番までの支度 (s)' : 'Duration (s)'}</label><input type="number" step="0.05" min="0" id="fCueDur" value="${obj.duration || 0}" /></div>
+          <div class="field"><label>${obj.type === 'cast' ? '姿を出す早さ (s, 0=0.45)' : 'Value'}</label><input type="number" step="${obj.type === 'cast' ? 0.01 : 0.1}" id="fCueVal" value="${obj.value || 0}" /></div>
+        </div>` : `
+        <div class="field"><label>DummyAction Path</label><input type="text" class="input-mono" id="fPath" value="${esc(obj.path)}" /></div>
+        <button class="btn primary" style="width:100%" id="btnTestAct">▶ Test Fire Action Now</button>`);
+      $('fTime').onchange = e => { obj.time = Math.max(0, Number(e.target.value)||0); renderTimeline(); };
+      $('fCueType').onchange = e => { obj.type = e.target.value || null; renderTimeline(); renderInspector(); };
+      if (isCue) {
+        const sync = () => {
+          obj.target = $('fCueTarget').value || null;
+          obj.text = $('fCueText').value.trim() || null;
+          obj.duration = Math.max(0, Number($('fCueDur').value)||0);
+          obj.value = Number($('fCueVal').value)||0;
+          if ($('fCueItems')) obj.items = $('fCueItems').value.split(',').map(x => x.trim()).filter(Boolean);
+          renderTimeline(); scheduleScrub(true);
+        };
+        ['fCueTarget','fCueText','fCueDur','fCueVal','fCueItems'].forEach(id => { if ($(id)) $(id).onchange = sync; });
+        return;
+      }
+      $('fPath').oninput = e => { obj.path = e.target.value; renderTimeline(); };
+      $('btnTestAct').onclick = async () => {
+        const res = await api('/api/studio/fire-action', 'POST', { actorId: s.trackId, path: obj.path });
+        toast(res.ok ? 'アクションを実行しました' : (res.error || res.message || '失敗'), res.ok ? 'ok' : 'err');
+      };
+      return;
+    }
+
+    if (s.kind === 'track' && s.trackKind === 'light' && obj) {
+      $('inspectorTitle').textContent = `Light: ${obj.name}`;
+      addDeleteBtn(acts, `light_${obj.id}`, () => {
+        state.scene.lights = state.scene.lights.filter(l => l.id !== obj.id);
+        clearSelectionAndRefresh();
+      });
+      body.innerHTML = `
+        <div class="field"><label>Light Name</label><input type="text" id="fName" value="${esc(obj.name)}" /></div>
+        <div class="field"><label class="row" style="text-transform:none;font-size:12.5px;color:var(--fg)"><input type="checkbox" id="fShadows" ${obj.shadows?'checked':''}/> Cast Shadows</label></div>
+        <button class="btn primary" style="width:100%" id="btnAddLightKey">+ Add Light Key Here @ ${fmtTime(state.time)}</button>`;
+      $('fName').oninput = e => { obj.name = e.target.value; renderTimeline(); };
+      $('fShadows').onchange = e => { obj.shadows = e.target.checked; scheduleScrub(true); };
+      $('btnAddLightKey').onclick = async () => {
+        const cap = await capturePose();
+        if (!cap) return;
+        const last = obj.keys[obj.keys.length - 1];
+        obj.keys.push({ time: snapTime(state.time), position: cap.position, color: last?.color || '#ffffff', intensity: last?.intensity ?? 300, range: last?.range ?? 14, blend: 'Smooth' });
+        normalizeClientScene(state.scene); renderTimeline(); scheduleScrub(true);
+      };
+      return;
+    }
+
+    if (s.kind === 'lightKey') {
+      $('inspectorTitle').textContent = 'Light Keyframe';
+      const track = state.scene.lights.find(l => l.id === s.trackId);
+      addDeleteBtn(acts, 'lightKey', () => { track?.keys.splice(s.index, 1); clearSelectionAndRefresh(); });
+      body.innerHTML = `
+        <div class="grid-2">
+          <div class="field"><label>Time (s)</label><input type="number" step="0.05" id="fTime" value="${obj.time}" /></div>
+          <div class="field"><label>Blend</label><select id="fBlend">${blendOptions(obj.blend)}</select></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Pos X</label><input type="number" step="0.1" id="fPx" value="${r3(obj.position.x)}" /></div>
+          <div class="field"><label>Pos Y</label><input type="number" step="0.1" id="fPy" value="${r3(obj.position.y)}" /></div>
+          <div class="field"><label>Pos Z</label><input type="number" step="0.1" id="fPz" value="${r3(obj.position.z)}" /></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Color</label><input type="color" id="fColor" value="${esc(obj.color || '#ffffff')}" style="padding:2px;height:30px" /></div>
+          <div class="field"><label>Intensity</label><input type="number" step="10" id="fInt" value="${obj.intensity}" /></div>
+          <div class="field"><label>Range</label><input type="number" step="0.5" id="fRange" value="${obj.range}" /></div>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <button class="btn xs" id="pSubtle">Subtle 20</button>
+          <button class="btn xs" id="pKey">Key 400</button>
+          <button class="btn xs" id="pFlash">Flash 2000</button>
+          <button class="btn xs" id="btnCapPos">Capture Pos</button>
+        </div>`;
+      $('fBlend').value = obj.blend || 'Smooth';
+      const sync = () => {
+        obj.time = Math.max(0, Number($('fTime').value)||0);
+        obj.blend = $('fBlend').value;
+        obj.position = { x: Number($('fPx').value)||0, y: Number($('fPy').value)||0, z: Number($('fPz').value)||0 };
+        obj.color = $('fColor').value;
+        obj.intensity = Number($('fInt').value)||0;
+        obj.range = Number($('fRange').value)||1;
+        renderTimeline(); scheduleScrub(true);
+      };
+      ['fTime','fBlend','fPx','fPy','fPz','fColor','fInt','fRange'].forEach(id => $(id).onchange = sync);
+      $('pSubtle').onclick = () => { $('fInt').value = 20; sync(); };
+      $('pKey').onclick = () => { $('fInt').value = 400; sync(); };
+      $('pFlash').onclick = () => { $('fInt').value = 2000; sync(); };
+      $('btnCapPos').onclick = async () => {
+        const cap = await capturePose();
+        if (!cap) return;
+        $('fPx').value = r3(cap.position.x); $('fPy').value = r3(cap.position.y); $('fPz').value = r3(cap.position.z); sync();
+      };
+      return;
+    }
+
+    if (s.kind === 'event') {
+      $('inspectorTitle').textContent = `Game Event: ${obj.type}`;
+      addDeleteBtn(acts, `evt_${obj.id}`, () => { state.scene.events.splice(s.index, 1); clearSelectionAndRefresh(); });
+      renderGameEventInspector(body, obj);
+      return;
+    }
+
+    if (s.kind === 'audio') {
+      $('inspectorTitle').textContent = 'SpeakerAPI Audio';
+      addDeleteBtn(acts, `aud_${obj.id}`, () => { state.scene.audio.splice(s.index, 1); clearSelectionAndRefresh(); });
+      const dlOpts = state.catalog.audioFiles.map(f => `<option value="${esc(f)}"></option>`).join('');
+      const actorOpts = `<option value="">Fixed Position</option>` +
+        state.scene.actors.map(a => `<option value="${esc(a.id)}" ${a.id===obj.attachActorId?'selected':''}>Attach: ${esc(a.name)}</option>`).join('');
+      body.innerHTML = `
+        <div class="grid-2">
+          <div class="field"><label>Start (s)</label><input type="number" step="0.1" id="fTime" value="${obj.time}" /></div>
+          <div class="field"><label>Stop At (s, opt)</label><input type="number" step="0.1" id="fStopAt" value="${obj.stopAt ?? ''}" placeholder="End" /></div>
+        </div>
+        <div class="field">
+          <label>Audio Clip (ServerContents .ogg)</label>
+          <input type="text" class="input-mono" list="audioCatalogList" id="fClip" value="${esc(obj.clipPath)}" placeholder="Sequences/Events/finalflash.ogg" />
+          <datalist id="audioCatalogList">${dlOpts}</datalist>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Volume</label><input type="number" step="0.1" min="0" max="5" id="fVol" value="${obj.volume}" /></div>
+          <div class="field"><label>Fade In (s)</label><input type="number" step="0.1" min="0" id="fFade" value="${obj.fadeIn || 0}" /></div>
+        </div>
+        <div class="row" style="margin-bottom:10px;gap:14px">
+          <label class="row" style="font-size:12.5px"><input type="checkbox" id="fLoop" ${obj.loop?'checked':''}/> Loop</label>
+          <label class="row" style="font-size:12.5px"><input type="checkbox" id="fSpatial" ${obj.isSpatial?'checked':''}/> 3D Spatial Audio</label>
+        </div>
+        <div id="spatialBox" style="display:${obj.isSpatial ? 'block' : 'none'}">
+          <div class="field"><label>Spatial Source</label><select id="fAttach">${actorOpts}</select></div>
+          <div class="grid-2">
+            <div class="field"><label>Min Dist</label><input type="number" step="0.5" id="fMinD" value="${obj.minDistance ?? 1}" /></div>
+            <div class="field"><label>Max Dist</label><input type="number" step="1" id="fMaxD" value="${obj.maxDistance ?? 35}" /></div>
+          </div>
+          <div class="grid-3">
+            <div class="field"><label>Pos X</label><input type="number" step="0.1" id="fPx" value="${r3(obj.position?.x)}" /></div>
+            <div class="field"><label>Pos Y</label><input type="number" step="0.1" id="fPy" value="${r3(obj.position?.y)}" /></div>
+            <div class="field"><label>Pos Z</label><input type="number" step="0.1" id="fPz" value="${r3(obj.position?.z)}" /></div>
+          </div>
+          <button class="btn xs" id="btnCapAudioPos" style="width:100%">Capture 3D Position from Game</button>
+        </div>`;
+      const sync = () => {
+        obj.time = Math.max(0, Number($('fTime').value)||0);
+        obj.stopAt = $('fStopAt').value === '' ? null : Number($('fStopAt').value);
+        obj.clipPath = $('fClip').value.trim();
+        obj.volume = Number($('fVol').value)||1;
+        obj.fadeIn = Math.max(0, Number($('fFade').value)||0);
+        obj.loop = $('fLoop').checked;
+        obj.isSpatial = $('fSpatial').checked;
+        $('spatialBox').style.display = obj.isSpatial ? 'block' : 'none';
+        obj.attachActorId = $('fAttach').value;
+        obj.minDistance = Number($('fMinD').value)||1;
+        obj.maxDistance = Number($('fMaxD').value)||35;
+        obj.position = { x: Number($('fPx').value)||0, y: Number($('fPy').value)||0, z: Number($('fPz').value)||0 };
+        renderTimeline();
+      };
+      ['fTime','fStopAt','fClip','fVol','fFade','fLoop','fSpatial','fAttach','fMinD','fMaxD','fPx','fPy','fPz'].forEach(id => $(id).onchange = sync);
+      $('btnCapAudioPos').onclick = async () => {
+        const cap = await capturePose();
+        if (!cap) return;
+        $('fPx').value = r3(cap.position.x); $('fPy').value = r3(cap.position.y); $('fPz').value = r3(cap.position.z); sync();
+      };
+      return;
+    }
+
+    if (s.kind === 'roomLight') {
+      $('inspectorTitle').textContent = 'Room Light Cue';
+      addDeleteBtn(acts, `rl_${obj.id}`, () => { state.scene.roomLights.splice(s.index, 1); clearSelectionAndRefresh(); });
+      body.innerHTML = `
+        <div class="field"><label>Time (s)</label><input type="number" step="0.1" id="fTime" value="${obj.time}" /></div>
+        <div class="field"><label>Room</label><select id="fRoom">${state.catalog.rooms.map(r => `<option value="${esc(r)}" ${r===obj.room?'selected':''}>${esc(r)}</option>`).join('')}</select></div>
+        <div class="grid-2">
+          <div class="field"><label>Lights</label><label class="row" style="height:30px;text-transform:none;color:var(--fg)"><input type="checkbox" id="fOn" ${obj.lightsOn?'checked':''}/> Lights ON</label></div>
+          <div class="field"><label>Tint Color (opt)</label><input type="text" class="input-mono" id="fColor" value="${esc(obj.color||'')}" placeholder="#ff2222" /></div>
+        </div>`;
+      const sync = () => {
+        obj.time = Math.max(0, Number($('fTime').value)||0);
+        obj.room = $('fRoom').value;
+        obj.lightsOn = $('fOn').checked;
+        obj.color = $('fColor').value.trim();
+        renderTimeline(); scheduleScrub(true);
+      };
+      ['fTime','fRoom','fOn','fColor'].forEach(id => $(id).onchange = sync);
+    }
+  }
+
+  // 画面演出・舞台装置のイベント。書いてある欄だけを編集フォームに出す。
+  const STAGE_EVENTS = {
+    Title: { text: 'Title Text', actions: ['impact', 'drift', 'caption', 'type'], target: 'Color', duration: true, value: 'Font Size (0=既定)' },
+    Fade: { target: 'Color', duration: true, value: 'Opacity (0-1)' },
+    Flash: { target: 'Color', duration: true, value: 'Opacity (0-1)' },
+    Letterbox: { duration: true, value: 'Bar Height (0-0.3)' },
+    Punch: { duration: true, value: 'Strength' },
+    ViewerEffect: { target: 'Effect (Hexed / Deafened / FogControl など)', duration: true, value: 'Intensity (0=解除)' },
+    Mix: { target: 'Bus (sfx / music)', duration: true, value: 'Level (0=消音, 1以下=曲の後ろ, 1超=前面)' },
+    Vehicle: { actions: ['HeliArrive', 'HeliDeploy', 'HeliLeave', 'ChaosCar', 'Stop'], target: 'Actor Ids (HeliDeploy, カンマ区切り)' },
+    Tesla: { flag: 'Instant burst', position: true },
+    Smoke: { duration: true, value: 'Radius (m)', position: true },
+    Clear: { target: 'all / ragdolls / pickups / decals' },
+  };
+
+  function renderGameEventInspector(body, obj) {
+    const types = state.catalog.eventTypes || ['Cassie','Hint','Broadcast','Door','Explosion','FlickerLights','Warhead','Schematic','CustomCue'];
+    const t = obj.type || 'Hint';
+    let extra = '';
+
+    if (t === 'Cassie') {
+      extra = `
+        <div class="field"><label>CASSIE English Text</label><textarea class="input-mono" id="fText">${esc(obj.text)}</textarea></div>
+        <div class="field"><label>Japanese Subtitle (opt)</label><textarea id="fSub">${esc(obj.subtitle)}</textarea></div>
+        <div class="field"><label class="row" style="text-transform:none;color:var(--fg)"><input type="checkbox" id="fFlag" ${obj.flag?'checked':''}/> Clear previous CASSIE queue</label></div>`;
+    } else if (t === 'Hint' || t === 'Broadcast') {
+      extra = `
+        <div class="grid-2">
+          <div class="field"><label>Recipients</label><select id="fTarget"><option value="All" ${obj.target!=='Viewers'?'selected':''}>All Players</option><option value="Viewers" ${obj.target==='Viewers'?'selected':''}>Viewers Only</option></select></div>
+          <div class="field"><label>Duration (s)</label><input type="number" step="0.5" id="fDur" value="${obj.duration || 5}" /></div>
+        </div>
+        <div class="field"><label>RichText Message</label><textarea id="fText">${esc(obj.text)}</textarea></div>`;
+    } else if (t === 'Door') {
+      const doorOpts = `<option value="All">All Doors</option>` + (state.catalog.doors || []).map(d => `<option value="${esc(d)}" ${d===obj.target?'selected':''}>${esc(d)}</option>`).join('');
+      extra = `
+        <div class="field"><label>Target Door</label><select id="fTarget">${doorOpts}</select></div>
+        <div class="grid-2">
+          <div class="field"><label>Action</label><select id="fAction">${['Open','Close','Lock','Unlock','Break','Repair'].map(a=>`<option ${a===obj.action?'selected':''}>${a}</option>`).join('')}</select></div>
+          <div class="field"><label>Lock Duration (s)</label><input type="number" step="1" id="fDur" value="${obj.duration || 30}" /></div>
+        </div>`;
+    } else if (t === 'Explosion') {
+      extra = `
+        <div class="grid-3">
+          <div class="field"><label>Pos X</label><input type="number" step="0.1" id="fPx" value="${r3(obj.position?.x)}" /></div>
+          <div class="field"><label>Pos Y</label><input type="number" step="0.1" id="fPy" value="${r3(obj.position?.y)}" /></div>
+          <div class="field"><label>Pos Z</label><input type="number" step="0.1" id="fPz" value="${r3(obj.position?.z)}" /></div>
+        </div>
+        <div class="row-between" style="margin-bottom:10px">
+          <label class="row" style="font-size:12.5px"><input type="checkbox" id="fFlag" ${obj.flag?'checked':''}/> Deal Real Damage</label>
+          <button class="btn xs" id="btnCapEvPos">Capture Pos</button>
+        </div>`;
+    } else if (t === 'FlickerLights') {
+      const rOpts = `<option value="All">All Rooms</option>` + state.catalog.rooms.map(r => `<option value="${esc(r)}" ${r===obj.target?'selected':''}>${esc(r)}</option>`).join('');
+      extra = `
+        <div class="field"><label>Target Room</label><select id="fTarget">${rOpts}</select></div>
+        <div class="field"><label>Blackout Duration (s)</label><input type="number" step="0.5" id="fDur" value="${obj.duration || 4}" /></div>`;
+    } else if (t === 'Warhead') {
+      extra = `<div class="field"><label>Warhead Action</label><select id="fAction">${['Start','Stop','Lock','Unlock'].map(a=>`<option ${a===obj.action?'selected':''}>${a}</option>`).join('')}</select></div>`;
+    } else if (t === 'Schematic') {
+      extra = `
+        <div class="grid-2">
+          <div class="field"><label>Schematic Name</label><input type="text" class="input-mono" id="fTarget" value="${esc(obj.target)}" placeholder="EzFacilityManager" /></div>
+          <div class="field"><label>Auto Destroy (s, 0=End)</label><input type="number" step="0.5" id="fDur" value="${obj.duration || 0}" /></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Pos X</label><input type="number" step="0.1" id="fPx" value="${r3(obj.position?.x)}" /></div>
+          <div class="field"><label>Pos Y</label><input type="number" step="0.1" id="fPy" value="${r3(obj.position?.y)}" /></div>
+          <div class="field"><label>Pos Z</label><input type="number" step="0.1" id="fPz" value="${r3(obj.position?.z)}" /></div>
+        </div>
+        <button class="btn xs" id="btnCapEvPos" style="width:100%;margin-bottom:10px">Capture Position &amp; Rotation</button>`;
+    } else if (STAGE_EVENTS[t]) {
+      const spec = STAGE_EVENTS[t];
+      const actions = spec.actions;
+      extra = `
+        ${spec.text ? `<div class="field"><label>${spec.text}</label><textarea id="fText">${esc(obj.text)}</textarea></div>` : ''}
+        ${actions ? `<div class="field"><label>Action</label><select id="fAction">${optionsHtml(actions, obj.action || actions[0])}</select></div>` : ''}
+        ${spec.target ? `<div class="field"><label>${spec.target}</label><input type="text" class="input-mono" id="fTarget" value="${esc(obj.target)}" /></div>` : ''}
+        <div class="grid-2">
+          ${spec.duration ? `<div class="field"><label>Duration (s)</label><input type="number" step="0.05" id="fDur" value="${obj.duration || 0}" /></div>` : ''}
+          ${spec.value ? `<div class="field"><label>${spec.value}</label><input type="number" step="0.05" id="fValue" value="${obj.value || 0}" /></div>` : ''}
+        </div>
+        ${spec.flag ? `<div class="field"><label class="row" style="text-transform:none;color:var(--fg)"><input type="checkbox" id="fFlag" ${obj.flag?'checked':''}/> ${spec.flag}</label></div>` : ''}
+        ${spec.position ? `<div class="grid-3">
+          <div class="field"><label>Pos X</label><input type="number" step="0.1" id="fPx" value="${r3(obj.position?.x)}" /></div>
+          <div class="field"><label>Pos Y</label><input type="number" step="0.1" id="fPy" value="${r3(obj.position?.y)}" /></div>
+          <div class="field"><label>Pos Z</label><input type="number" step="0.1" id="fPz" value="${r3(obj.position?.z)}" /></div>
+        </div>
+        <button class="btn xs" id="btnCapEvPos" style="width:100%;margin-bottom:10px">Capture Position</button>` : ''}`;
+    } else {
+      extra = `
+        <div class="field"><label>Cue Key (C# EventFired)</label><input type="text" class="input-mono" id="fTarget" value="${esc(obj.target)}" placeholder="Phase2Start" /></div>
+        <div class="field"><label>Payload / Argument</label><input type="text" class="input-mono" id="fText" value="${esc(obj.text)}" /></div>`;
+    }
+
+    body.innerHTML = `
+      <div class="grid-2">
+        <div class="field"><label>Time (s)</label><input type="number" step="0.05" id="fTime" value="${obj.time}" /></div>
+        <div class="field"><label>Event Type</label><select id="fType">${types.map(x=>`<option ${x===t?'selected':''}>${x}</option>`).join('')}</select></div>
+      </div>
+      <div class="field"><label>Timeline Label</label><input type="text" id="fLabel" value="${esc(obj.label)}" placeholder="任意ラベル" /></div>
+      ${extra}
+      <button class="btn primary" style="width:100%;margin-top:6px" id="btnTestEvent">▶ Test Fire Event in Game</button>`;
+
+    $('fType').onchange = e => { obj.type = e.target.value; renderTimeline(); renderInspector(); };
+    const sync = () => {
+      obj.time = Math.max(0, Number($('fTime').value)||0);
+      obj.label = $('fLabel').value;
+      if ($('fText')) obj.text = $('fText').value;
+      if ($('fSub')) obj.subtitle = $('fSub').value;
+      if ($('fTarget')) obj.target = $('fTarget').value;
+      if ($('fAction')) obj.action = $('fAction').value;
+      if ($('fDur')) obj.duration = Number($('fDur').value)||0;
+      if ($('fValue')) obj.value = Number($('fValue').value)||0;
+      if ($('fFlag')) obj.flag = $('fFlag').checked;
+      if ($('fPx')) obj.position = { x: Number($('fPx').value)||0, y: Number($('fPy').value)||0, z: Number($('fPz').value)||0 };
+      renderTimeline();
+    };
+    ['fTime','fLabel','fText','fSub','fTarget','fAction','fDur','fValue','fFlag','fPx','fPy','fPz'].forEach(id => { if ($(id)) $(id).onchange = sync; });
+    if ($('btnCapEvPos')) {
+      $('btnCapEvPos').onclick = async () => {
+        const cap = await capturePose();
+        if (!cap) return;
+        obj.position = cap.position;
+        obj.rotation = cap.rotation;
+        renderInspector();
+      };
+    }
+    $('btnTestEvent').onclick = async () => {
+      sync();
+      const res = await api('/api/studio/test-event', 'POST', { scene: state.scene, event: obj });
+      toast(res.ok ? res.message : (res.error || '失敗'), res.ok ? 'ok' : 'err');
+    };
+  }
+
+  function renderActionItemsHtml(list, filter) {
+    const f = (filter || '').toLowerCase();
+    const matched = list.filter(p => !f || p.toLowerCase().includes(f));
+    if (!matched.length) return `<div class="muted" style="padding:10px;font-size:12px">「Fetch Live Actions」を押すと実機ダミーから取得できます。</div>`;
+    return matched.slice(0, 80).map(p =>
+      `<div class="action-item"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(p)}">${esc(p)}</span>
+        <span class="row"><button class="btn xs ghost" data-pin-act="${esc(p)}">+ Pin</button><button class="btn xs ghost" data-fire-act="${esc(p)}">▶</button></span></div>`
+    ).join('');
+  }
+
+  function bindActionListButtons(actor) {
+    document.querySelectorAll('[data-pin-act]').forEach(b => {
+      b.onclick = () => {
+        actor.actions.push({ time: snapTime(state.time), path: b.dataset.pinAct });
+        normalizeClientScene(state.scene); renderTimeline();
+        toast(`アクションを ${fmtTime(state.time)} に配置しました`, 'ok');
+      };
+    });
+    document.querySelectorAll('[data-fire-act]').forEach(b => {
+      b.onclick = async () => {
+        const res = await api('/api/studio/fire-action', 'POST', { actorId: actor.id, path: b.dataset.fireAct });
+        toast(res.ok ? '実行しました' : (res.error || '失敗'), res.ok ? 'ok' : 'err');
+      };
+    });
+  }
+
+  const BLENDS = ['Smooth', 'Linear', 'Cut', 'EaseIn', 'EaseOut', 'Spline'];
+  const CUE_TYPES = ['cast', 'exit', 'look', 'face', 'equip', 'ads', 'shoot', 'reload', 'throw', 'ability', 'key', 'jump', 'effect', 'kill'];
+
+  function optionsHtml(values, current, labels = {}) {
+    const list = current && !values.includes(current) ? [...values, current] : values;
+    return list.map(v => `<option value="${esc(v)}" ${v === (current || '') ? 'selected' : ''}>${esc(labels[v] || v)}</option>`).join('');
+  }
+
+  const blendOptions = current => optionsHtml(BLENDS, current || 'Smooth');
+
+  // アクターの Id と、追いかけられる乗り物・カメラ。
+  function targetOptions(current, extras) {
+    const labels = { '': '(なし)', '@heli': 'NTF ヘリ', '@car': 'カオス車両', '@camera': 'カメラ' };
+    state.scene.actors.forEach(a => { labels[a.id] = a.name; });
+    return optionsHtml(['', ...state.scene.actors.map(a => a.id), ...extras], current || '', labels);
+  }
+
+  function cueLabel(a) {
+    if (!a.type) return (a.path || 'Action').split('/').pop();
+    return a.text ? `${a.type}: ${a.text}` : a.type;
+  }
+
+  function cameraRigFormHtml(obj) {
+    const off = obj.lookOffset || {};
+    return `
+      <div class="card" style="margin-top:12px">
+        <span class="eyebrow">Camera Rig</span>
+        <div class="grid-2" style="margin-top:8px">
+          <div class="field"><label>Follow (座標の基準)</label><select id="rFollow">${targetOptions(obj.follow, ['@heli', '@car'])}</select></div>
+          <div class="field"><label>Look At</label><select id="rLookAt">${targetOptions(obj.lookAt, ['@heli', '@car'])}</select></div>
+        </div>
+        <div class="field"><label class="row" style="text-transform:none;font-size:12.5px;color:var(--fg)"><input type="checkbox" id="rHeading" ${obj.followHeading ? 'checked' : ''}/> 相手の向きにも追従する (肩越し・並走)</label></div>
+        <div class="grid-3">
+          <div class="field"><label>Look Off X</label><input type="number" step="0.05" id="rOx" value="${r3(off.x)}" /></div>
+          <div class="field"><label>Look Off Y</label><input type="number" step="0.05" id="rOy" value="${r3(off.y)}" /></div>
+          <div class="field"><label>Look Off Z</label><input type="number" step="0.05" id="rOz" value="${r3(off.z)}" /></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Look Lag (s)</label><input type="number" step="0.01" min="0" id="rLag" value="${obj.lookLag || 0}" /></div>
+          <div class="field"><label>Handheld</label><input type="number" step="0.1" min="0" max="1" id="rHand" value="${obj.handheld || 0}" /></div>
+          <div class="field"><label>Shake</label><input type="number" step="0.1" min="0" id="rShake" value="${obj.shake || 0}" /></div>
+        </div>
+      </div>`;
+  }
+
+  function bindCameraRigForm(obj) {
+    const sync = () => {
+      obj.follow = $('rFollow').value;
+      obj.lookAt = $('rLookAt').value;
+      obj.followHeading = $('rHeading').checked;
+      const off = { x: Number($('rOx').value)||0, y: Number($('rOy').value)||0, z: Number($('rOz').value)||0 };
+      obj.lookOffset = off.x || off.y || off.z ? off : null;
+      obj.lookLag = Math.max(0, Number($('rLag').value)||0);
+      obj.handheld = Math.max(0, Number($('rHand').value)||0);
+      obj.shake = Math.max(0, Number($('rShake').value)||0);
+      updateCaptureButtons();
+      renderTimeline(); scheduleScrub(true);
+    };
+    // 追従キーの座標は相手からの差なので、ワールド座標の取り込みや移動は使えない。
+    const updateCaptureButtons = () => ['btnCapInto', 'btnTpHere'].forEach(id => { $(id).disabled = !!obj.follow; });
+    ['rFollow','rLookAt','rHeading','rOx','rOy','rOz','rLag','rHand','rShake'].forEach(id => $(id).onchange = sync);
+    updateCaptureButtons();
+  }
+
+  function transformFormHtml(obj, withBlend) {
+    return `
+      <div class="grid-2">
+        <div class="field"><label>Time (s)</label><input type="number" step="0.05" id="fTime" value="${obj.time}" /></div>
+        ${withBlend ? `<div class="field"><label>Transition</label><select id="fBlend">${blendOptions(obj.blend)}</select></div>` : ''}
+      </div>
+      <div class="grid-3">
+        <div class="field"><label>Pos X</label><input type="number" step="0.05" id="fPx" value="${r3(obj.position.x)}" /></div>
+        <div class="field"><label>Pos Y</label><input type="number" step="0.05" id="fPy" value="${r3(obj.position.y)}" /></div>
+        <div class="field"><label>Pos Z</label><input type="number" step="0.05" id="fPz" value="${r3(obj.position.z)}" /></div>
+      </div>
+      <div class="grid-3">
+        <div class="field"><label>Pitch</label><input type="number" step="0.5" id="fRx" value="${r2(obj.rotation.pitch)}" /></div>
+        <div class="field"><label>Yaw</label><input type="number" step="0.5" id="fRy" value="${r2(obj.rotation.yaw)}" /></div>
+        <div class="field"><label>Roll</label><input type="number" step="0.5" id="fRz" value="${r2(obj.rotation.roll)}" /></div>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn primary" style="flex:1" id="btnCapInto">Capture from Game</button>
+        <button class="btn" style="flex:1" id="btnTpHere">Teleport Here</button>
+      </div>`;
+  }
+
+  function bindTransformForm(obj, withBlend) {
+    if (withBlend) $('fBlend').value = obj.blend || 'Smooth';
+    const sync = () => {
+      obj.time = Math.max(0, Number($('fTime').value)||0);
+      if (withBlend) obj.blend = $('fBlend').value;
+      obj.position = { x: Number($('fPx').value)||0, y: Number($('fPy').value)||0, z: Number($('fPz').value)||0 };
+      obj.rotation = { pitch: Number($('fRx').value)||0, yaw: Number($('fRy').value)||0, roll: Number($('fRz').value)||0 };
+      renderTimeline(); scheduleScrub(true);
+    };
+    ['fTime','fPx','fPy','fPz','fRx','fRy','fRz'].concat(withBlend ? ['fBlend'] : []).forEach(id => $(id).onchange = sync);
+    $('btnCapInto').onclick = async () => {
+      const cap = await capturePose();
+      if (!cap) return;
+      obj.position = cap.position; obj.rotation = cap.rotation;
+      renderInspector(); scheduleScrub(true); toast('ゲーム内から座標を上書きしました', 'ok');
+    };
+    $('btnTpHere').onclick = async () => {
+      const res = await api('/api/studio/teleport', 'POST', { anchorRoom: state.scene.anchorRoom, position: obj.position, rotation: obj.rotation });
+      toast(res.ok ? 'キー位置へ移動しました' : (res.error || '失敗'), res.ok ? 'ok' : 'err');
+    };
+  }
+
+  function addDeleteBtn(container, key, onConfirm) {
+    const btn = document.createElement('button');
+    const armed = state.confirmDeleteKey === key;
+    btn.className = armed ? 'btn xs danger' : 'btn xs ghost';
+    btn.textContent = armed ? 'Confirm Delete' : 'Delete';
+    btn.onclick = () => {
+      if (state.confirmDeleteKey !== key) {
+        state.confirmDeleteKey = key;
+        renderInspector();
+        return;
+      }
+      state.confirmDeleteKey = null;
+      onConfirm();
+    };
+    container.appendChild(btn);
+  }
+
+  function clearSelectionAndRefresh() {
+    state.selected = null;
+    renderTimeline();
+    renderInspector();
+    scheduleScrub(true);
+  }
+
+  // ── Top & Toolbar Bindings ──
+  $('btnTheme').onclick = () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+  };
+  $('targetSelect').onchange = async e => {
+    if (!e.target.value) return;
+    const res = await api('/api/studio/target', 'POST', { playerId: Number(e.target.value) });
+    if (res.ok) toast(`ビューポート対象を ${res.nickname} に変更`, 'ok');
+  };
+  $('btnSave').onclick = saveScene;
+  $('btnSetLobby').onclick = async () => {
+    await saveScene();
+    const res = await api(`/api/scenes/${encodeURIComponent(state.scene.name)}/set-lobby`, 'POST');
+    toast(res.message || (res.ok ? 'ロビー設定を更新しました' : '失敗'), res.ok ? 'ok' : 'err');
+    if (res.ok) { state.activeLobby = state.scene.name; renderSceneList(); }
+  };
+  $('btnNewScene').onclick = () => {
+    state.scene = createEmptyScene(`Scene_${state.scenes.length + 1}`);
+    state.selected = null; state.time = 0;
+    renderSceneList(); renderSceneSettings(); renderTimeline(); renderInspector();
+    toast('新規シーンを作成しました');
+  };
+  $('sceneNameInput').onchange = e => { state.scene.name = e.target.value.trim() || 'UntitledScene'; };
+  $('sceneDurationInput').onchange = e => { state.scene.duration = Math.max(1, Number(e.target.value)||15); renderTimeline(); setTime(state.time, false); };
+  $('sceneLoopInput').onchange = e => { state.scene.loop = e.target.checked; };
+  $('sceneAnchorInput').onchange = e => { state.scene.anchorRoom = e.target.value; scheduleScrub(true); };
+  $('zoomSlider').oninput = e => { state.zoom = Number(e.target.value)||80; renderTimeline(); };
+  $('btnCopyPose').onclick = () => {
+    navigator.clipboard?.writeText($('livePoseText').textContent).then(() => toast('Pose copied', 'ok'));
+  };
+
+  $('btnPlay').onclick = async () => {
+    if (state.playing) {
+      await api('/api/studio/pause', 'POST');
+      state.playing = false; $('btnPlay').textContent = '▶ Play';
+      return;
+    }
+    const res = await api('/api/studio/play', 'POST', {
+      scene: state.scene, fromTime: state.time,
+      applyCamera: state.scene.cameraKeys.length > 0, lockCamera: true,
+    });
+    if (res.ok) { state.playing = true; $('btnPlay').textContent = '❚❚ Pause'; }
+  };
+  $('btnStop').onclick = async () => {
+    await api('/api/studio/stop', 'POST');
+    state.playing = false; $('btnPlay').textContent = '▶ Play';
+    setTime(0, false);
+    toast('プレビューを停止・片付けしました');
+  };
+  $('btnStepBack').onclick = () => setTime(state.time - 0.1);
+  $('btnStepFwd').onclick = () => setTime(state.time + 0.1);
+
+  async function addCameraKey(blend) {
+    const cap = await capturePose();
+    if (!cap) return;
+    const t = snapTime(state.time);
+    state.scene.cameraKeys.push({ time: t, position: cap.position, rotation: cap.rotation, blend });
+    normalizeClientScene(state.scene);
+    const idx = state.scene.cameraKeys.findIndex(k => k.time === t);
+    state.selected = { kind: 'camKey', index: idx };
+    renderTimeline(); renderInspector(); scheduleScrub(true);
+    toast(`${blend === 'Cut' ? '瞬間カット' : 'カメラキー'}を ${fmtTime(t)} に追加`, 'ok');
+  }
+
+  $('btnCapCam').onclick = () => addCameraKey('Smooth');
+  $('btnCapCut').onclick = () => addCameraKey('Cut');
+  $('btnAddActor').onclick = async () => {
+    const cap = await capturePose();
+    const id = uid();
+    const actor = {
+      id, name: `Actor_${state.scene.actors.length + 1}`, role: 'FacilityGuard', items: ['GunFSP9'], noclip: false,
+      keys: cap ? [{ time: snapTime(state.time), position: cap.position, rotation: cap.rotation, blend: 'Smooth' }] : [],
+      actions: [],
+    };
+    state.scene.actors.push(actor);
+    state.selected = { kind: 'track', trackKind: 'actor', trackId: id };
+    renderTimeline(); renderInspector(); scheduleScrub(true);
+    toast('アクターを追加しました', 'ok');
+  };
+  $('btnAddLight').onclick = async () => {
+    const cap = await capturePose();
+    const id = uid();
+    const light = {
+      id, name: `Light_${state.scene.lights.length + 1}`, shadows: true,
+      keys: [{ time: snapTime(state.time), position: cap ? cap.position : {x:0,y:2,z:0}, color: '#ffffff', intensity: 400, range: 14, blend: 'Smooth' }],
+    };
+    state.scene.lights.push(light);
+    state.selected = { kind: 'lightKey', trackId: id, index: 0 };
+    renderTimeline(); renderInspector(); scheduleScrub(true);
+  };
+  $('btnAddEvent').onclick = () => {
+    const ev = { id: uid(), time: snapTime(state.time), type: 'Hint', label: 'New Hint', text: '<size=28>演出テキスト</size>', subtitle: '', target: 'All', action: 'Open', duration: 5, flag: false, position: {x:0,y:0,z:0}, rotation: {pitch:0,yaw:0,roll:0}, scale: {x:1,y:1,z:1} };
+    state.scene.events.push(ev);
+    normalizeClientScene(state.scene);
+    state.selected = { kind: 'event', index: state.scene.events.indexOf(ev) };
+    renderTimeline(); renderInspector();
+  };
+  $('btnAddAudio').onclick = () => {
+    const a = { id: uid(), time: snapTime(state.time), clipPath: state.catalog.audioFiles[0] || '', volume: 1, fadeIn: 0, loop: false, isSpatial: false, maxDistance: 35, minDistance: 1, attachActorId: '', position: {x:0,y:0,z:0}, stopAt: null };
+    state.scene.audio.push(a);
+    normalizeClientScene(state.scene);
+    state.selected = { kind: 'audio', index: state.scene.audio.indexOf(a) };
+    renderTimeline(); renderInspector();
+  };
+  $('btnAddRoomLight').onclick = () => {
+    const curRoom = state.status?.target?.room || state.catalog.rooms[0] || 'Surface';
+    const rl = { id: uid(), time: snapTime(state.time), room: curRoom, lightsOn: false, color: '' };
+    state.scene.roomLights.push(rl);
+    normalizeClientScene(state.scene);
+    state.selected = { kind: 'roomLight', index: state.scene.roomLights.indexOf(rl) };
+    renderTimeline(); renderInspector(); scheduleScrub(true);
+  };
+
+  window.addEventListener('keydown', e => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    const editing = tag === 'input' || tag === 'textarea' || tag === 'select';
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveScene(); return; }
+    if (editing) return;
+    if (e.code === 'Space') { e.preventDefault(); $('btnPlay').click(); }
+    else if (e.key.toLowerCase() === 'k') { e.preventDefault(); addCameraKey('Smooth'); }
+    else if (e.key.toLowerCase() === 'c') { e.preventDefault(); addCameraKey('Cut'); }
+  });
+
+  loadCatalogAndScenes();
+  pollStatus();
+  setInterval(pollStatus, 750);
+})();
+</script>
+</body>
+</html>

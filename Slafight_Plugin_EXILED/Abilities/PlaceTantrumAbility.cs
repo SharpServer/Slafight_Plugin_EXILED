@@ -1,46 +1,50 @@
 using System;
 using Exiled.API.Features;
 using Exiled.API.Features.Hazards;
-using Slafight_Plugin_EXILED.API.Features;
+using Exiled.API.Features.Roles;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.Abilities;
 
-public class PlaceTantrumAbility : AbilityBase
+/// <summary>
+/// 周囲に複数の汚物 (Tantrum) を撒く能力です。SCP-173 が使用します。
+/// </summary>
+public sealed class PlaceTantrumAbility : AbilityBase
 {
-    // AbilityBase の抽象プロパティを実装
-    protected override float DefaultCooldown => 80f;
-    protected override int DefaultMaxUses => -1;
+    public override string Name => "汚物生成";
+    public override string Description => "周囲 5m に 5 個の汚物を展開します。";
+    public override float Cooldown => 80f;
 
-    protected override void ExecuteAbility(Player player)
+    protected override bool CanUse(out string failureReason)
     {
-        for (int i = 0; i < 5; i++)
-        {
-            try
-            {
-                TantrumHazard.PlaceTantrum(player.GetRandomSquarePosition(5f));
-            }
-            catch (Exception e)
-            {
-                Log.Error(e);
-                return;
-            }
-        }
+        if (!base.CanUse(out failureReason)) return false;
+        if (Player.Role is not Scp173Role { IsObserved: true }) return true;
+
+        failureReason = "見られている間は使えません。";
+        return false;
     }
-    
-    // APIs
-    public static void ExecuteByApi(Vector3 pos)
+
+    protected override void OnUsed()
     {
-        for (int i = 0; i < 5; i++)
+        PlaceAround(Player.Position);
+    }
+
+    /// <summary>
+    /// 指定座標の周囲へ汚物を複数配置します。
+    /// </summary>
+    public static void PlaceAround(Vector3 origin, int count = 5, float radius = 5f)
+    {
+        for (int i = 0; i < count; i++)
         {
             try
             {
-                TantrumHazard.PlaceTantrum(pos.GetRandomSquarePosition(5f));
+                TantrumHazard.PlaceTantrum(origin.GetRandomSquarePosition(radius));
             }
-            catch (Exception e)
+            catch (Exception exception)
             {
-                Log.Error(e);
+                Log.Error($"[PlaceTantrumAbility] 汚物の配置に失敗しました: {exception}");
                 return;
             }
         }

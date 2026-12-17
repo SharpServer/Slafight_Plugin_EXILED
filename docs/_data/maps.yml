@@ -1,238 +1,173 @@
-- id: surface-custom
-  name: Surface Custom Map
+# 追加の部屋とギミック。zone ごとに見出しになり、書いた順に並ぶ。
+# access の「収容3」「武器2」はキーカードの権限レベル。
+
+- id: ez-annex-headhouse
+  name: エントランス別館 受付棟
   zone: 地上
-  kind: 構造物
-  summary: 様々な需要にこたえるためちょっとした部屋と小道具とかがおかれた地上のカスタムマップ要素です。
+  version: v2.0 新規
+  kind: 建物
+  entrance: 地上、ガレージ脇の足場
+  summary: 別館へ降りるエレベーターだけが入った小さな建物。看板には「FOR VISITORS」とある。
+  tags: [surface, annex, elevator]
+
+- id: ez-annex
+  name: エントランス別館
+  zone: 上層
+  version: v2.0 新規
+  kind: エリア
+  entrance: 地上の受付棟からエレベーター
+  access: 職員通路はチェックポイント権限か収容2、会議室は収容3・武器3・核弾頭の全て
+  summary: 崩落で本館から切り離された、もう1つのエントランス。半円形の受付、待合、カフェ、会議室が残っている。
   notes:
-    - かつてはゲートAにへんてこな橋がおかれているだけでした。
-  tags: [surface]
+    - 奥のエレベーターからOMEGA WARHEADサイロへ行ける。
+    - もう1基のエレベーターは封鎖されていて動かない。
+    - 待合のコーヒー、カフェの紅茶、会議室の水は飲める。コーヒーを飲むと10秒間疲れなくなる。給茶機の1杯は60秒で注ぎ足される。
+  tags: [entrance, annex, elevator, drink, scp682]
 
 - id: ez-armory
   name: 上層武器庫
   zone: 上層
+  version: v2.0 変更
   kind: 部屋
-  entrance: Gate B側
-  access: 武器権限3
-  summary: 武器ロッカーが詰め込まれた上層武器庫。GoC Railgunが置かれているため重要度が高い。
-  tags: [entrance, armory, goc]
-
-- id: ez-communications-control
-  name: 上層通信・管制室
-  zone: 上層
-  kind: 部屋
-  entrance: 元上層段差付きPC部屋
-  summary: 施設内SCPの収容状況や報告書を確認できる管制室。警備員カードもある。
-  tags: [entrance, control]
+  entrance: 2階付きPCルームの2階にある扉
+  access: 倉庫は武器1、アノマリー対策ケージと銃ラックは武器2
+  summary: 壁に銃が掛かり、棚に弾薬が並ぶ大きな武器庫。奥のケージに対SCP用の装備が保管されている。
+  notes:
+    - 'ケージの中身: ラベンダーの精油、強化冷却ガスグレネード、劣化除染ガスグレネード2個。携帯型SRAは50%、収容ケースは25%の確率で置かれる。'
+    - 壁の銃はCOM-18、FSP-9、Crossvec、MTF-E11-SR。
+    - アーマースタンドから戦闘アーマーを取れる。
+  tags: [entrance, armory, anti-scp]
 
 - id: ez-cafeteria
   name: 上層カフェテリア
   zone: 上層
+  version: v2.0 変更
   kind: 部屋
-  entrance: 上層でオレンジ色に光っている扉
-  summary: 財団職員が休息する憩いの場。偶に誰かが商売をしていて賑わっている。
+  entrance: ゲートA前、オレンジ色の「Cafeteria」の看板
+  summary: 財団職員が休憩する食堂。Fifthfizzが1杯だけ置かれている。
   notes:
-    - Copi-ColaとPapsi Colaが置かれている。
-  tags: [entrance, cafeteria]
+    - Fifthfizzは「クセになる第五的な味」。飲むと目がくらむ。5秒で注ぎ足される。
+  tags: [entrance, cafeteria, drink, fifthist]
 
 - id: ez-facility-manager-office
-  name: 上層施設管理者オフィス室
+  name: 施設管理者オフィス
   zone: 上層
   kind: 部屋
-  entrance: 上層廊下のFACILITY MANAGER OFFICE扉
-  summary: 施設管理者が日常業務を行う場所。管理者の秘蔵ファイルが眠っているという噂がある。
+  entrance: 上層の直線通路にある「Facility Manager Office」の扉
+  summary: 施設管理者が日常業務を行う部屋。Facility Managerはここから始まる。
   tags: [entrance, office]
 
-- id: ez-remote-door-control
-  name: Remote Door Control
-  zone: 上層
-  kind: SCP-079妨害ギミック
-  summary: 対応レバーをONにすると、SCP-079へ20秒間のシグナル喪失を与える対電脳SCP用の遠隔ドア制御。
-  notes:
-    - レバーは使用後20秒間操作不能になり、自動でOFFへ戻る。
-    - SCP-079側にはRemote Door ControlがONになったことがHintで通知される。
-  tags: [entrance, scp079, lever, remote-door-control]
-
-- id: hcz-incinerator-control
-  name: 焼却炉管制室
-  zone: 中層
+- id: omega-silo
+  name: OMEGA WARHEADサイロ
+  zone: 地上
+  version: v2.0 新規
   kind: 部屋
-  summary: 焼却炉の管制をするための部屋。収容技術者カードが置かれている。
-  tags: [hcz, incinerator]
+  entrance: エントランス別館からエレベーター
+  access: 収容3
+  summary: OMEGA WARHEADを格納した巨大な縦穴。橋の先に認証スロットと起爆レバーがある。
+  notes:
+    - レバーを引くには、2人がOMEGA WARHEAD アクセスパスを1枚ずつ使う必要がある。
+    - アクセスパスの入手方法はまだ無いため、今は見学だけができる。
+  tags: [surface, omega, warhead]
+
+- id: scp035-chamber
+  name: SCP-035収容室
+  zone: 中層
+  version: v2.0 新規
+  kind: 部屋
+  entrance: 中層テストルームのリフト
+  access: 内扉は収容2、封鎖レバーは収容3とチェックポイント
+  summary: SCP-035の仮面を収めた収容室。セルを封鎖したり、中を除染したりできる。
+  notes:
+    - 普段は仮面がセルの中に置かれている。ラウンド開始時にSCP-035が選ばれると、代わりにその人がセルの中から始まる。
+    - パージボタンを押すと10秒間セルを閉じ、中にいる人を除染する。次に使えるのは60秒後。
+  tags: [hcz, scp035, lift]
+
+- id: project-108
+  name: Project 108
+  zone: 中層
+  version: v2.0 新規
+  kind: エリア
+  entrance: SCP-079収容室の脇、またはSCP-513収容室側の通路
+  access: 奥の扉は収容3と武器3の両方
+  summary: SCP-079収容室の裏に続く区画。厳重な扉の奥に、GOC戦略兵装 EMR-X1が保管されている。
+  tags: [hcz, goc, scp079]
+
+- id: scp513-chamber
+  name: SCP-513収容室
+  zone: 中層
+  version: v2.0 新規
+  kind: 部屋
+  entrance: SCP-079収容室の脇、またはProject 108側の通路
+  summary: 錆びたカウベル、SCP-513が置かれた部屋。「ACCESS LIMITED」の掲示がある。
+  tags: [hcz, scp513]
 
 - id: scp127-room-renovation
-  name: SCP-127部屋改修
+  name: SCP-127収容室の橋
   zone: 中層
+  version: v2.0 変更
   kind: 改修
-  summary: SCP-127部屋の127チャンバー前に収容権限2以上のドアが追加され、中にオレンジカードが置かれる。
+  summary: 部屋の上に橋がかかっていて、SCP-3114はここから始まる。
   notes:
-    - SCP-127部屋上空の橋にあるSCP収容部屋扉はSCP-3114のスポーン場所として調整されている。
+    - 橋から落ちると、下の部屋の床へ運ばれる。
   tags: [hcz, scp127, scp3114]
 
-- id: storage-13
-  name: Storage-13
-  zone: 中層
-  kind: 部屋
-  entrance: 核弾頭部屋の＊＊＊からアクセス
-  summary: 一体何があるんでしょうか？
-  tags: [hcz, storage]
-
-- id: hcz-terminal
-  name: Terminal
-  zone: 中層
-  kind: 部屋
-  entrance: HCZ実験室のエレベーター
-  summary: 様々な物が置かれている特殊空間。何か特別なことが起きる可能性がある。
-  tags: [hcz, terminal]
-
-- id: storage-06
-  name: Storage-06
-  zone: 中層
-  kind: 部屋
-  status: アクセス拒否
-  summary: "|--[アクセスが拒否されました]--|"
-  tags: [hcz, classified]
-
-- id: hcz-scp682-room
-  name: 中層SCP-682収容室
-  zone: 中層
-  kind: 部屋
-  entrance: 中層SCP-106収容室奥のエレベーター
-  summary: 広大な空間で、中央の小さな箱にSCP-682が収容されている。奥に謎の機械があるという噂がある。
-  tags: [hcz, scp682]
-
-- id: hcz-toilet
-  name: 中層トイレ
-  zone: 中層
-  kind: 部屋
-  entrance: 中層直線通路のトイレと書かれた扉
-  summary: 職員の要望から作られた比較的新しいトイレ。警備員の落とし物カードが落ちていることがある。
-  tags: [hcz, toilet]
-
-- id: hcz-server-room
-  name: 中層サーバールーム
-  zone: 中層
-  kind: 部屋
-  entrance: サーバールーム前扉
-  summary: 新しいサーバールームが不評だったため、以前の形に戻された部屋。懐かしいスタイルのサーバールーム。
-  tags: [hcz, server]
-
-- id: scp106-sinkhole
-  name: Sinkhole
+- id: lcz-research
+  name: 下層研究室 R-04
   zone: 下層
-  kind: SCP-106関連
-  summary: 下層などに出現する黒い渦。中心に立つとポケットディメンションに送られる。
-  tags: [lcz, scp106]
-
-- id: scp106-femur-breaker
-  name: Femur Breaker
-  zone: 下層
-  kind: SCP-106関連
-  summary: SCP-106収容室で誰かが犠牲になった後、隣のボタンを押すとSCP-106を収容できる。
-  tags: [lcz, scp106]
-
-- id: pdex
-  name: ポケットディメンション拡張（PDEx）
-  zone: 下層
-  kind: SCP-106関連
-  summary: SCP-106が存在している時にポケットディメンション脱出に失敗すると、1/4の確率でSCP-106と共に飛ばされる。
+  version: v2.0 新規
+  kind: 部屋
+  entrance: 下層の三叉路の1つにある研究室の扉
+  access: 収容2
+  summary: 反ミームと異常物質を扱う研究室。机の引き出しや戸棚、試験室の扉まで動かせる。
   notes:
-    - SCP-106に許可されると脱出できる。
-  tags: [lcz, scp106, pdex]
+    - '見つかるもの: ピーナッツキラー-X1、SCP-1425、主任研究員キーカード。用務員キーカードがあることもある。'
+  tags: [lcz, antimeme, laboratory]
 
 - id: scp3005-room
-  name: 下層SCP-3005収容室
+  name: SCP-3005収容室（LCZ-05）
   zone: 下層
   kind: 部屋
-  entrance: プランテーションの部屋のガラス奥の扉
-  summary: SCP-3005の収容室。中にはへんてこな本と、担当収容技術者の落とし物があるらしい。
-  tags: [lcz, scp3005, fifthist]
+  entrance: 下層、植物が植わった部屋の壁にある「LCZ-05」の扉
+  summary: SCP-3005を収めていた部屋。SCP-3005はここから始まる。
+  notes:
+    - 中には収容技術者キーカードと、SCP-3005の移管についての資料がある。
+  tags: [lcz, scp3005, document]
 
-- id: scp330-change
-  name: SCP-330の変更
+- id: scp999-room
+  name: SCP-999の部屋
   zone: 下層
-  kind: アイテム変更
-  summary: ピンクキャンディーやハロウィン限定色のキャンディーが出現する。
+  version: v2.0 変更
+  kind: 部屋
+  entrance: 下層PCルーム
+  summary: SCP-999が暮らすスペース。SCP-999はここから始まる。
+  tags: [lcz, scp999]
+
+- id: scp106-sinkhole
+  name: 陥没穴
+  zone: 施設全体
+  version: v2.0 変更
+  kind: ギミック
+  summary: 黒い渦のような穴。中心に入ると3秒かけて沈み、ポケットディメンションへ送られる。
   notes:
-    - "ピンクキャンディー: 10%。"
-    - "ハロウィン色キャンディー: 22%。"
-    - "その他通常: 68%。"
-  tags: [lcz, scp330, candy]
-
-- id: expanded-lcz-overview
-  name: 拡張下層
-  zone: 拡張下層
-  kind: エリア
-  summary: 日々工事が進められている拡張された下層エリア。SCP-012、SCP-033収容室や監視室などがある。
-  tags: [expanded-lcz]
-
-- id: expanded-lcz-dcells
-  name: 拡張下層Dクラス職員収容房
-  zone: 拡張下層
-  kind: 部屋
-  summary: 増えるDクラス職員をさらに収容するために作られた房。大きな机があり、カードゲームが流行っている。
-  tags: [expanded-lcz, classd]
-
-- id: expanded-lcz-cafeteria
-  name: 拡張下層Dクラス職員食堂
-  zone: 拡張下層
-  kind: 部屋
-  summary: Dクラス職員用の食堂。適当に飯が置かれている。
-  tags: [expanded-lcz, classd]
-
-- id: expanded-lcz-scp012
-  name: 拡張下層SCP-012収容室
-  zone: 拡張下層
-  kind: 部屋
-  entrance: "[MISSING DATA]"
-  summary: SCP-012の収容室。入口情報は未公開。
-  tags: [expanded-lcz, scp012]
-
-- id: expanded-lcz-scp033
-  name: 拡張下層SCP-033収容室
-  zone: 拡張下層
-  kind: 部屋
-  entrance: 拡張下層最初の一直線通路の先の横の扉
-  summary: 謎多きSCP-033が収容されている。通信機を近くに持っていくと不調になるらしい。
-  notes:
-    - 元々SCP-■■■が収容されていた部屋という噂がある。
-  tags: [expanded-lcz, scp033]
-
-- id: expanded-lcz-antimeme-lab
-  name: 拡張下層特殊アノマリー研究室
-  zone: 拡張下層
-  kind: 部屋
-  entrance: 拡張下層と下層をつなぐエレベータールームのロックされた扉
-  summary: 反ミームに関する研究が行われている研究室。研究途中の特別な薬があるとか。
-  tags: [expanded-lcz, antimeme]
-
-- id: expanded-lcz-test-room
-  name: 拡張下層テスト室
-  zone: 拡張下層
-  kind: 部屋
-  entrance: 中央十字から繋がっている通路の横の扉
-  access: 収容レベル2
-  summary: 昔SCP-173の研究などで使われていた研究室。現在は物置で、古くなったS-NAV 300等が置かれている。
-  tags: [expanded-lcz, test]
-
-- id: expanded-lcz-surveillance
-  name: 拡張下層監視室
-  zone: 拡張下層
-  kind: 部屋
-  entrance: 中央十字から繋がる通路を道なりに進んだ先の横の扉
-  access: 管理レベル1
-  summary: 昔使われていた施設全体の監視室。現在は非常用として残るが、ほとんどのシステムは停止している。
-  notes:
-    - 警備員の忘れ物が落ちていることがある。
-  tags: [expanded-lcz, surveillance]
+    - SCP-106がアビリティで作った穴も、元から施設にある穴も同じように落ちる。
+    - SCP陣営と第五教会は落ちない。
+  tags: [sinkhole, scp106, pocket]
 
 - id: alpha-warhead-effect
-  name: 核弾頭の変更
-  zone: 弾頭 / 施設演出
+  name: ALPHA WARHEADの演出
+  zone: 施設全体
   kind: 演出
-  summary: ALPHA WARHEAD爆発10秒前から危険そうな煙が上がり、爆発時に大量の光を放つ。
+  summary: 起爆の10秒前から地上に煙が立ちのぼり、爆発の瞬間に巨大な閃光が広がる。
   notes:
-    - "旧バージョンのSCP:SLへのオマージュ / 再現として導入。"
+    - 昔のSCP:SLの爆発を再現している。
+    - 生き残った人は10秒間ふらつく。起爆後はエレベーターが動かなくなる。
   tags: [warhead, effect]
 
-
-
+- id: omega-warhead-effect
+  name: OMEGA WARHEADの演出
+  zone: 施設全体
+  version: v2.0 新規
+  kind: 演出
+  summary: 施設全体の照明が青くなり、全ての扉が開いたまま固定される。終盤はサイロから青い光と煙が上がる。
+  tags: [omega, warhead, effect]

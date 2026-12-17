@@ -12,78 +12,101 @@ using HintServiceMeow.Core.Models.Hints;
 using HintServiceMeow.Core.Utilities;
 using MEC;
 using PlayerRoles;
+using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Features;
-using Slafight_Plugin_EXILED.API.Interface;
-using Slafight_Plugin_EXILED.CustomMaps;
-using Slafight_Plugin_EXILED.CustomMaps.Core;
+using Slafight_Plugin_EXILED.API.Features.DisplayKit;
+using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
-using Slafight_Plugin_EXILED.MainHandlers;
-using Slafight_Plugin_EXILED.SpecialEvents;
 using UnityEngine;
 using Hint = HintServiceMeow.Core.Models.Hints.Hint;
 using HintParameter = Hints.HintParameter;
-using Server = Exiled.Events.Handlers.Server;
 using SSKeybindHintParameter = Hints.SSKeybindHintParameter;
 
 namespace Slafight_Plugin_EXILED.Hints;
 
-public class PlayerHUD : IBootstrapHandler, IDisposable
+public class PlayerHUD : EventHandlerBase
 {
-    public static PlayerHUD? Instance { get; private set; }
-    public static void Register()
-    {
-        Unregister();
-        Instance = new();
-    }
+    /// <summary>
+    /// ゲームモードが走っていないときに [Event] 欄へ出す文字列です。
+    /// </summary>
+    /// <remarks>移行前の <c>SpecialEventsHandler.LocalizedEventName</c> の既定値と同じです。</remarks>
+    private const string NoGameModeText = "無し";
 
-    public static void Unregister()
-    {
-        Instance?.Dispose();
-        Instance = null;
-    }
+    /// <summary>部隊表示で並べる行数の上限です。<c>ForceHud.Rows</c> の最大行数以上にしてください。</summary>
+    private const int ForceHudMaxRows = 18;
+
+    /// <summary>部隊表示の文字の大きさです。</summary>
+    private const int ForceHudFontSize = 23;
+
+    /// <summary>部隊表示の横位置です。0 が中央、負で左、正で右。<c>Alignment.Left</c> と組で使います。</summary>
+    private const int ForceHudX = 0;
+
+    /// <summary>部隊表示の 1 行目の縦位置です。0 が画面上端。</summary>
+    private const int ForceHudTopY = 60;
+
+    /// <summary>デバッグ表示ヒントの文字の大きさです。本文の大きさは <see cref="DebugHudOptions.TextSize"/>。</summary>
+    private const int DebugHudFontSize = 24;
+
+    /// <summary>部隊表示の行送りです。<see cref="ForceHudFontSize"/> より少し大きくします。</summary>
+    private const int ForceHudLineHeight = 26;
+
+    /// <summary>
+    /// 現在動いている HUD です。購読が始まった実体だけを指します。
+    /// </summary>
+    public static PlayerHUD? Instance { get; private set; }
 
     private CoroutineHandle _specificAbilityLoop;
-    private CoroutineHandle _abilityHudLoop;
-    private CoroutineHandle _taskSyncLoop;
-    private CoroutineHandle _debugHudLoop;
+    private CoroutineHandle _forceHudLoop;
     private CoroutineHandle _bulkSetupHandle;
 
     /// <summary>全員分の HUD 構築を1フレームに何ミリ秒まで詰め込むか。</summary>
     private const double HudSetupFrameBudgetMs = 4d;
+    private CoroutineHandle _abilityHudLoop;
+    private CoroutineHandle _taskSyncLoop;
+    private CoroutineHandle _debugHudLoop;
+    private CoroutineHandle _lobbyInfoLoop;
+    private bool _wasLobbyInfoActive;
 
     // 観戦者ID → 現在見ているプレイヤー
     private readonly Dictionary<int, Player> _spectateTargets = new();
-    private bool _disposed;
 
-    public PlayerHUD()
+    /// <inheritdoc />
+    public override void RegisterEvents()
     {
+        Instance = this;
+
         Exiled.Events.Handlers.Player.Verified += ServerInfoHint;
         // PlayerHUDMain が HUD 構築とロール情報の反映を両方やるため、
         // 同じ RoundStarted で AllSyncHUD_ を重ねて呼ぶ必要はない（全員分の二度手間だった）。
-        Server.RoundStarted += PlayerHUDMain;
+        Exiled.Events.Handlers.Server.RoundStarted += PlayerHUDMain;
         Exiled.Events.Handlers.Player.ChangingRole += AllSyncHUD;
-        Server.RestartingRound += DestroyHints;
+        Exiled.Events.Handlers.Server.RestartingRound += DestroyHints;
         Exiled.Events.Handlers.Player.ChangingSpectatedPlayer += Spectate;
         Exiled.Events.Handlers.Player.Left += OnLeft;
 
         // 旧仕様と同じく、コルーチンはプラグイン生存中ずっと回す
         _specificAbilityLoop = Timing.RunCoroutine(SpecificInfoHudLoop());
+        _forceHudLoop = Timing.RunCoroutine(ForceHudLoop());
         _abilityHudLoop = Timing.RunCoroutine(AbilityHudLoop());
         _taskSyncLoop = Timing.RunCoroutine(TaskSync());
         _debugHudLoop = Timing.RunCoroutine(DebugHudLoop());
+        _lobbyInfoLoop = Timing.RunCoroutine(LobbyInfoHudLoop());
+
+        base.RegisterEvents();
     }
 
-    public void Dispose()
+    /// <inheritdoc />
+    public override void UnregisterEvents()
     {
-        if (_disposed)
-            return;
+        if (ReferenceEquals(Instance, this))
+            Instance = null;
 
-        _disposed = true;
         Exiled.Events.Handlers.Player.Verified -= ServerInfoHint;
-        Server.RoundStarted -= PlayerHUDMain;
+        Exiled.Events.Handlers.Server.RoundStarted -= PlayerHUDMain;
         Exiled.Events.Handlers.Player.ChangingRole -= AllSyncHUD;
-        Server.RestartingRound -= DestroyHints;
+        Exiled.Events.Handlers.Server.RestartingRound -= DestroyHints;
         Exiled.Events.Handlers.Player.ChangingSpectatedPlayer -= Spectate;
         Exiled.Events.Handlers.Player.Left -= OnLeft;
 
@@ -99,11 +122,19 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         if (_debugHudLoop.IsRunning)
             Timing.KillCoroutines(_debugHudLoop);
 
+        if (_forceHudLoop.IsRunning)
+            Timing.KillCoroutines(_forceHudLoop);
+
+        if (_lobbyInfoLoop.IsRunning)
+            Timing.KillCoroutines(_lobbyInfoLoop);
+
         if (_bulkSetupHandle.IsRunning)
             Timing.KillCoroutines(_bulkSetupHandle);
 
+        _wasLobbyInfoActive = false;
         _spectateTargets.Clear();
-        GC.SuppressFinalize(this);
+
+        base.UnregisterEvents();
     }
 
 
@@ -137,10 +168,7 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
     }
 
     /// <summary>
-    /// 内容が変わったときだけ Text を書き、変化があったかを返す。
-    /// HintServiceMeow の <c>AbstractHint.Text</c> setter は同じ文字列を代入しても必ず更新イベントを出し、
-    /// SyncSpeed が Fastest ならその場でディスプレイ全体の再パースが走る。
-    /// 毎秒回る HUD ループから無条件に書くとこれが常時発火するため、必ずこの経路を使うこと。
+    /// 内容が変わったときだけ Text を書き、変化があったかを返す。HUD ループからの書き込みは必ずこれを通す。
     /// </summary>
     private static bool SetTextIfChanged(AbstractHint? hint, string? text)
     {
@@ -175,13 +203,24 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
     {
         if (ev?.Player == null) return; // FIX: nullガード
 
-        var display = TryGetDisplay(ev.Player);
-        if (display == null) return;
-
-        EnsureServerInfoHint(display);
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            HudBackend.SetFooter(ev.Player, BuildDisplayKitFooterState());
+            RemoveLegacyDisplayKitManagedHints(ev.Player, includeServerInfo: true);
+        }
+        else
+        {
+            var display = TryGetDisplay(ev.Player);
+            if (display == null) return;
+            EnsureServerInfoHint(display);
+            if (Round.IsLobby && !Round.IsStarted)
+                EnsureLobbyInfoHint(display, BuildLobbyInfoText());
+            else
+                RemoveLobbyInfoHint(display);
+        }
 
         // ラウンド中に途中参加した場合は HUD も作る + ロール同期
-        if (!Round.IsLobby)
+        if (!Round.IsLobby && Round.IsStarted)
         {
             PlayerHUDSetup(ev.Player);
             ApplyRoleInfo(ev.Player, ev.Player);
@@ -191,9 +230,22 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
     private void PlayerHUDSetup(Player player)
     {
         if (!IsPlayerValid(player)) return; // FIX: nullガード
-        if (Round.IsLobby) return; // Waiting中(Tutorial含む)はRoundStartまで通常HUD群を作らない
+        if (Round.IsLobby || !Round.IsStarted) return; // Waiting中(Tutorial含む)はRoundStartまで通常HUD群を作らない
 
         var display = TryGetDisplay(player);
+
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            HudBackend.SetFooter(player, new FooterHudState(BuildDisplayKitFooterText()));
+            RemoveLegacyDisplayKitManagedHints(player, includeServerInfo: true);
+            if (display != null)
+            {
+                EnsurePlayerHudHint(display, HudConstId.PlayerHUD_EffectedInfo, string.Empty, HintAlignment.Center, HintSyncSpeed.Fast, 22, 0, 930);
+                EnsureDebugHudHint(display, DebugHudOptions.Of(player));
+            }
+            return;
+        }
+
         if (display == null) return;
 
         int XCordinate = -350;
@@ -209,8 +261,121 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         EnsurePlayerHudHint(display, HudConstId.PlayerHUD_Specific, string.Empty, HintAlignment.Left, HintSyncSpeed.Fast, 23, XCordinate + 350, 880);
         EnsurePlayerHudHint(display, HudConstId.PlayerHUD_Ability, string.Empty, HintAlignment.Left, HintSyncSpeed.Fast, 22, XCordinate + 350, 800);
         EnsurePlayerHudHint(display, HudConstId.PlayerHUD_EffectedInfo, string.Empty, HintAlignment.Center, HintSyncSpeed.Fast, 22, 0, 930);
-        EnsurePlayerHudHint(display, HudConstId.PlayerHUD_Debug, string.Empty, HintAlignment.Left, HintSyncSpeed.Fast, 24, XCordinate, 345);
+        EnsureDebugHudHint(display, DebugHudOptions.Of(player));
     }
+
+    private static string BuildDisplayKitFooterText()
+    {
+        string versionInfoString = PluginInfoUtils.GetVersionString();
+        return Plugin.Singleton.Config.IsBeta
+            ? $"SHARP SERVER  //  BETA  |  {versionInfoString}"
+            : $"SHARP SERVER  //  {versionInfoString}";
+    }
+
+    private static FooterHudState BuildDisplayKitFooterState(string? lobbyInfoOverride = null)
+    {
+        string footerText = BuildDisplayKitFooterText();
+        if (Round.IsLobby && !Round.IsStarted)
+            return new FooterHudState(footerText, isVisible: true, lobbyInfoText: lobbyInfoOverride ?? BuildLobbyInfoText());
+
+        return new FooterHudState(footerText);
+    }
+
+    private static string BuildLobbyInfoText()
+    {
+        int playerCount = Player.List.Count(p => !p.IsNPC && p.IsSafePlayer());
+        int maxPlayers = Server.MaxPlayerCount;
+
+        string countdownText;
+        if (Round.IsLobbyLocked)
+        {
+            countdownText = "<color=#ffaa66>ロビーロック中</color>";
+        }
+        else
+        {
+            // サーバー起動直後は RoundStart がまだ無く、Round.LobbyWaitingTime が例外を投げる。
+            // ここで投げると LobbyInfoHudLoop ごと止まるので、ゲーム側の初期値と同じ「待機中 (-2)」として扱う。
+            int waitTime = GameCore.RoundStart.singleton != null ? Round.LobbyWaitingTime : -2;
+            countdownText = waitTime > 0
+                ? $"開始まで: <color=#88ffaa>{waitTime}秒</color>"
+                : waitTime == 0
+                    ? "<color=#88ffaa>まもなく開始</color>"
+                    : "<color=#aaaaaa>プレイヤー待機中</color>";
+        }
+
+        GameMode? nextMode = GameMode.Next;
+        string nextEventName = nextMode?.Name ?? NoGameModeText;
+        string nextEventColor = nextMode is not null ? "#ffd966" : "#cccccc";
+
+        return $"プレイヤー: <color=#88ddff>{playerCount}</color>/{maxPlayers}  |  {countdownText}  |  次のイベント: <color={nextEventColor}>{nextEventName}</color>";
+    }
+
+    private static void RemoveLegacyDisplayKitManagedHints(Player player, bool includeServerInfo)
+    {
+        var display = TryGetDisplay(player);
+        if (display == null)
+            return;
+
+        if (includeServerInfo)
+        {
+            display.RemoveHint(HudConstId.PlayerHUD_ServerInfo);
+            display.RemoveHint(HudConstId.LobbyInfo);
+        }
+
+        display.RemoveHint(HudConstId.PlayerHUD_Role);
+        display.RemoveHint(HudConstId.PlayerHUD_Team);
+        display.RemoveHint(HudConstId.PlayerHUD_Objective);
+        display.RemoveHint(HudConstId.PlayerHUD_Event);
+        display.RemoveHint(HudConstId.PlayerHUD_Specific);
+        display.RemoveHint(HudConstId.PlayerHUD_Ability);
+        for (int i = 0; i < ForceHudMaxRows; i++)
+            display.RemoveHint(ForceRowId(i));
+    }
+
+    /// <summary>DisplayKit ↔ HSM 切替時に全プレイヤーのライブ HUD を即時再同期します。</summary>
+    public void ResyncAllPlayersForBackendSwitch()
+    {
+        bool isLobby = Round.IsLobby && !Round.IsStarted;
+        string? lobbyInfo = isLobby ? BuildLobbyInfoText() : null;
+
+        foreach (Player player in Player.List)
+        {
+            if (!IsPlayerValid(player))
+                continue;
+
+            if (HudBackend.UseDisplayKitPrimary)
+            {
+                HudBackend.SetFooter(player, BuildDisplayKitFooterState(lobbyInfo));
+                RemoveLegacyDisplayKitManagedHints(player, includeServerInfo: true);
+            }
+            else
+            {
+                var display = TryGetDisplay(player);
+                if (display != null)
+                {
+                    EnsureServerInfoHint(display);
+                    if (isLobby)
+                        EnsureLobbyInfoHint(display, lobbyInfo!);
+                    else
+                        RemoveLobbyInfoHint(display);
+                }
+            }
+
+            if (Round.IsStarted && !Round.IsLobby)
+            {
+                PlayerHUDSetup(player);
+                Player hudTarget = ResolveHudTarget(player);
+                if (hudTarget.Role?.Team != Team.Dead)
+                    ApplyRoleInfo(hudTarget, player);
+                ForceAbilityHudSyncForViewer(player, hudTarget);
+                SyncSquadHud(player, hudTarget);
+            }
+        }
+    }
+
+    /// <summary>デバッグ表示のヒントを用意し、位置を個人設定へ合わせます。</summary>
+    private static void EnsureDebugHudHint(PlayerDisplay display, DebugHudOptions options)
+        => EnsurePlayerHudHint(display, HudConstId.PlayerHUD_Debug, string.Empty, HintAlignment.Left, HintSyncSpeed.Fast, DebugHudFontSize, options.X, options.Y);
 
     private static string BuildServerInfoText()
     {
@@ -244,6 +409,36 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         return hint;
     }
 
+    private static AbstractHint EnsureLobbyInfoHint(PlayerDisplay display, string lobbyInfoText)
+    {
+        var existing = display.GetHint(HudConstId.LobbyInfo);
+        if (existing != null)
+        {
+            SetTextIfChanged(existing, lobbyInfoText);
+            return existing;
+        }
+
+        var hint = new Hint
+        {
+            Id = HudConstId.LobbyInfo,
+            Alignment = HintAlignment.Center,
+            SyncSpeed = HintSyncSpeed.Fast,
+            FontSize = 18,
+            XCoordinate = 0,
+            YCoordinate = 1024,
+            ResolutionBasedAlign = true
+        };
+        hint.Text = lobbyInfoText;
+        display.AddHint(hint);
+        return hint;
+    }
+
+    private static void RemoveLobbyInfoHint(PlayerDisplay display)
+    {
+        if (display.GetHint(HudConstId.LobbyInfo) is { } existing)
+            display.RemoveHint(existing);
+    }
+
     private static void EnsurePlayerHudHint(
         PlayerDisplay display,
         string id,
@@ -274,7 +469,7 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
             hint.Text = defaultText;
 
         // レイアウト系の setter も Text と同じく無条件で更新イベントを出す。
-        // ラウンド開始や HUD 再構築では全員分がまとめて走るため、変わった項目だけ書く。
+        // ForceHud ループ（毎秒 人数 x 18行）やラウンド開始でまとめて走るため、変わった項目だけ書く。
         if (hint.Alignment != alignment)
             hint.Alignment = alignment;
 
@@ -297,16 +492,12 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
     public void PlayerHUDMain()
     {
         // 旧仕様寄り：RoundStarted 時点で全員分 HUD 作成。
-        // ただし1フレームに集中させない（下の StaggeredSetup を参照）。
+        // ただし1フレームに集中させない（BulkSetupCoroutine を参照）。
         StartBulkSetup();
     }
 
     /// <summary>
     /// 全員分の HUD 構築をフレーム予算で分割して走らせる。
-    ///
-    /// HSM はヒントを1つ追加・変更するたびにディスプレイ全体の再パースを予約するため、
-    /// 「人数 x ヒント8個の生成 + ロール情報の構築」をラウンド開始の同じフレームで一気にやると
-    /// そこで目に見える詰まりになる。ラウンド終了時の HUD 作り直しも同じ形。
     /// </summary>
     private void StartBulkSetup()
     {
@@ -326,12 +517,24 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         {
             if (!IsPlayerValid(player)) continue;
 
-            var display = TryGetDisplay(player);
-            if (display == null) continue;
+            if (HudBackend.UseDisplayKitPrimary)
+            {
+                HudBackend.SetFooter(player, BuildDisplayKitFooterState());
+                RemoveLegacyDisplayKitManagedHints(player, includeServerInfo: true);
+            }
+            else
+            {
+                var display = TryGetDisplay(player);
+                if (display == null) continue;
 
-            EnsureServerInfoHint(display);
+                EnsureServerInfoHint(display);
+                if (Round.IsLobby && !Round.IsStarted)
+                    EnsureLobbyInfoHint(display, BuildLobbyInfoText());
+                else
+                    RemoveLobbyInfoHint(display);
+            }
 
-            if (!Round.IsLobby)
+            if (!Round.IsLobby && Round.IsStarted)
             {
                 // 旧 PlayerHUDMain と同じく観戦者も含めて反映する。
                 // 観戦中の表示は ChangingSpectatedPlayer 側で対象の情報に差し替わる。
@@ -366,28 +569,40 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
                     SetTextIfChanged(EnsureServerInfoHint(display), hintText);
                     break;
                 case SyncType.PHUD_Role:
-                    SetTextIfChanged(display.GetHint(HudConstId.PlayerHUD_Role), "Role: " + hintText);
+                    var role = display.GetHint(HudConstId.PlayerHUD_Role);
+                    SetTextIfChanged(role, "Role: " + hintText);
                     break;
                 case SyncType.PHUD_Objective:
-                    SetTextIfChanged(display.GetHint(HudConstId.PlayerHUD_Objective), "Objective: " + hintText);
+                    var obj = display.GetHint(HudConstId.PlayerHUD_Objective);
+                    SetTextIfChanged(obj, "Objective: " + hintText);
                     break;
                 case SyncType.PHUD_Team:
-                    SetTextIfChanged(display.GetHint(HudConstId.PlayerHUD_Team), "Team: " + hintText);
+                    var team = display.GetHint(HudConstId.PlayerHUD_Team);
+                    SetTextIfChanged(team, "Team: " + hintText);
                     break;
                 case SyncType.PHUD_Event:
-                    SetTextIfChanged(display.GetHint(HudConstId.PlayerHUD_Event), "[Event]\n<size=28>" + hintText + "</size>");
+                    var ev = display.GetHint(HudConstId.PlayerHUD_Event);
+                    SetTextIfChanged(ev, "[Event]\n<size=28>" + hintText + "</size>");
                     break;
                 case SyncType.PHUD_Specific:
-                    SetTextIfChanged(display.GetHint(HudConstId.PlayerHUD_Specific), hintText);
+                    var specific = display.GetHint(HudConstId.PlayerHUD_Specific);
+                    SetTextIfChanged(specific, hintText);
                     break;
                 case SyncType.PHUD_Ability:
-                    SetTextIfChanged(display.GetHint(HudConstId.PlayerHUD_Ability), hintText);
+                    var ab = display.GetHint(HudConstId.PlayerHUD_Ability);
+                    SetTextIfChanged(ab, hintText);
                     break;
                 case SyncType.PHUD_EffectedInfo:
-                    SetTextIfChanged(display.GetHint(HudConstId.PlayerHUD_EffectedInfo), hintText);
+                    var effected = display.GetHint(HudConstId.PlayerHUD_EffectedInfo);
+                    SetTextIfChanged(effected, hintText);
+                    break;
+                case SyncType.PHUD_Forces:
+                    // 部隊表示は 1 行 = 1 Hint。改行区切りの本文を行ごとに配る。
+                    ApplyForceRows(display, string.IsNullOrEmpty(hintText) ? [] : hintText.Split('\n'));
                     break;
                 case SyncType.PHUD_Debug:
-                    SetTextIfChanged(display.GetHint(HudConstId.PlayerHUD_Debug), hintText);
+                    var db = display.GetHint(HudConstId.PlayerHUD_Debug);
+                    SetTextIfChanged(db, hintText);
                     break;
             }
         }
@@ -410,35 +625,53 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         {
             string roleText, teamText, objectiveText;
 
-            // FacilityTermination 中は勝利条件と同じ人類/正常性の陣営表示に寄せる
-            if (SpecialEventsHandler.Instance.NowEvent == SpecialEventType.FacilityTermination)
+            // 役職が自分で名乗るものをそのまま読む。表示層は表を引かない。
+            if (!ReferenceEquals(sourcePlayer.ReferenceHub, targetForHint.ReferenceHub) &&
+                Scp953DisguiseHelper.TryGetDisguise(sourcePlayer, out Scp953DisguiseInfo disguise))
             {
-                (roleText, teamText, objectiveText) = GetFacilityTerminationInfo(sourcePlayer);
-                HintSync(SyncType.PHUD_Role,      roleText,      targetForHint);
-                HintSync(SyncType.PHUD_Team,      teamText,      targetForHint);
-                HintSync(SyncType.PHUD_Objective, objectiveText, targetForHint);
-                HintSync(SyncType.PHUD_Event,     SpecialEventsHandler.Instance.LocalizedEventName, targetForHint);
-                return;
+                CustomTeam? apparentTeam = disguise.TargetRole switch
+                {
+                    RoleTypeId.FacilityGuard => CustomTeam.Get<GuardTeam>(),
+                    RoleTypeId.ClassD => CustomTeam.Get<ClassDTeam>(),
+                    RoleTypeId.Scientist => CustomTeam.Get<ScientistTeam>(),
+                    _ when disguise.TargetTeam == Team.FoundationForces => CustomTeam.Get<FoundationTeam>(),
+                    _ when disguise.TargetTeam == Team.ChaosInsurgency => CustomTeam.Get<ChaosTeam>(),
+                    _ when disguise.TargetTeam == Team.SCPs => CustomTeam.Get<ScpTeam>(),
+                    _ => null,
+                };
+                roleText = $"<color=#{ColorUtility.ToHtmlStringRGB(disguise.PrimaryColor)}>{disguise.DisplayName}</color>";
+                teamText = apparentTeam?.HudName ?? string.Empty;
+                objectiveText = apparentTeam?.Objective ?? string.Empty;
             }
-
-            var custom = sourcePlayer.GetCustomRole();
-
-            if (RoleHintsDictionary.TryResolve(custom, out var data))
+            else if (CustomRole.Of(sourcePlayer) is { } customRole)
             {
-                roleText      = data.Role;
-                teamText      = data.Team;
-                objectiveText = data.Objective;
+                roleText      = customRole.HudLabel;
+                teamText      = customRole.TeamLabel ?? customRole.Team?.HudName ?? string.Empty;
+                objectiveText = customRole.Objective ?? customRole.Team?.Objective ?? string.Empty;
             }
             else
             {
                 (roleText, teamText, objectiveText) = GetTeamFallback(sourcePlayer);
             }
 
-            roleText = SeasonalTerms.LocalizeScpText(roleText);
+            string eventName = GameMode.Current?.Name ?? NoGameModeText;
+            if (HudBackend.UseDisplayKitPrimary)
+            {
+                string roleSpecific = string.Empty;
+                try { roleSpecific = RoleSpecificTextProvider.GetFor(sourcePlayer) ?? string.Empty; }
+                catch { /* ignore */ }
+
+                Color accent = ResolveRoleAccentColor(sourcePlayer);
+                HudBackend.SetRole(targetForHint, new RoleHudState(roleText, teamText, objectiveText, roleSpecific, accent, isVisible: true));
+                bool hasActiveEvent = GameMode.Current != null;
+                HudBackend.SetEvent(targetForHint, new EventHudState("FACILITY STATUS", eventName, isEmergency: hasActiveEvent, isVisible: true));
+                return;
+            }
+
             HintSync(SyncType.PHUD_Role,      roleText,      targetForHint);
             HintSync(SyncType.PHUD_Objective, objectiveText, targetForHint);
             HintSync(SyncType.PHUD_Team,      teamText,      targetForHint);
-            HintSync(SyncType.PHUD_Event,     SpecialEventsHandler.Instance.LocalizedEventName, targetForHint);
+            HintSync(SyncType.PHUD_Event,     eventName,     targetForHint);
         }
         catch (Exception e)
         {
@@ -446,39 +679,17 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         }
     }
 
-    private static (string role, string team, string objective) GetFacilityTerminationInfo(Player player)
+    internal void RefreshDisguisedSpectators(Player target)
     {
-        var custom = player.GetCustomRole();
-        var cteam = player.GetTeam();
-        var name = player.Role?.Name ?? "";
-
-        var roleText = RoleHintsDictionary.TryResolve(custom, out var data)
-            ? data.Role
-            : $"<color={(player.IsHumanitist() ? "#0000c8" : "red")}>{name}</color>";
-
-        if (!player.IsHumanitist())
+        foreach (var entry in _spectateTargets.ToArray())
         {
-            if (custom == CRoleTypeId.Sculpture)
-                roleText = "<color=red>Sculpture</color>";
-            else if (cteam is CTeam.FoundationForces or CTeam.Guards)
-                roleText = $"<color=red>{name}</color>";
+            if (entry.Value?.ReferenceHub != target.ReferenceHub)
+                continue;
 
-            return (
-                roleText,
-                "<color=red>正常性</color>",
-                "財団に従い、人類を根絶させよ。"
-            );
+            Player? spectator = Player.Get(entry.Key);
+            if (IsPlayerValid(spectator))
+                ApplyRoleInfo(target, spectator);
         }
-
-        var objective = cteam is CTeam.Scientists or CTeam.ClassD
-            ? "施設の方針変更に巻き込まれた。生き延び、正常性陣営から逃れろ。"
-            : "人類第一に、正常性陣営に抵抗せよ。";
-
-        return (
-            roleText,
-            "<color=#0000c8>人類</color>",
-            objective
-        );
     }
 
     private static (string role, string team, string objective) GetTeamFallback(Player player)
@@ -486,17 +697,14 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         if (!IsPlayerValid(player))
             return ("<color=#ffffff></color>", "<color=#ffffff>[Unknown]</color>", "[Unknown]");
 
-        string name = player.Role?.Name ?? "";
-        return player.Role?.Team switch
-        {
-            Team.ClassD          => ($"<color=#ee7600>{name}</color>", "<color=#ee7600>Neutral - Side Chaos</color>",       "施設から脱出せよ"),
-            Team.Scientists      => ($"<color=#faff86>{name}</color>", "<color=#faff86>Neutral - Side Foundation</color>",  "施設から脱出せよ"),
-            Team.ChaosInsurgency => ($"<color=#228b22>{name}</color>", "<color=#228b22>Chaos Insurgency</color>",           "Dクラス職員を救出し、施設を略奪せよ。"),
-            Team.FoundationForces=> ($"<color=#00b7eb>{name}</color>", "<color=#00b7eb>The Foundation</color>",             "研究員を救出し、施設の秩序を守護せよ。"),
-            Team.SCPs            => ($"<color=#c50000>{name}</color>", "<color=#c50000>The SCPs</color>",                   "己の本能・復讐心と利益の為に動け"),
-            Team.Flamingos       => ($"<color=#ff96de>{name}</color>", "<color=#ff96de>The Flamingos</color>",              "フラミンゴ！"),
-            _                    => ($"<color=#ffffff>{name}</color>", "<color=#ffffff>[Unknown]</color>",                  "[Unknown]"),
-        };
+        string role = player.GetColoredRoleName();
+        if (CustomTeam.Of(player) is { } team)
+            return (role, team.HudName, team.Objective);
+
+        // 陣営定義のない季節役職と観戦者などの表示だけを補う。
+        return player.Role?.Team == Team.Flamingos
+            ? (role, $"<color={ServerColors.Pink}>The Flamingos</color>", "フラミンゴ！")
+            : (role, $"<color={ServerColors.White}>[Unknown]</color>", "[Unknown]");
     }
 
     // =========================================================
@@ -535,11 +743,26 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
 
         Timing.CallDelayed(0.5f, () =>
         {
-            if (Round.IsLobby) return; // RoundStartまでは通常HUD群を同期しない
+            if (Round.IsLobby || !Round.IsStarted) return; // RoundStartまでは通常HUD群を同期しない
             var player = Player.List.FirstOrDefault(p => p?.Id == playerId);
             if (player == null || !IsPlayerValid(player)) return; // FIX: 遅延後の生存確認
-            if (player.Role?.Team == Team.Dead) return;
+            if (player.Role?.Team == Team.Dead)
+            {
+                if (HudBackend.UseDisplayKitPrimary && !_spectateTargets.ContainsKey(player.Id))
+                {
+                    HudBackend.SetRole(player, RoleHudState.Hidden);
+                    HudBackend.SetAbility(player, AbilityHudState.Hidden);
+                    HudBackend.SetSquad(player, SquadHudState.Hidden);
+                }
+                return;
+            }
+
             ApplyRoleInfo(player, player);
+            if (HudBackend.UseDisplayKitPrimary)
+            {
+                ForceAbilityHudSyncForViewer(player, player);
+                SyncSquadHud(player, player);
+            }
         });
     }
 
@@ -552,20 +775,147 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
 
     public void ForceAbilityHudSync(Player player)
     {
+        if (Round.IsLobby || !Round.IsStarted) return;
         if (!IsPlayerValid(player)) return;
 
-        var display = TryGetDisplay(player);
+        ForceAbilityHudSyncForViewer(player, player);
+    }
+
+    private void ForceAbilityHudSyncForViewer(Player viewer, Player target)
+    {
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            HudBackend.SetAbility(viewer, BuildDisplayKitAbilityState(target));
+            return;
+        }
+
+        var display = TryGetDisplay(viewer);
         if (display == null) return;
 
         var abilityHint = display.GetHint(HudConstId.PlayerHUD_Ability);
         if (abilityHint == null)
         {
-            PlayerHUDSetup(player);
+            PlayerHUDSetup(viewer);
             abilityHint = display.GetHint(HudConstId.PlayerHUD_Ability);
             if (abilityHint == null) return;
         }
 
-        ApplyAbilityHud(abilityHint, player);
+        ApplyAbilityHud(abilityHint, target);
+    }
+
+    private Player ResolveHudTarget(Player viewer)
+    {
+        if (viewer.Role?.Team == Team.Dead &&
+            _spectateTargets.TryGetValue(viewer.Id, out var spectated) &&
+            IsPlayerValid(spectated) && spectated.IsAlive)
+            return spectated;
+
+        return viewer;
+    }
+
+    private static Color ResolveRoleAccentColor(Player source)
+    {
+        if (source.Role == null)
+            return UiColors.UnitBlue;
+
+        return source.Role.Team switch
+        {
+            Team.SCPs => UiColors.AlertCrimson,
+            Team.ChaosInsurgency => UiColors.StatusSage,
+            Team.ClassD => UiColors.AlertAmber,
+            Team.Scientists => new Color(0.86f, 0.80f, 0.52f, 1f),
+            Team.FoundationForces => UiColors.UnitBlue,
+            _ => UiColors.UnitBlue,
+        };
+    }
+
+    private static AbilityHudState BuildDisplayKitAbilityState(Player target)
+    {
+        if (!IsPlayerValid(target) || !target.IsAlive)
+            return AbilityHudState.Hidden;
+
+        IReadOnlyList<AbilityBase> entries = AbilityBase.Of(target);
+        if (entries.Count == 0)
+            return AbilityHudState.Hidden;
+
+        int activeIdx = AbilityBase.ActiveIndexOf(target);
+        var slots = new List<AbilitySlotState>(entries.Count);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            AbilityBase ab = entries[i];
+            bool depleted = ab.MaxUses >= 0 && ab.RemainingUses <= 0;
+            bool ready = !depleted && ab.IsReady;
+            float charge = depleted
+                ? 0f
+                : ready
+                    ? 1f
+                    : (ab.Cooldown > 0.01f ? Mathf.Clamp01(1f - (ab.RemainingCooldown / ab.Cooldown)) : 0f);
+
+            string stateLabel = depleted
+                ? "DONE"
+                : ready
+                    ? "READY"
+                    : $"CD {Mathf.CeilToInt(ab.RemainingCooldown)}s";
+
+            string usesLabel = ab.MaxUses < 0 ? "∞" : Math.Max(0, ab.RemainingUses).ToString();
+            slots.Add(new AbilitySlotState(
+                ab.DisplayName,
+                ab.SelectedOption?.Name ?? string.Empty,
+                stateLabel,
+                usesLabel,
+                charge,
+                ready,
+                depleted,
+                i == activeIdx));
+        }
+
+        AbilityBase active = entries[Mathf.Clamp(activeIdx, 0, entries.Count - 1)];
+        string controls = entries.Count > 1
+            ? (active.HasSelectableOptions ? "使用 / 切替 / オプション" : "使用 / 切替")
+            : (active.HasSelectableOptions ? "使用 / オプション" : "使用");
+
+        return new AbilityHudState(slots, activeIdx, controls, isVisible: true);
+    }
+
+    private void SyncSquadHud(Player viewer, Player hudTarget)
+    {
+        IReadOnlyList<string> rows = ForceHud.Rows(hudTarget);
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            if (rows.Count == 0)
+            {
+                HudBackend.SetSquad(viewer, SquadHudState.Hidden);
+                return;
+            }
+
+            string header = StripSizeTags(rows[0]).Replace("━━", string.Empty).Trim();
+            var lines = new List<string>(Math.Max(0, rows.Count - 1));
+            for (int i = 1; i < rows.Count; i++)
+                lines.Add(StripSizeTags(rows[i]));
+
+            HudBackend.SetSquad(viewer, new SquadHudState(header, lines, isVisible: true));
+            return;
+        }
+
+        HintSync(SyncType.PHUD_Forces, string.Join("\n", rows), viewer);
+    }
+
+    private static string StripSizeTags(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return string.Empty;
+
+        string s = text.Replace("</size>", string.Empty);
+        int idx;
+        while ((idx = s.IndexOf("<size=", StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            int end = s.IndexOf('>', idx);
+            if (end < 0)
+                break;
+            s = s.Remove(idx, end - idx + 1);
+        }
+
+        return s.Trim();
     }
 
     public bool ForceDebugHudSync(Player player, bool logException = false)
@@ -575,18 +925,17 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         var display = TryGetDisplay(player);
         if (display == null) return false;
 
+        var options = DebugHudOptions.Of(player);
+
+        // DebugModeはロビー中でも見たいので、PlayerHUDSetup(通常HUD群)は経由せず単独で作る。
+        // 既にあれば位置だけ設定へ合わせる（変わった項目だけ書き換わる）。
+        EnsureDebugHudHint(display, options);
         var debugHint = display.GetHint(HudConstId.PlayerHUD_Debug);
-        if (debugHint == null)
-        {
-            // DebugModeはロビー中でも見たいので、PlayerHUDSetup(通常HUD群)は経由せず単独で作る
-            EnsurePlayerHudHint(display, HudConstId.PlayerHUD_Debug, string.Empty, HintAlignment.Left, HintSyncSpeed.Fast, 24, -350, 345);
-            debugHint = display.GetHint(HudConstId.PlayerHUD_Debug);
-            if (debugHint == null) return false;
-        }
+        if (debugHint == null) return false;
 
         try
         {
-            debugHint.Text = BuildDebugHud(player);
+            SetTextIfChanged(debugHint, BuildDebugHud(player, options));
             return true;
         }
         catch (Exception e)
@@ -598,12 +947,33 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         }
     }
 
+    /// <summary>
+    /// デバッグ表示を消します。ヒントは作り直さず中身だけ空にします。
+    /// </summary>
+    /// <returns>消すべきものがあって消したなら true。</returns>
+    public bool ClearDebugHud(Player player)
+    {
+        if (!IsPlayerValid(player)) return false;
+
+        var display = TryGetDisplay(player);
+
+        // まだヒントが無いなら消すものも無い。ここで作らない。
+        if (display?.GetHint(HudConstId.PlayerHUD_Debug) is not { } debugHint) return false;
+
+        if (string.IsNullOrEmpty(debugHint.Text)) return false;
+
+        debugHint.Text = string.Empty;
+
+        return true;
+    }
+
     // =========================================================
     // 観戦時の同期
     // =========================================================
 
     public void Spectate(ChangingSpectatedPlayerEventArgs? ev)
     {
+        if (Round.IsLobby || !Round.IsStarted) return;
         // FIX: ev・spectator の nullガード
         if (ev?.Player == null) return;
         var spectator = ev.Player;
@@ -616,7 +986,17 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
 
             // 自分自身の HUD を戻す
             if (IsPlayerValid(spectator) && spectator.Role?.Team != Team.Dead)
+            {
                 ApplyRoleInfo(spectator, spectator);
+                ForceAbilityHudSyncForViewer(spectator, spectator);
+                SyncSquadHud(spectator, spectator);
+            }
+            else if (HudBackend.UseDisplayKitPrimary)
+            {
+                HudBackend.SetRole(spectator, RoleHudState.Hidden);
+                HudBackend.SetAbility(spectator, AbilityHudState.Hidden);
+                HudBackend.SetSquad(spectator, SquadHudState.Hidden);
+            }
 
             return;
         }
@@ -631,6 +1011,13 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         // 1. ロール HUD 同期
         SyncTexts(spectator, target);
 
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            ForceAbilityHudSyncForViewer(spectator, target);
+            SyncSquadHud(spectator, target);
+            return;
+        }
+
         // FIX: PlayerDisplay 取得を安全なヘルパーで実施
         var display = TryGetDisplay(spectator);
         if (display == null) return;
@@ -641,7 +1028,7 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         {
             try
             {
-                specificHint.Text = RoleSpecificTextProvider.GetFor(target);
+                SetTextIfChanged(specificHint, RoleSpecificTextProvider.GetFor(target));
             }
             catch (Exception e)
             {
@@ -704,7 +1091,7 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         _spectateTargets.Clear();
 
         // 作り直しも1フレームに詰め込まない。
-        Timing.CallDelayed(RoleSpawnTimings.HudRecreateAfterClear, () => StartBulkSetup());
+        Timing.CallDelayed(RoleSpawnTimings.HudRecreateAfterClear, StartBulkSetup);
 
         // ★ コルーチンは止めない（旧仕様の安定性維持）
     }
@@ -729,35 +1116,29 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         abilityHint.Parameters = content.Parameters;
     }
 
+    /// <summary>
+    /// 能力欄の中身です。枠順は付与順、呼び名は <c>Rename</c> されたものを出します。
+    /// </summary>
     private static ServerSpecificUserSettings.KeybindHintContent BuildAbilityHud(Player target)
     {
         if (!IsPlayerValid(target))
-            return new ServerSpecificUserSettings.KeybindHintContent(string.Empty, []); // FIX: nullガード
+            return new ServerSpecificUserSettings.KeybindHintContent(string.Empty, []);
 
         if (!target.IsAlive)
             return new ServerSpecificUserSettings.KeybindHintContent(string.Empty, []);
 
-        if (!AbilityManager.TryGetLoadout(target, out var loadout))
-            return new ServerSpecificUserSettings.KeybindHintContent(string.Empty, []);
-
-        var entries = GetAbilityEntries(loadout);
+        var entries = AbilityBase.Of(target);
         if (entries.Count == 0)
             return new ServerSpecificUserSettings.KeybindHintContent(string.Empty, []);
 
-        var activeEntryIndex = entries.FindIndex(e => e.SlotIndex == loadout.ActiveIndex);
-        if (activeEntryIndex < 0)
-        {
-            loadout.ActiveIndex = entries[0].SlotIndex;
-            activeEntryIndex = 0;
-        }
-
-        var active = entries[activeEntryIndex].Ability;
-        var abilityName = AbilityLocalization.GetDisplayName(active.GetType().Name, target);
-        var optionName = active.GetSelectedOptionName(target);
+        var activeEntryIndex = AbilityBase.ActiveIndexOf(target);
+        var active = entries[activeEntryIndex];
+        var abilityName = active.DisplayName;
+        var optionName = active.SelectedOption?.Name;
         if (!string.IsNullOrWhiteSpace(optionName))
             abilityName += $" <color=#8fdcff>[{optionName}]</color>";
 
-        var statusText = FormatAbilityState(target, active, out var usesText);
+        var statusText = FormatAbilityState(active, out var usesText);
         var countText = $"{activeEntryIndex + 1}/{entries.Count}";
         var parameters = new List<HintParameter>
         {
@@ -785,31 +1166,16 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
 
         var controlText = string.Join(" / ", controlParts);
 
-        var slotSummary = BuildAbilitySlotSummary(target, entries, activeEntryIndex);
+        var slotSummary = BuildAbilitySlotSummary(entries, activeEntryIndex);
 
         return new ServerSpecificUserSettings.KeybindHintContent(
             $"<size=22><color=#ffcc00>Ability {countText}</color> {abilityName} {statusText} Uses:{usesText}</size>\n" +
             $"<size=18>{controlText} | {slotSummary}</size>",
-            parameters.ToArray());
-    }
-
-    private static List<(int SlotIndex, AbilityBase Ability)> GetAbilityEntries(AbilityLoadout loadout)
-    {
-        var entries = new List<(int SlotIndex, AbilityBase Ability)>();
-
-        for (var i = 0; i < AbilityLoadout.MaxSlots; i++)
-        {
-            var ability = loadout.Slots[i];
-            if (ability != null)
-                entries.Add((i, ability));
-        }
-
-        return entries;
+            [.. parameters]);
     }
 
     private static string BuildAbilitySlotSummary(
-        Player player,
-        IReadOnlyList<(int SlotIndex, AbilityBase Ability)> entries,
+        IReadOnlyList<AbilityBase> entries,
         int activeEntryIndex)
     {
         var sb = new StringBuilder();
@@ -819,67 +1185,42 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
             if (i > 0)
                 sb.Append(" | ");
 
-            var ability = entries[i].Ability;
+            var ability = entries[i];
             var marker = i == activeEntryIndex
                 ? $"<color=#ffcc00>*{i + 1}</color>"
                 : (i + 1).ToString();
-            var name = ShortenAbilityName(
-                AbilityLocalization.GetDisplayName(ability.GetType().Name, player),
-                8);
+            var name = ShortenAbilityName(ability.DisplayName, 8);
 
             sb.Append(marker)
                 .Append(':')
                 .Append(name)
                 .Append(' ')
-                .Append(FormatCompactAbilityState(player, ability));
+                .Append(FormatCompactAbilityState(ability));
         }
 
         return sb.ToString();
     }
 
-    private static string FormatAbilityState(
-        Player player,
-        AbilityBase ability,
-        out string usesText)
+    private static string FormatAbilityState(AbilityBase ability, out string usesText)
     {
-        usesText = "?";
+        usesText = ability.MaxUses < 0 ? "∞" : Math.Max(0, ability.RemainingUses).ToString();
 
-        if (!AbilityBase.TryGetAbilityState(
-                player,
-                ability,
-                out var canUse,
-                out var cdRemain,
-                out var usesLeft,
-                out var maxUses))
-            return "<color=#aaaaaa>?</color>";
-
-        usesText = maxUses < 0 ? "∞" : Math.Max(0, usesLeft).ToString();
-
-        if (maxUses >= 0 && usesLeft <= 0)
+        if (ability.MaxUses >= 0 && ability.RemainingUses <= 0)
             return "<color=#ff6666>DONE</color>";
 
-        return canUse
+        return ability.IsReady
             ? "<color=#38ff6b>READY</color>"
-            : $"<color=#ffd966>CD {Mathf.CeilToInt(cdRemain)}s</color>";
+            : $"<color=#ffd966>CD {Mathf.CeilToInt(ability.RemainingCooldown)}s</color>";
     }
 
-    private static string FormatCompactAbilityState(Player player, AbilityBase ability)
+    private static string FormatCompactAbilityState(AbilityBase ability)
     {
-        if (!AbilityBase.TryGetAbilityState(
-                player,
-                ability,
-                out var canUse,
-                out var cdRemain,
-                out var usesLeft,
-                out var maxUses))
-            return "<color=#aaaaaa>?</color>";
-
-        if (maxUses >= 0 && usesLeft <= 0)
+        if (ability.MaxUses >= 0 && ability.RemainingUses <= 0)
             return "<color=#ff6666>0</color>";
 
-        return canUse
+        return ability.IsReady
             ? "<color=#38ff6b>OK</color>"
-            : $"<color=#ffd966>{Mathf.CeilToInt(cdRemain)}s</color>";
+            : $"<color=#ffd966>{Mathf.CeilToInt(ability.RemainingCooldown)}s</color>";
     }
 
     private static string ShortenAbilityName(string name, int maxLength)
@@ -894,13 +1235,91 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
     // コルーチン
     // =========================================================
 
+    private IEnumerator<float> LobbyInfoHudLoop()
+    {
+        yield return Timing.WaitForSeconds(0.5f);
+
+        for (;;)
+        {
+            if (Round.IsLobby && !Round.IsStarted)
+            {
+                string lobbyInfoText = BuildLobbyInfoText();
+                string footerText = BuildDisplayKitFooterText();
+
+                foreach (Player player in Player.List)
+                {
+                    if (!IsPlayerValid(player) || player.IsNPC)
+                        continue;
+
+                    try
+                    {
+                        if (HudBackend.UseDisplayKitPrimary)
+                        {
+                            HudBackend.SetFooter(player, new FooterHudState(footerText, isVisible: true, lobbyInfoText: lobbyInfoText));
+                            RemoveLegacyDisplayKitManagedHints(player, includeServerInfo: true);
+                        }
+                        else
+                        {
+                            var display = TryGetDisplay(player);
+                            if (display == null)
+                                continue;
+
+                            EnsureServerInfoHint(display);
+                            EnsureLobbyInfoHint(display, lobbyInfoText);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Log.Debug($"[LobbyInfoHudLoop] Exception for {player.Nickname}: {e.Message}");
+                    }
+                }
+
+                _wasLobbyInfoActive = true;
+                yield return Timing.WaitForSeconds(0.5f);
+                continue;
+            }
+
+            if (_wasLobbyInfoActive)
+            {
+                string footerText = BuildDisplayKitFooterText();
+                foreach (Player player in Player.List)
+                {
+                    if (!IsPlayerValid(player) || player.IsNPC)
+                        continue;
+
+                    try
+                    {
+                        if (HudBackend.UseDisplayKitPrimary)
+                        {
+                            HudBackend.SetFooter(player, new FooterHudState(footerText));
+                        }
+                        else
+                        {
+                            var display = TryGetDisplay(player);
+                            if (display != null)
+                                RemoveLobbyInfoHint(display);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Log.Debug($"[LobbyInfoHudLoop] Clear exception for {player.Nickname}: {e.Message}");
+                    }
+                }
+
+                _wasLobbyInfoActive = false;
+            }
+
+            yield return Timing.WaitForSeconds(1f);
+        }
+    }
+
     private IEnumerator<float> TaskSync()
     {
         yield return Timing.WaitForSeconds(2f);
 
         for (;;)
         {
-            if (Round.IsLobby)
+            if (Round.IsLobby || !Round.IsStarted)
             {
                 yield return Timing.WaitForSeconds(1f);
                 continue;
@@ -917,7 +1336,7 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
 
         for (;;)
         {
-            if (Round.IsLobby)
+            if (Round.IsLobby || !Round.IsStarted)
             {
                 yield return Timing.WaitForSeconds(0.5f);
                 continue;
@@ -928,27 +1347,12 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
                 // FIX: IsPlayerValid で一括確認
                 if (!IsPlayerValid(player)) continue;
 
-                var display = TryGetDisplay(player);
-                if (display == null) continue;
-
-                var abilityHint = display.GetHint("PlayerHUD_Ability");
-                if (abilityHint == null)
-                {
-                    PlayerHUDSetup(player);
-                    abilityHint = display.GetHint("PlayerHUD_Ability");
-                    if (abilityHint == null) continue;
-                }
-
                 // 観戦者ならターゲット側の Ability を見る
-                var hudTarget = player;
-                if (player.Role?.Team == Team.Dead &&
-                    _spectateTargets.TryGetValue(player.Id, out var t) &&
-                    IsPlayerValid(t) && t.IsAlive) // FIX: IsPlayerValid で一括確認
-                    hudTarget = t;
+                var hudTarget = ResolveHudTarget(player);
 
                 try
                 {
-                    ApplyAbilityHud(abilityHint, hudTarget);
+                    ForceAbilityHudSyncForViewer(player, hudTarget);
                 }
                 catch (Exception e)
                 {
@@ -960,13 +1364,88 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
         }
     }
 
+    /// <summary>
+    /// 部隊一覧を 1 秒ごとに描き直すループ。1 行 = 1 Hint で、使わない行は <c>RemoveHint</c> で消します。
+    /// </summary>
+    private IEnumerator<float> ForceHudLoop()
+    {
+        yield return Timing.WaitForSeconds(1f);
+
+        for (;;)
+        {
+            if (Round.IsLobby || !Round.IsStarted)
+            {
+                yield return Timing.WaitForSeconds(1f);
+                continue;
+            }
+
+            foreach (var player in Player.List)
+            {
+                if (!IsPlayerValid(player)) continue;
+
+                // 観戦中は見ている相手の部隊を出す。他のループと同じ扱い。
+                var hudTarget = player;
+                if (player.Role?.Team == Team.Dead &&
+                    _spectateTargets.TryGetValue(player.Id, out var spectated) &&
+                    IsPlayerValid(spectated) && spectated.IsAlive)
+                    hudTarget = spectated;
+
+                try
+                {
+                    SyncSquadHud(player, hudTarget);
+                }
+                catch (Exception e)
+                {
+                    Log.Debug($"[ForceHudLoop] Exception for {player.Nickname}: {e.Message}");
+                }
+            }
+
+            yield return Timing.WaitForSeconds(1f);
+        }
+    }
+
+    /// <summary>
+    /// 行の一覧を、行ごとの Hint に反映します。
+    /// </summary>
+    private static void ApplyForceRows(PlayerDisplay display, IReadOnlyList<string> rows)
+    {
+        for (int index = 0; index < ForceHudMaxRows; index++)
+        {
+            string id = ForceRowId(index);
+
+            if (index >= rows.Count)
+            {
+                if (display.GetHint(id) is { } stale)
+                    display.RemoveHint(stale);
+
+                continue;
+            }
+
+            EnsurePlayerHudHint(
+                display,
+                id,
+                string.Empty,
+                HintAlignment.Right,
+                HintSyncSpeed.Fast,
+                ForceHudFontSize,
+                ForceHudX,
+                ForceHudTopY + (index * ForceHudLineHeight));
+
+            if (display.GetHint(id) is { } hint)
+                SetTextIfChanged(hint, rows[index]);
+        }
+    }
+
+    /// <summary>行ごとの Hint の Id です。</summary>
+    private static string ForceRowId(int index) => $"{HudConstId.PlayerHUD_Forces}_{index}";
+
     private IEnumerator<float> SpecificInfoHudLoop()
     {
         yield return Timing.WaitForSeconds(1f);
 
         for (;;)
         {
-            if (Round.IsLobby)
+            if (Round.IsLobby || !Round.IsStarted)
             {
                 yield return Timing.WaitForSeconds(1f);
                 continue;
@@ -977,11 +1456,14 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
                 if (!IsPlayerValid(player)) continue; // FIX: IsPlayerValid で一括確認
 
                 // 観戦者ならターゲット側の情報を見る
-                var hudTarget = player;
-                if (player.Role?.Team == Team.Dead &&
-                    _spectateTargets.TryGetValue(player.Id, out var t) &&
-                    IsPlayerValid(t) && t.IsAlive) // FIX: IsPlayerValid で一括確認
-                    hudTarget = t;
+                var hudTarget = ResolveHudTarget(player);
+
+                if (HudBackend.UseDisplayKitPrimary)
+                {
+                    if (hudTarget.Role?.Team != Team.Dead)
+                        ApplyRoleInfo(hudTarget, player);
+                    continue;
+                }
 
                 var display = TryGetDisplay(player);
                 if (display == null) continue;
@@ -1013,8 +1495,7 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
     }
     
     /// <summary>
-    /// デバッグモード ON のプレイヤーに対して 0.1 秒ごとに
-    /// PHUD_Debug ヒントを更新するループ。
+    /// 0.1 秒ごとに PHUD_Debug ヒントを <see cref="DebugMode"/> の状態へ合わせるループ。OFF 側も毎回書きます。
     /// </summary>
     private IEnumerator<float> DebugHudLoop()
     {
@@ -1025,278 +1506,313 @@ public class PlayerHUD : IBootstrapHandler, IDisposable
             foreach (var player in Player.List)
             {
                 if (!IsPlayerValid(player)) continue;
-                if (!DebugModeHandler.IsDebugMode(player)) continue;
 
-                ForceDebugHudSync(player);
+                if (DebugMode.IsEnabled(player))
+                    ForceDebugHudSync(player);
+                else
+                    ClearDebugHud(player);
             }
  
             yield return Timing.WaitForSeconds(0.1f);
         }
     }
     
-    private static string BuildDebugHud(Player player)
+    private static string BuildDebugHud(Player player, DebugHudOptions options)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("<size=18><color=#ffff00>[DEBUG MODE]</color>");
+        sb.AppendLine($"<size={options.TextSize}><color=#ffff00>[DEBUG MODE]</color>");
+
+        static string Bool(bool v) => v ? "<color=green>T</color>" : "<color=red>F</color>";
+
+        // 簡易表示では、字下げされた詳細行（と同等の補足行）を出さない
+        bool detailed = !options.Compact;
 
         // ── ロール・チーム情報 ────────────────────────────────────────
-        sb.AppendLine(
-            $"<color=#aaaaaa>Role:</color> {player.Role?.Name ?? "None"}  " +
-            $"<color=#aaaaaa>Team:</color> {player.Role?.Team.ToString() ?? "None"}  " +
-            $"<color=#aaaaaa>CRole:</color> {player.GetCustomRole()}  " +
-            $"<color=#aaaaaa>CTeam:</color> {player.GetTeam()}"
-        );
+        if (options.Shows(DebugHudSection.Role))
+        {
+            sb.AppendLine(
+                $"<color=#aaaaaa>Role:</color> {player.Role?.Name ?? "None"}  " +
+                $"<color=#aaaaaa>Team:</color> {player.Role?.Team.ToString() ?? "None"}  " +
+                $"<color=#aaaaaa>CRole:</color> {CustomRole.Of(player)?.Name ?? "None"}  " +
+                $"<color=#aaaaaa>CTeam:</color> {CustomTeam.Of(player)?.Name ?? "None"}"
+            );
+        }
 
         // ── 座標・ルーム情報（リアルタイム） ─────────────────────────
-        var pos  = player.Position;
-        var room = player.CurrentRoom;
-        sb.AppendLine(
-            $"<color=#aaaaaa>World:</color> ({pos.x:F2}, {pos.y:F2}, {pos.z:F2})  " +
-            $"<color=#aaaaaa>Room:</color> {room?.Type.ToString() ?? "None"} " +
-            $"<color=#aaaaaa>Zone:</color> {player.Zone.ToString()}"
-        );
-        if (room != null)
+        if (options.Shows(DebugHudSection.Position))
         {
-            var invRot     = Quaternion.Inverse(room.Rotation);
-            var localPos   = invRot * (pos - room.Position);
-            var localEuler = invRot.eulerAngles;
-            var roomEuler  = room.Rotation.eulerAngles;
+            var pos  = player.Position;
+            var room = player.CurrentRoom;
             sb.AppendLine(
-                $"<color=#aaaaaa>Local:</color> ({localPos.x:F2}, {localPos.y:F2}, {localPos.z:F2})  " +
-                $"<color=#aaaaaa>LocalRot:</color> ({localEuler.x:F1}, {localEuler.y:F1}, {localEuler.z:F1})"
+                $"<color=#aaaaaa>World:</color> ({pos.x:F2}, {pos.y:F2}, {pos.z:F2})  " +
+                $"<color=#aaaaaa>Room:</color> {room?.Type.ToString() ?? "None"} " +
+                $"<color=#aaaaaa>Zone:</color> {player.Zone.ToString()}"
             );
-            sb.AppendLine(
-                $"<color=#aaaaaa>RoomRot:</color> ({roomEuler.x:F1}, {roomEuler.y:F1}, {roomEuler.z:F1})"
-            );
-        }
-
-        // ── 最後に触ったドア情報 ─────────────────────────────────────
-        if (DebugModeHandler.TryGetDoor(player, out var door))
-        {
-            sb.AppendLine(
-                $"<color=#aaaaaa>Door:</color> {door.DoorType}  " +
-                $"<color=#aaaaaa>Name:</color> {door.DoorName}  " +
-                $"<color=#aaaaaa>Room:</color> {door.RoomType}"
-            );
-            sb.AppendLine(
-                $"<color=#aaaaaa>DoorLocal:</color> ({door.LocalPos.x:F2}, {door.LocalPos.y:F2}, {door.LocalPos.z:F2})  " +
-                $"<color=#aaaaaa>DoorRot:</color> ({door.LocalEuler.x:F1}, {door.LocalEuler.y:F1}, {door.LocalEuler.z:F1})"
-            );
-            sb.AppendLine(
-                $"<color=#aaaaaa>DoorRoomRot:</color> ({door.RoomEuler.x:F1}, {door.RoomEuler.y:F1}, {door.RoomEuler.z:F1})"
-            );
-        }
-        else
-        {
-            sb.AppendLine("<color=#666666>Door: -- (ドアに触れると更新)</color>");
+            if (room != null)
+            {
+                var invRot     = Quaternion.Inverse(room.Rotation);
+                var localPos   = invRot * (pos - room.Position);
+                var localEuler = invRot.eulerAngles;
+                var roomEuler  = room.Rotation.eulerAngles;
+                sb.AppendLine(
+                    $"<color=#aaaaaa>Local:</color> ({localPos.x:F2}, {localPos.y:F2}, {localPos.z:F2})  " +
+                    $"<color=#aaaaaa>LocalRot:</color> ({localEuler.x:F1}, {localEuler.y:F1}, {localEuler.z:F1})"
+                );
+                if (detailed)
+                {
+                    sb.AppendLine(
+                        $"<color=#aaaaaa>RoomRot:</color> ({roomEuler.x:F1}, {roomEuler.y:F1}, {roomEuler.z:F1})"
+                    );
+                }
+            }
         }
 
         // ── ラウンド状態フラグ ────────────────────────────────────────
-        static string Bool(bool v) => v ? "<color=green>T</color>" : "<color=red>F</color>";
-        sb.AppendLine(
-            $"<color=#aaaaaa>Round:</color> " +
-            $"InProgress={Bool(Round.InProgress)}  " +
-            $"IsStarted={Bool(Round.IsStarted)}  " +
-            $"IsEnded={Bool(Round.IsEnded)}  " +
-            $"IsLobby={Bool(Round.IsLobby)}  " +
-            $"IsLocked={Bool(Round.IsLocked)}  " +
-            $"IsLobbyLocked={Bool(Round.IsLobbyLocked)}"
-        );
-        sb.AppendLine(
-            $"<color=#aaaaaa>Elapsed:</color> {Round.ElapsedTime:mm\\:ss}  " +
-            $"<color=#aaaaaa>UptimeRounds:</color> {Round.UptimeRounds}  " +
-            $"<color=#aaaaaa>All Players:</color> {Player.List.Count} " +
-            $"<color=#aaaaaa>Connected Players:</color> {Player.List.Count(p => !p.IsNPC && p.IsSafePlayer())} " +
-            $"<color=#aaaaaa>Npcs:</color> {Npc.List.Count} "
-        );
+        if (options.Shows(DebugHudSection.Round))
+        {
+            if (detailed)
+            {
+                sb.AppendLine(
+                    $"<color=#aaaaaa>Round:</color> " +
+                    $"InProgress={Bool(Round.InProgress)}  " +
+                    $"IsStarted={Bool(Round.IsStarted)}  " +
+                    $"IsEnded={Bool(Round.IsEnded)}  " +
+                    $"IsLobby={Bool(Round.IsLobby)}  " +
+                    $"IsLocked={Bool(Round.IsLocked)}  " +
+                    $"IsLobbyLocked={Bool(Round.IsLobbyLocked)}"
+                );
+            }
+            sb.AppendLine(
+                $"<color=#aaaaaa>Elapsed:</color> {Round.ElapsedTime:mm\\:ss}  " +
+                $"<color=#aaaaaa>UptimeRounds:</color> {Round.UptimeRounds}  " +
+                $"<color=#aaaaaa>All Players:</color> {Player.List.Count} " +
+                $"<color=#aaaaaa>Connected Players:</color> {Player.List.Count(p => !p.IsNPC && p.IsSafePlayer())} " +
+                $"<color=#aaaaaa>Npcs:</color> {Npc.List.Count} "
+            );
+        }
 
         // ── 核弾頭タイマー情報 ───────────────────────────────────────
-        if (Warhead.IsInProgress)
+        if (options.Shows(DebugHudSection.Warhead))
         {
-            sb.AppendLine(
-                $"<color=#ff4444>Warhead:</color> " +
-                $"DetonationTimer={Warhead.DetonationTimer:F1}  " +
-                $"RealTimer={Warhead.RealDetonationTimer:F1}  " +
-                $"IsLocked={Bool(Warhead.IsLocked)} " +
-                $"IsBooming={Bool(MapFlags.IsWarheadBooming)} "
-            );
+            if (Warhead.IsInProgress)
+            {
+                sb.AppendLine(
+                    $"<color=#ff4444>Warhead:</color> " +
+                    $"DetonationTimer={Warhead.DetonationTimer:F1}  " +
+                    $"RealTimer={Warhead.RealDetonationTimer:F1}  " +
+                    $"IsLocked={Bool(Warhead.IsLocked)}"
+                );
+            }
+            else
+            {
+                sb.AppendLine("<color=#666666>Warhead: Not active</color>");
+            }
         }
-        else
-        {
-            sb.AppendLine("<color=#666666>Warhead: Not active</color>");
-        }
-        
+
         // ── 装備中アイテム情報 ─────────────────────────────────────────
         var currentItem = player.CurrentItem;
-        if (currentItem == null)
+        if (options.Shows(DebugHudSection.Item))
         {
-            sb.AppendLine("<color=#666666>Item: -- (未装備)</color>");
+            if (currentItem == null)
+            {
+                sb.AppendLine("<color=#666666>Item: -- (未装備)</color>");
+            }
+            else
+            {
+                sb.AppendLine(
+                    $"<color=#aaaaaa>Item:</color> {currentItem.Type}  " +
+                    $"<color=#aaaaaa>Serial:</color> {currentItem.Serial}  " +
+                    $"<color=#aaaaaa>Category:</color> {currentItem.Category}  " +
+                    $"<color=#aaaaaa>Weight:</color> {currentItem.Weight:F2}"
+                );
+
+                // カスタムアイテム情報
+                if (CustomItem.TryGet(currentItem.Serial, out CustomItem custom))
+                {
+                    sb.AppendLine(
+                        $"<color=#88ffcc>[CustomItem]</color> " +
+                        $"<color=#aaaaaa>Type:</color> {custom.GetType().Name}  " +
+                        $"<color=#aaaaaa>Display:</color> {custom.Name}");
+
+                    if (detailed && custom is CustomHybrid hybrid)
+                        sb.Append(hybrid.GetDebugStateFor(player, currentItem.Serial));
+                }
+
+                // ── Firearm 情報 ───────────────────────────────────────────
+                // Type: 銃の種類 / Ammo: マガジン内の弾数/最大 / Barrel: 薬室内の弾数/最大 / Total: 銃内の合計弾数
+                // Dmg: 基本ダメージ / EffDmg: アタッチメント補正込みのダメージ / Pen: 貫通力(防具を抜く力)
+                // Inaccuracy: 拡散(大きいほど散る) / Falloff: 距離によるダメージ減衰の度合い
+                // Recoil: 連射武器の反動。Time=反動の戻り時間 Z=後ろへの押し Fov=視野の揺れ Up=上への跳ね Side=横ブレ
+                // Auto: フルオートか / Aiming: ADS中か / Reloading: リロード中か / NV: ナイトビジョン有効か / Light: ライト点灯中か
+                // Attachments: 装着中のアタッチメント
+                if (currentItem is Firearm firearm)
+                {
+                    sb.AppendLine(
+                        $"<color=#ffaa44>[Firearm]</color> " +
+                        $"<color=#aaaaaa>Type:</color> {firearm.FirearmType}  " +
+                        $"<color=#aaaaaa>Ammo:</color> {firearm.MagazineAmmo}/{firearm.MaxMagazineAmmo}  " +
+                        $"<color=#aaaaaa>Barrel:</color> {firearm.BarrelAmmo}/{firearm.MaxBarrelAmmo}  " +
+                        $"<color=#aaaaaa>Total:</color> {firearm.TotalAmmo}"
+                    );
+                    if (detailed)
+                    {
+                        sb.AppendLine(
+                            $"  <color=#aaaaaa>Dmg:</color> {firearm.Damage:F1}  " +
+                            $"<color=#aaaaaa>EffDmg:</color> {firearm.EffectiveDamage:F1}  " +
+                            $"<color=#aaaaaa>Pen:</color> {firearm.Penetration:F2}  " +
+                            $"<color=#aaaaaa>Inaccuracy:</color> {firearm.Inaccuracy:F3}  " +
+                            $"<color=#aaaaaa>Falloff:</color> {firearm.DamageFalloffDistance:F1}"
+                        );
+                        var recoil = firearm.Recoil;
+                        sb.AppendLine(
+                            $"  <color=#aaaaaa>Recoil:</color> Time={recoil.AnimationTime:F3}  " +
+                            $"Z={recoil.ZAxis:F2}  " +
+                            $"Fov={recoil.FovKick:F2}  " +
+                            $"Up={recoil.UpKick:F2}  " +
+                            $"Side={recoil.SideKick:F2}"
+                        );
+                        sb.AppendLine(
+                            $"  <color=#aaaaaa>Auto:</color> {Bool(firearm.IsAutomatic)}  " +
+                            $"<color=#aaaaaa>Aiming:</color> {Bool(firearm.Aiming)}  " +
+                            $"<color=#aaaaaa>Reloading:</color> {Bool(firearm.IsReloading)}  " +
+                            $"<color=#aaaaaa>NV:</color> {Bool(firearm.NightVisionEnabled)}  " +
+                            $"<color=#aaaaaa>Light:</color> {Bool(firearm.FlashlightEnabled)}"
+                        );
+                        // アタッチメント一覧
+                        var attachments = firearm.AttachmentIdentifiers.ToList();
+                        if (attachments.Count == 0)
+                        {
+                            sb.AppendLine("  <color=#666666>Attachments: None</color>");
+                        }
+                        else
+                        {
+                            sb.Append("  <color=#aaaaaa>Attachments:</color>");
+                            foreach (var att in attachments)
+                                sb.Append($" <color=#dddd88>{att.Name}</color>");
+                            sb.AppendLine();
+                        }
+                    }
+                }
+            }
         }
-        else
+
+        // ── インベントリ全体の簡易サマリ ──────────────────────────
+        if (options.Shows(DebugHudSection.Inventory))
         {
-            sb.AppendLine(
-                $"<color=#aaaaaa>Item:</color> {currentItem.Type}  " +
-                $"<color=#aaaaaa>Serial:</color> {currentItem.Serial}  " +
-                $"<color=#aaaaaa>Category:</color> {currentItem.Category}  " +
-                $"<color=#aaaaaa>Weight:</color> {currentItem.Weight:F2}"
-            );
-
-            // ── CItem 情報 ─────────────────────────────────────────────
-            if (CItem.TryGet(currentItem, out var cItem) && cItem != null)
-            {
-                sb.AppendLine(
-                    $"<color=#88ffcc>[CItem]</color> " +
-                    $"<color=#aaaaaa>Key:</color> {cItem.UniqueKeyName}  " +
-                    $"<color=#aaaaaa>Type:</color> {cItem.GetType().Name}  " +
-                    $"<color=#aaaaaa>Display:</color> {cItem.DisplayName}"
-                );
-                string desc = cItem.Description;
-                if (!string.IsNullOrEmpty(desc))
-                    sb.AppendLine($"  <color=#aaaaaa>Desc:</color> {desc}");
-
-                // ★ Hybrid なら内部トラッキング状態も出す
-                if (cItem is CItemHybrid hybrid)
-                {
-                    try
-                    {
-                        sb.AppendLine(hybrid.GetDebugStateFor(player, currentItem.Serial));
-                    }
-                    catch (Exception e)
-                    {
-                        sb.AppendLine($"<color=#ff4444>[Hybrid Debug Error]</color> {e.Message}");
-                    }
-                }
-            }
-
-            // ── Firearm 情報 ───────────────────────────────────────────
-            if (currentItem is Firearm firearm)
-            {
-                sb.AppendLine(
-                    $"<color=#ffaa44>[Firearm]</color> " +
-                    $"<color=#aaaaaa>Type:</color> {firearm.FirearmType}  " +
-                    $"<color=#aaaaaa>Ammo:</color> {firearm.MagazineAmmo}/{firearm.MaxMagazineAmmo}  " +
-                    $"<color=#aaaaaa>Barrel:</color> {firearm.BarrelAmmo}/{firearm.MaxBarrelAmmo}  " +
-                    $"<color=#aaaaaa>Total:</color> {firearm.TotalAmmo}"
-                );
-                sb.AppendLine(
-                    $"  <color=#aaaaaa>Dmg:</color> {firearm.Damage:F1}  " +
-                    $"<color=#aaaaaa>EffDmg:</color> {firearm.EffectiveDamage:F1}  " +
-                    $"<color=#aaaaaa>Pen:</color> {firearm.Penetration:F2}  " +
-                    $"<color=#aaaaaa>Inaccuracy:</color> {firearm.Inaccuracy:F3}  " +
-                    $"<color=#aaaaaa>Falloff:</color> {firearm.DamageFalloffDistance:F1}"
-                );
-                var recoil = firearm.Recoil;
-                sb.AppendLine(
-                    $"  <color=#aaaaaa>Recoil:</color> Time={recoil.AnimationTime:F3}  " +
-                    $"Z={recoil.ZAxis:F2}  " +
-                    $"Fov={recoil.FovKick:F2}  " +
-                    $"Up={recoil.UpKick:F2}  " +
-                    $"Side={recoil.SideKick:F2}"
-                );
-                sb.AppendLine(
-                    $"  <color=#aaaaaa>Auto:</color> {Bool(firearm.IsAutomatic)}  " +
-                    $"<color=#aaaaaa>Aiming:</color> {Bool(firearm.Aiming)}  " +
-                    $"<color=#aaaaaa>Reloading:</color> {Bool(firearm.IsReloading)}  " +
-                    $"<color=#aaaaaa>NV:</color> {Bool(firearm.NightVisionEnabled)}  " +
-                    $"<color=#aaaaaa>Light:</color> {Bool(firearm.FlashlightEnabled)}"
-                );
-                // アタッチメント一覧
-                var attachments = firearm.AttachmentIdentifiers.ToList();
-                if (attachments.Count == 0)
-                {
-                    sb.AppendLine("  <color=#666666>Attachments: None</color>");
-                }
-                else
-                {
-                    sb.Append("  <color=#aaaaaa>Attachments:</color>");
-                    foreach (var att in attachments)
-                        sb.Append($" <color=#dddd88>{att.Name}</color>");
-                    sb.AppendLine();
-                }
-            }
-
-            // ── Armor 情報 ─────────────────────────────────────────────
-            if (currentItem is Armor armor)
-            {
-                sb.AppendLine(
-                    $"<color=#aaddff>[Armor]</color> " +
-                    $"<color=#aaaaaa>Vest:</color> {armor.VestEfficacy}  " +
-                    $"<color=#aaaaaa>Helmet:</color> {armor.HelmetEfficacy}  " +
-                    $"<color=#aaaaaa>Stamina×:</color> {armor.StaminaUseMultiplier:F2}"
-                );
-            }
-
-            // ── インベントリ全体の簡易サマリ ──────────────────────────
             var items = player.Items.ToList();
             sb.Append($"<color=#aaaaaa>Inventory ({items.Count}):</color>");
             foreach (var it in items)
             {
-                bool isCurrent = it.Serial == currentItem.Serial;
-                bool isCItem   = CItem.TryGet(it, out var itCi);
+                bool isCurrent = currentItem != null && it.Serial == currentItem.Serial;
+                bool isCItem   = CustomItem.TryGet(it.Serial, out _);
                 string tag     = isCItem ? "<color=#88ffcc>[C]</color>" : "";
                 string cur     = isCurrent ? "<color=yellow>▶</color>" : "  ";
                 sb.Append($" {cur}{tag}{it.Type}");
             }
             sb.AppendLine();
         }
-        
-        // ── 有効なエフェクト一覧 ─────────────────────────────────────
-        var activeEffects = player.ActiveEffects?.ToList();
-        if (activeEffects is null || activeEffects?.Count == 0)
+
+        // ── 着用中アーマー情報 ─────────────────────────────────────────
+        // Type: アーマーの種類 / Serial: シリアル / Weight: 重量
+        // Vest: 胴体の防御効率(%) / Helmet: 頭部の防御効率(%)
+        // StaminaUse: スタミナ消費倍率 / StaminaRegen: スタミナ回復倍率 / Speed: 移動速度倍率 / CivDownside: 民間人クラスへのデメリット倍率
+        // AmmoLimits: 弾薬の所持上限 / CategoryLimits: アイテムカテゴリの所持上限補正
+        if (options.Shows(DebugHudSection.Armor))
         {
-            sb.AppendLine("<color=#666666>Effects: None</color>");
-        }
-        else
-        {
-            sb.AppendLine("<color=#aaaaaa>Effects:</color>");
-            foreach (var effect in activeEffects!)
+            var armor = player.CurrentArmor;
+            if (armor == null)
             {
-                if (effect is null) continue;
-                string duration = effect.Duration > 0f
-                    ? $"{effect.TimeLeft:F0}"
-                    : "∞";
+                sb.AppendLine("<color=#666666>Armor: -- (未着用)</color>");
+            }
+            else
+            {
                 sb.AppendLine(
-                    $"- <color=#88ddff>{effect.GetType().Name,-24}</color>" +
-                    $"| Intensity: {effect.Intensity,-3} Duration: {duration}"
+                    $"<color=#aaddff>[Armor]</color> " +
+                    $"<color=#aaaaaa>Type:</color> {armor.Type}  " +
+                    $"<color=#aaaaaa>Serial:</color> {armor.Serial}  " +
+                    $"<color=#aaaaaa>Weight:</color> {armor.Weight:F2}" +
+                    (CustomItem.TryGet(armor.Serial, out CustomItem customArmor)
+                        ? $"  <color=#88ffcc>[CustomItem]</color> {customArmor.GetType().Name}"
+                        : string.Empty)
                 );
+                if (detailed)
+                {
+                    sb.AppendLine(
+                        $"  <color=#aaaaaa>Vest:</color> {armor.VestEfficacy}  " +
+                        $"<color=#aaaaaa>Helmet:</color> {armor.HelmetEfficacy}  " +
+                        $"<color=#aaaaaa>StaminaUse:</color> {armor.StaminaUseMultiplier:F2}  " +
+                        $"<color=#aaaaaa>StaminaRegen:</color> {armor.StaminaRegenMultiplier:F2}  " +
+                        $"<color=#aaaaaa>Speed:</color> {armor.MovementSpeedMultiplier:F2}  " +
+                        $"<color=#aaaaaa>CivDownside:</color> {armor.CivilianDownsideMultiplier:F2}"
+                    );
+                    var ammoLimits = armor.AmmoLimits.ToList();
+                    if (ammoLimits.Count == 0)
+                    {
+                        sb.AppendLine("  <color=#666666>AmmoLimits: None</color>");
+                    }
+                    else
+                    {
+                        sb.Append("  <color=#aaaaaa>AmmoLimits:</color>");
+                        foreach (var limit in ammoLimits)
+                            sb.Append($" <color=#dddd88>{limit.AmmoType}={limit.Limit}</color>");
+                        sb.AppendLine();
+                    }
+                    var categoryLimits = armor.CategoryLimits.ToList();
+                    if (categoryLimits.Count == 0)
+                    {
+                        sb.AppendLine("  <color=#666666>CategoryLimits: None</color>");
+                    }
+                    else
+                    {
+                        sb.Append("  <color=#aaaaaa>CategoryLimits:</color>");
+                        foreach (var limit in categoryLimits)
+                            sb.Append($" <color=#dddd88>{limit.Category}={limit.Limit}</color>");
+                        sb.AppendLine();
+                    }
+                }
             }
         }
 
-        // ── EXPERIMENTAL FEATURES ───────────────────────────────────
-        var expectedTeam = RoundHandler.GetExpectedTeam();
-        float elapsed = RoundHandler.ElapsedTime;
-        float waitFor = RoundHandler.WaitForSpawnTime;
-        float rawRemaining = waitFor - elapsed;
-        float remaining = Math.Max(0f, rawRemaining);
-
-        if (RoundHandler.IsAlreadySpawned)
+        // ── 有効なエフェクト一覧 ─────────────────────────────────────
+        if (options.Shows(DebugHudSection.Effects))
         {
-            sb.AppendLine(
-                $"<color=#666666>FirstTeam: {expectedTeam} already spawned.</color>"
-            );
-        }
-        else
-        {
-            string teamColor = RoundHandler.IsSecurityTeamExpected() ? "#00b7eb" : "#228b22";
-            string urgency = remaining <= 30f ? "<color=#ff4444>" : "<color=#ffcc00>";
-            string status = rawRemaining <= 0f
-                ? $"spawn requested {urgency}{remaining:F1}s</color>"
-                : $"spawns in {urgency}{remaining:F1}s</color>";
-
-            sb.AppendLine(
-                $"{urgency}FirstTeam:</color> " +
-                $"<color={teamColor}>{expectedTeam}</color> {status} " +
-                $"<color=#666666>({elapsed:F1} / {waitFor:F0})</color>"
-            );
+            var activeEffects = player.ActiveEffects?.ToList();
+            if (activeEffects is null || activeEffects.Count == 0)
+            {
+                sb.AppendLine("<color=#666666>Effects: None</color>");
+            }
+            else if (!detailed)
+            {
+                sb.Append("<color=#aaaaaa>Effects:</color>");
+                foreach (var effect in activeEffects)
+                {
+                    if (effect is null) continue;
+                    sb.Append($" <color=#88ddff>{effect.GetType().Name}</color>");
+                }
+                sb.AppendLine();
+            }
+            else
+            {
+                sb.AppendLine("<color=#aaaaaa>Effects:</color>");
+                foreach (var effect in activeEffects)
+                {
+                    if (effect is null) continue;
+                    string duration = effect.Duration > 0f
+                        ? $"{effect.TimeLeft:F0}"
+                        : "∞";
+                    sb.AppendLine(
+                        $"- <color=#88ddff>{effect.GetType().Name,-24}</color>" +
+                        $"| Intensity: {effect.Intensity,-3} Duration: {duration}"
+                    );
+                }
+            }
         }
 
         // ────────────────────────────────────────────────────────────
-        // ★ 新しい項目はここに追加するだけでOK
-        // 例:
-        // sb.AppendLine($"<color=#aaaaaa>HP:</color> {player.Health:F0}/{player.MaxHealth:F0}");
+        // ★ 新しい項目は DebugHudSection と DebugHudCommand の表示切替を足してからここに追加する
         // ────────────────────────────────────────────────────────────
 
         sb.Append("</size>");
         return sb.ToString();
-}
+    }
 }

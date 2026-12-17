@@ -1,36 +1,24 @@
-using System;
 using System.Collections.Generic;
-using Exiled.API.Features;
 using Exiled.API.Features.Hazards;
 using MEC;
-using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.Extensions;
 
 namespace Slafight_Plugin_EXILED.Abilities;
 
-public class DropBiggerShitAbility : AbilityBase
+public sealed class DropBiggerShitAbility : AbilityBase
 {
-    // AbilityBase の抽象プロパティを実装
-    protected override float DefaultCooldown => 120f;
-    protected override int DefaultMaxUses => -1;
-
-    protected override void ExecuteAbility(Player player)
+    public override string Name => "汚物の道";
+    public override string Description => "移動しながら8個の汚物を配置します。";
+    public override float Cooldown => 120f;
+    protected override void OnUsed() => Scope.Track(Timing.RunCoroutine(Place()));
+    private IEnumerator<float> Place()
     {
-        try
+        int life = Player.LifeIdentifier;
+        for (int i = 0; i < 8; i++)
         {
-            RoundScopedCoroutines.Run(Coroutine(player));
-        }
-        catch (Exception ex)
-        {
-            Log.Error($"Bigger Shit失敗: {ex.Message}");
-        }
-    }
-
-    private static IEnumerator<float> Coroutine(Player? player)
-    {
-        for (var i = 0; i < 8; i++)
-        {
-            if (player is null || Round.IsLobby || !player.IsAlive) yield break;
-            TantrumHazard.PlaceTantrum(player.Position);
+            if (!Player.IsSafePlayer() || !Player.IsAlive || Player.LifeIdentifier != life) yield break;
+            TantrumHazard.PlaceTantrum(Player.Position);
             yield return Timing.WaitForSeconds(0.55f);
         }
     }

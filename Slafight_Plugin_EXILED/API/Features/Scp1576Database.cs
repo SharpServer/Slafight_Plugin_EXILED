@@ -5,7 +5,7 @@ using Exiled.Events.EventArgs.Player;
 using MEC;
 using Respawning;
 using Respawning.Waves;
-using Slafight_Plugin_EXILED.API.Interface;
+using Slafight_Plugin_EXILED.Extensions;
 using Server = Exiled.Events.Handlers.Server;
 
 namespace Slafight_Plugin_EXILED.API.Features;
@@ -20,16 +20,18 @@ public class Scp1576Instance
     public Player? Player { get; init; }
     public Scp1576? Scp1576 { get; init; }
 }
-public class Scp1576DatabaseHandler : IBootstrapHandler
+public class Scp1576DatabaseHandler : Slafight_Plugin_EXILED.API.Core.Features.EventHandlerBase
 {
-    public static void Register()
+    public override void RegisterEvents()
     {
         Server.WaitingForPlayers += OnWaitingForPlayers;
         Exiled.Events.Handlers.Player.Scp1576TransmissionEnded += OnTransmissionEnded;
         Exiled.Events.Handlers.Player.Left += OnLeft;
+
+        base.RegisterEvents();
     }
 
-    public static void Unregister()
+    public override void UnregisterEvents()
     {
         Server.WaitingForPlayers -= OnWaitingForPlayers;
         Exiled.Events.Handlers.Player.Scp1576TransmissionEnded -= OnTransmissionEnded;
@@ -37,6 +39,8 @@ public class Scp1576DatabaseHandler : IBootstrapHandler
 
         Timing.KillCoroutines(_coroutineHandle);
         ClearInstances();
+
+        base.UnregisterEvents();
     }
 
     private static CoroutineHandle _coroutineHandle;
@@ -74,7 +78,7 @@ public class Scp1576DatabaseHandler : IBootstrapHandler
             
             foreach (var player in Player.List)
             {
-                if (player is null || player.ReferenceHub == null || !player.IsAlive) continue;
+                if (!player.IsSafePlayer() || !player.HasInitializedRole() || !player.IsAlive) continue;
                 if (Scp1576Database.Instances.Find(x => x.Player?.Id == player.Id) != null) continue;
                 if (player.IsEffectActive<CustomPlayerEffects.Scp1576>())
                 {
@@ -102,8 +106,8 @@ public class Scp1576DatabaseHandler : IBootstrapHandler
     private static void PruneInvalidInstances()
     {
         Scp1576Database.Instances.RemoveAll(x =>
-            x.Player is null ||
-            x.Player.ReferenceHub is null ||
+            !x.Player.IsSafePlayer() ||
+            !x.Player.HasInitializedRole() ||
             !x.Player.IsAlive ||
             !x.Player.IsEffectActive<CustomPlayerEffects.Scp1576>());
     }

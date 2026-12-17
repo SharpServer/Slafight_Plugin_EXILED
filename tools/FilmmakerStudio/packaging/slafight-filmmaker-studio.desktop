@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Filmmaker Studio
+GenericName=Cutscene Editor
+Comment=Timeline editor for Slafight FilmmakerScene cutscenes with a live SCP:SL viewport
+Exec=slafight-filmmaker-studio
+Icon=slafight-filmmaker-studio
+Terminal=false
+Categories=Development;Video;
+Keywords=scpsl;slafight;cutscene;timeline;camera;
+StartupWMClass=slafight-filmmaker-studio

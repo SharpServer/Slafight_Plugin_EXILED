@@ -1,5 +1,6 @@
 #nullable enable
 
+using Slafight_Plugin_EXILED.API.Structs;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -132,9 +133,7 @@ public partial class Insanity
     }
 
     /// <summary>
-    /// 色付け済みの行を溜め込んでおくバッファ。
-    /// 「増えていく」表現のため行を消さずに積み、描画時にレイアウトぶんの
-    /// <c>&lt;pos&gt;</c> だけを前置する。色付けのやり直しは発生しない。
+    /// 色付け済みの行を消さずに溜め込むバッファ。描画時に <c>&lt;pos&gt;</c> だけを前置する。
     /// </summary>
     private sealed class NoiseCanvas
     {
@@ -233,7 +232,7 @@ public partial class Insanity
                 if (i > 0)
                     _output.Append('\n');
 
-                GlitchText.GlitchWriter writer = new(_output, colorRunLength, 0f, _rng);
+                GlitchWriter writer = new(_output, colorRunLength, 0f, _rng);
 
                 for (int c = 0; c < charsPerLine; c++)
                     writer.Feed(_rng.Next(4) == 0 ? '▓' : '█');
@@ -282,7 +281,7 @@ public partial class Insanity
         /// <summary>断片を繋いで指定文字数ぶんの 1 行を書き出す。</summary>
         private void AppendLine(StringBuilder sb, in NoiseStyle style)
         {
-            GlitchText.GlitchWriter writer =
+            GlitchWriter writer =
                 new(sb, style.ColorRunLength, style.CorruptChance, _rng, style.Dim);
 
             while (writer.VisibleLength < style.CharsPerLine)
@@ -496,7 +495,7 @@ public partial class Insanity
             _sb.Clear();
             _sb.Append("<b>");
 
-            GlitchText.GlitchWriter writer = new(
+            GlitchWriter writer = new(
                 _sb,
                 Mathf.Max(2, phase.RoamerColorRunLength),
                 phase.MessageCorruptChance * 1.5f,
@@ -518,9 +517,7 @@ public partial class Insanity
     // ===== メッセージのトークン解決 =====
 
     /// <summary>
-    /// 文言に埋め込まれたトークンを、そのプレイヤーの「いま」で置き換える。
-    /// 自分の名前・他人の名前・部屋・体力・手持ち・経過時間が混ざるので、
-    /// 同じ文言でも読むたびに刺さり方が変わる。
+    /// 文言のトークンを、そのプレイヤーの現在の状態 (名前・部屋・体力など) で置き換える。
     /// </summary>
     private sealed class MessageContext
     {

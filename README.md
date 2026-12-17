@@ -1,6 +1,6 @@
 # Slafight Plugin EXILED
 
-**Version:** `v1.9.0.0` | **Target:** SCP: Secret Laboratory / EXILED `9.14.2` / .NET Framework 4.8
+**Version:** `v2.0.0.0` | **Target:** SCP:SL 14.2.7 / EXILED `9.15.2` 以上（9 系） / .NET Framework 4.8
 
 シャープ鯖向けに開発されている大型EXILEDプラグインです。カスタムロール、
 カスタムアイテム、特殊イベント、HUD、音声、ProjectMER製マップ・ギミックを
@@ -31,7 +31,7 @@ Slafightの現行構成は、以下のSharp Server管理リポジトリで構成
 | [Slafight_Plugin_EXILED](https://github.com/SharpServer/Slafight_Plugin_EXILED) | メインEXILEDプラグイン |
 | [ProjectMER](https://github.com/SharpServer/ProjectMER) | LabAPIベースのSchematic／マップランタイム |
 | [HintServiceMeow](https://github.com/SharpServer/HintServiceMeow) | HUD・Hint合成とEXILED出力 |
-| [SL-CustomObjects-dev](https://github.com/SharpServer/SL-CustomObjects-dev) | Unity 2021.3.17f1製Schematic／AssetBundleソース |
+| [SL-CustomObjects-dev](https://github.com/SharpServer/SL-CustomObjects-dev) | Unity 6000.3.29f1製Schematic／AssetBundleソース |
 | [ProjectMER-MapWorks](https://github.com/SharpServer/ProjectMER-MapWorks) | 運用中のMaps、Schematics、AssetBundle |
 | [SL_References](https://github.com/SharpServer/SL_References) | 開発・ビルド・逆コンパイル用の共有参照アセンブリ |
 
@@ -42,7 +42,7 @@ Slafightの現行構成は、以下のSharp Server管理リポジトリで構成
 
 ### 直接参照
 
-- EXILED `9.14.2`
+- EXILED 9 系（14.2.7 用のビルド参照は `9.15.3`）
 - `ProjectMER.dll`
 - `HintServiceMeow-Exiled.dll`
 - `SNAPI-HSM.dll`
@@ -50,17 +50,13 @@ Slafightの現行構成は、以下のSharp Server管理リポジトリで構成
 
 ### 音声・運用ランタイム
 
-- `AudioPlayerApi.dll`
-- `SCPSLAudioApi.dll`
-- `NVorbis.dll`
-- `ffmpeg.exe`
-- `yt-dlp.exe`
+- ffmpeg
+- yt-dlp
 - `MEROptimizerLabAPI.dll`（現行サーバー構成で併用）
 
 正確なコンパイル参照は
 [`Slafight_Plugin_EXILED.csproj`](Slafight_Plugin_EXILED/Slafight_Plugin_EXILED.csproj)
-を確認してください。古いMapEditorReborn／AdvancedMERTools構成の導入例は現行
-ランタイムを表していません。
+を確認してください。
 
 ## ランタイム配置
 
@@ -74,8 +70,6 @@ Slafightの現行構成は、以下のSharp Server管理リポジトリで構成
 
 %APPDATA%\EXILED\Plugins\dependencies\
   0Harmony.dll
-  AudioPlayerApi.dll
-  SCPSLAudioApi.dll
   ...音声・管理ライブラリ
 
 %APPDATA%\SCP Secret Laboratory\LabAPI\plugins\7777\
@@ -95,9 +89,8 @@ Slafightの設定は通常、次に生成されます。
 
 ## ビルド
 
-環境変数`SL_References`を、必要なSCP:SL／EXILED／LabAPIアセンブリを格納した
-各自のディレクトリへ設定します。参照アセンブリの構成は
-[SL_References](https://github.com/SharpServer/SL_References)を確認してください。
+[SCP:SL 15.0 ビルド・配置手順](docs/internal/scpsl-build-and-migration.md) に、4 プラグインのビルド順、参照ミラー構成、配置確認をまとめています。
+現在は SCP:SL `15.0`（Public Beta / LabAPI `2.0.0` / 公式 EXILED `10.0.0-beta1`）単一系統で開発します。
 
 ```powershell
 dotnet build .\Slafight_Plugin_EXILED.sln --configuration Release

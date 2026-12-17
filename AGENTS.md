@@ -27,7 +27,12 @@ Before completing any task, build the solution in Release mode:
 dotnet build .\Slafight_Plugin_EXILED.sln --configuration Release
 ```
 
-The project targets EXILED `9.14.2`, copies the built plugin automatically to
+See [the SCP:SL 15.0 build and deployment guide](docs/internal/scpsl-build-and-migration.md)
+for the 4-plugin build order, reference mirror layout, deployment checks, and 14.2.7 backup locations.
+Slafight targets SCP:SL `15.0` (Public Beta, LabAPI `2.0.0`, Harmony `2.4.3`) as a single line,
+referencing official NuGet `ExMod.Exiled` `10.0.0-beta1` and requiring EXILED `10.0.0` at runtime.
+
+The default build copies the plugin automatically to
 `%APPDATA%\EXILED\Plugins\7777`, and copies its managed runtime dependencies to
 `%APPDATA%\EXILED\Plugins\dependencies`.
 
@@ -47,7 +52,7 @@ workspace or ask for their locations when they are required.
 | Slafight | `https://github.com/SharpServer/Slafight_Plugin_EXILED` | Main EXILED plugin, roles, items, events, HUD, maps, and server behavior |
 | ProjectMER | `https://github.com/SharpServer/ProjectMER` | LabAPI schematic loader, map objects, markers, animation, and spawn/update/despawn behavior |
 | HintServiceMeow | `https://github.com/SharpServer/HintServiceMeow` | Shared hint compositor and the EXILED output plugin |
-| Unity assets | `https://github.com/SharpServer/SL-CustomObjects-dev` | Unity 2021.3.17f1 source for ProjectMER schematics and asset bundles |
+| Unity assets | `https://github.com/SharpServer/SL-CustomObjects-dev` | Unity 6000.3.29f1 source for ProjectMER schematics and asset bundles |
 | MapWorks | `https://github.com/SharpServer/ProjectMER-MapWorks` | Live `Maps`, `Schematics`, and exported asset bundles; the configured export directory may itself be this Git working tree |
 | SL references | `https://github.com/SharpServer/SL_References` | Exact local compile/decompilation assemblies shared by the family projects |
 
@@ -104,7 +109,7 @@ post-build deployment target, so copy that exact file manually to:
 
 ### Unity schematics
 
-- Required editor: Unity `2021.3.17f1`.
+- Required editor: Unity `6000.3.29f1`.
 - Project: the contributor's `SL-CustomObjects-dev` checkout.
 - Export destination:
   `%APPDATA%\SCP Secret Laboratory\LabAPI\configs\ProjectMER\Schematics`.
@@ -147,6 +152,17 @@ to object lifetime and authentication state.
   client must also be `ClientInstanceMode.ReadyClient`.
 - HSM is the central last-line guard for hint delivery. Do not scatter redundant
   NPC checks through every HUD loop.
+- `Player.ShowHint` is allowed and is the intended way to show a one-shot hint. It
+  works only because HSM's `use_hint_compatibility_adapter` is enabled in
+  `%APPDATA%\EXILED\Configs\Plugins\HintServiceMeow\7777.yml`, which absorbs
+  EXILED/vanilla `TextHint` calls into HSM. If that setting is turned off, hints fall
+  back to the vanilla `HintDisplay` and flicker against the HUD. The adapter fixes the
+  Y position near 700 and reads size and per-line alignment from the rich text, so a
+  caller cannot pass coordinates; adjust with `<size>`, newlines, or `<voffset>`.
+  Keep `Slafight_Plugin_EXILED` out of HSM's `DisabledCompatAdapter` list.
+- Do not use `HintAlignment.Right` for HSM hints. Only the Right path goes through
+  `<margin-right>` plus aspect-ratio correction, so the column drifts with resolution.
+  Use `Center` with an `XCoordinate`, or split the block into one hint per line.
 - Use `PlayerSafetyExtensions.IsSafePlayer` / `IsNotHost` for Slafight player
   targeting. Non-NPC players must be verified; legitimate NPC flows remain
   supported.
@@ -158,6 +174,25 @@ to object lifetime and authentication state.
 - Avoid adding `IsNPC` filters to non-player-facing systems without evidence; many
   custom roles, turrets, hitboxes, and schematic interactions intentionally use
   NPCs.
+
+## Slafight custom item terminology
+
+- Unless the user explicitly says otherwise, `CustomItem`, `CustomFirearm`,
+  `CustomArmor`, `CustomKeycard`, and `CustomUsableItem` mean the local types under
+  `Slafight_Plugin_EXILED.API.Core.Features`.
+- Do not interpret those names as EXILED CustomItems types, and do not bring
+  `Exiled.CustomItems.API.Features.CustomItem` or `CustomWeapon` into the design,
+  diagnosis, implementation, or explanation unless the user explicitly asks about
+  EXILED CustomItems.
+- The local `CustomFirearm.Damage`, `Penetration`, `Inaccuracy`, and
+  `DamageFalloffDistance` values are written into the corresponding per-instance
+  `Exiled.API.Features.Items.Firearm` properties. They therefore participate in
+  the normal firearm hit-registration, attachment, falloff, penetration, armor,
+  and damage-processing path; they are not final `Hurting`-event damage overrides.
+- Debugging and HUD code should read the live firearm instance after local custom
+  values have been applied. If a feature intentionally changes final damage in an
+  event callback, present that as a separate modifier instead of redefining the
+  meaning of `CustomFirearm.Damage`.
 
 ## Chaos Keycard Snake sessions
 
@@ -209,6 +244,27 @@ to object lifetime and authentication state.
   Planes to Quads at runtime.
 - Do not bulk rewrite or re-export all MapWorks data for a narrow source change.
   Inspect generated diffs and keep Unity source and exported data commits separate.
+
+## Custom elevators
+
+- Build elevators with `CustomElevator` (`API/Features/Elevators`), the MER markers
+  `ElevatorStop` / `ElevatorButton` / `ElevatorProp` / `ElevatorDecor`, or `slc lift`.
+  Usage and the underlying mechanism: [elevator guide](docs/internal/elevator-guide.md).
+- Never `NetworkServer.Spawn` a raw `ElevatorChamber` or `ElevatorDoor` prefab. The
+  chamber flies to a vanilla shaft and its panel disconnects whoever presses it; the
+  door inserts itself into a vanilla elevator's floor list.
+- Doors owned by `ElevatorDoorPool` must be returned, not destroyed, during a round, and
+  rail doors must keep `RailLock`. Both protect client-side floor indices and vanilla doors.
+
+## Role intros and victory screens
+
+- `CustomRole.Intro` and `CustomTeam.CreateVictoryScreen()` replace the vanilla "YOU ARE"
+  and round summary screens. Usage, themes, and mechanism:
+  [screen guide](docs/internal/screen-guide.md).
+- End a round for a custom team by letting `RoundEndHandler` allow the vanilla end check.
+  Do not end it separately with `Round.EndRound`; the same check then vetoes it.
+- DisplayKit drops element changes sent before the client has constructed the canvas. Show
+  animated full-screen canvases through `TimedScreen.Show`.
 
 ## Logs and diagnosis
 

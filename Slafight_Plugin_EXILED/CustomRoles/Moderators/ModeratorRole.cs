@@ -1,44 +1,63 @@
+using System;
 using System.Collections.Generic;
-using Exiled.API.Enums;
-using Exiled.API.Features;
+using InventorySystem.Items;
 using PlayerRoles;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Features;
-using Slafight_Plugin_EXILED.CustomItems.SlafightApiItems;
-using Slafight_Plugin_EXILED.MainHandlers;
+using Slafight_Plugin_EXILED.CustomItems.Utils;
+using Slafight_Plugin_EXILED.CustomTeams;
+using Slafight_Plugin_EXILED.Extensions;
 
 namespace Slafight_Plugin_EXILED.CustomRoles.Moderators;
 
-public class ModeratorRole : CRole
+/// <summary>
+/// 表立って対応・裁定を行う公開モデレーターロールです。
+/// </summary>
+public sealed class ModeratorRole : CustomRole
 {
-    protected override string RoleName { get; set; } = $"<color={ServerColors.Pink}><b>Law's Left Hand: Moderator</b></color>";
-    protected override string Description { get; set; } = "Omega-1内に存在する極秘治安維持隊\n" +
-                                                          "正しくモデレーション処置を行い、\n" +
-                                                          "秩序を回復し、安全なシャープ鯖を死守せよ！";
-    protected override string SpawnCustomInfo => $"<color={ServerColors.Pink}>Law's Left Hand Moderator</color>";
-    protected override CRoleTypeId CRoleTypeId { get; set; } = CRoleTypeId.ModeratorRole;
-    protected override CTeam Team { get; set; } = CTeam.Moderators;
-    protected override string UniqueRoleKey { get; set; } = "Moderator";
-    protected override RoleTypeId? SpawnBaseRole => RoleTypeId.Tutorial;
-    protected override float? SpawnMaxHealth => 999f;
-    protected override IReadOnlyList<SpecificFlagType> SpawnSpecificFlags => 
-    [
-        SpecificFlagType.RPNameDisabled    
-    ];
-    protected override IReadOnlyList<object> SpawnItems =>
-    [
-        ItemType.KeycardMTFCaptain,
-        typeof(ModeratorUtil),
-        ItemType.Radio,
-        typeof(ArmorVip),
-    ];
-    protected override IReadOnlyDictionary<AmmoType, ushort> SpawnAmmo => new Dictionary<AmmoType, ushort>
-    {
-        [AmmoType.Nato9] = 80,
-    };
+    private string previousDisplayName;
+    private bool hadNoclipPermitted;
 
-    protected override void OnRoleSpawned(Player player, RoleSpawnFlags roleSpawnFlags)
+    public override string Name => "Moderator";
+    public override string Description => "サーバー秩序を維持する公開モデレーター。\nGodMode / Bypass / Noclip および Moderator Utility を使用できます。";
+    public override string CustomInfo => $"<color={ServerColors.Silver}>［MODERATOR］</color>";
+    public override CustomTeam Team => CustomTeam.Get<ModeratorsTeam>();
+    public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
+    public override bool AllowsRpName => false;
+
+    public override IReadOnlyList<ItemType> Items =>
+    [
+        ItemType.KeycardO5,
+        ItemType.Flashlight,
+    ];
+
+    public override IReadOnlyList<Type> CustomItems =>
+    [
+        typeof(ModeratorUtil),
+        typeof(CloakGenerator),
+    ];
+
+    protected override void OnSpawned()
     {
-        RPNameSetter.SetForcedCustomName(player, $"{player.Nickname} - MODERATION MODE");
+        previousDisplayName = Player.DisplayNickname;
+        hadNoclipPermitted = Player.IsNoclipPermitted;
+
+        Player.IsGodModeEnabled = true;
+        Player.IsBypassModeEnabled = true;
+        Player.IsNoclipPermitted = true;
+        Player.DisplayNickname = $"[MOD] {Player.Nickname}";
+    }
+
+    protected override void OnRemoved()
+    {
+        if (!Player.IsSafePlayer())
+            return;
+
+        Player.IsGodModeEnabled = false;
+        Player.IsBypassModeEnabled = false;
+        Player.IsNoclipPermitted = hadNoclipPermitted;
+        Player.DisplayNickname = previousDisplayName;
+        PlayerVisibilitySyncProvider.SetInvisible(Player, false);
     }
 }

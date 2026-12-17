@@ -1,21 +1,26 @@
+using PlayerRoles;
+using PlayerRoles.FirstPersonControl;
+using PlayerRoles.FirstPersonControl.Spawnpoints;
 using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.API.Features;
 
 public static class PositionProvider
 {
-    public static Vector3 GetNtfSpawnPosition()
-    {
-        return new Vector3(127f, 295.5f, -40f);
-    }
-    
-    public static Vector3 GetChaosSpawnPosition()
-    {
-        return new Vector3(8f, 292f, -45f);
-    }
+    // 15.0 で NTF・Chaos の主力ウェーブは地上の同じ地点に出る。座標を決め打ちせず、
+    // ゲーム本体の NTF スポーン地点を使う (地上レイアウトの変更に追従させるため)。
+    private static readonly Vector3 FallbackForcesSpawnPosition = new(-18.56f, 295f, -60.50f);
 
-    public static Vector3 GetExitBPosition()
+    public static Vector3 GetForcesSpawnPosition()
     {
-        return new Vector3(124f, 289f, 21f);
+        if (RoleTypeId.NtfPrivate.TryGetRoleTemplate(out PlayerRoleBase template) &&
+            template is IFpcRole { SpawnpointHandler: StandardSpawnpointHandler handler } &&
+            StandardSpawnpointHandler.GetValidSpawnpoints(handler.Spawnpoints) is { Length: > 0 } spawnpoints &&
+            spawnpoints.RandomItem().TryGetSpawnpoint(out Vector3 position, out _))
+        {
+            return position;
+        }
+
+        return FallbackForcesSpawnPosition;
     }
 }

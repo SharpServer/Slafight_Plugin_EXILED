@@ -13,14 +13,12 @@ public sealed class StatusHintLayout
     public HintAlignment Alignment { get; set; } = HintAlignment.Right;
 
     /// <summary>
-    /// <see cref="YCoordinate"/> がテキストブロックのどこを指すか。
-    /// 既定の <see cref="HintVerticalAlign.Top"/> ではブロックが下方向にのみ伸びるため、
-    /// 行数が増えても上方向へ食い込まない。
+    /// <see cref="YCoordinate"/> がテキストブロックのどこを指すか。既定の Top なら下方向にだけ伸びます。
     /// </summary>
     public HintVerticalAlign VerticalAlign { get; set; } = HintVerticalAlign.Top;
 
     /// <summary>
-    /// Fastest は待ち時間 0 = 即時フルパース。ステータス表示は 0.5 秒周期の更新なので
+    /// Fastest は待ち時間 0 = 即時フルパース。ステータス表示は定期更新なので
     /// Fast (0.1 秒以内) で十分で、HSM 側が同フレームの更新をまとめられる。
     /// </summary>
     public HintSyncSpeed SyncSpeed { get; set; } = HintSyncSpeed.Fast;

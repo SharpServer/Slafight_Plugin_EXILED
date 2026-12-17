@@ -1,24 +1,28 @@
 using Exiled.API.Features;
 using Slafight_Plugin_EXILED.API.Features;
-using Slafight_Plugin_EXILED.CustomMaps.Features.Entities;
+using Slafight_Plugin_EXILED.Extensions;
 
 namespace Slafight_Plugin_EXILED.CustomMaps.ObjectPrefabs;
 
 /// <summary>
-/// SCP-513のストーキング演出1体分。<see cref="Scp513"/> がターゲット管理と
-/// スポーンサイクルを担い、このクラスは Position/Create/Destroy のライフサイクルを
-/// ObjectPrefab に寄せ、対象プレイヤーへの追従と可視状態設定のみ行う。
+/// SCP-513-1 のストーキング演出 1 体分。
+/// 対象プレイヤーと観戦者のみに表示され、対象へ追従します。
 /// </summary>
-public class Scp513Manifestation : ObjectPrefab
+public sealed class Scp513Manifestation : ObjectPrefab
 {
     protected override string SchematicName => "SCP513";
     protected override float SetupDelay => 0f;
 
     public Player? TargetPlayer { get; set; }
 
+    public Scp513Manifestation()
+    {
+        IsSaveable = false;
+    }
+
     protected override void OnSetup()
     {
-        if (Schematic == null || TargetPlayer?.ReferenceHub == null)
+        if (Schematic == null || TargetPlayer == null || !TargetPlayer.IsSafePlayer())
         {
             Destroy();
             return;
@@ -36,5 +40,12 @@ public class Scp513Manifestation : ObjectPrefab
     protected override void OnDestroy()
     {
         Schematic?.NetworkIdentities.RemoveShowState();
+        base.OnDestroy();
+    }
+
+    protected override void OnRoundRestarting()
+    {
+        Schematic?.NetworkIdentities.RemoveShowState();
+        base.OnRoundRestarting();
     }
 }

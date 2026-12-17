@@ -1,38 +1,52 @@
 using System.Linq;
-using Exiled.API.Features;
 using Exiled.API.Features.Doors;
-using Slafight_Plugin_EXILED.API.Features;
-using Slafight_Plugin_EXILED.Extensions;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.Abilities;
 
-public class AbsolutePowerAbility : AbilityBase
+/// <summary>
+/// 至近距離の破壊可能ドアを強制破壊する SCP-076-2 の剛力アビリティです。
+/// </summary>
+public sealed class AbsolutePowerAbility : AbilityBase
 {
-    // AbilityBase 抽象プロパティの実装（デフォルト値）
-    protected override float DefaultCooldown => 120f;
-    protected override int DefaultMaxUses => -1;
+    private const float Range = 3.5f;
 
-    protected override bool CanActivate(Player player, out string failureReason)
+    public override string Name => "Absolute Power";
+    public override string Description => "周囲 3.5m 以内で最も近い破壊可能なドアを粉砕します。";
+    public override float Cooldown => 120f;
+
+    protected override bool CanUse(out string failureReason)
     {
-        if (!base.CanActivate(player, out failureReason))
+        if (!base.CanUse(out failureReason))
             return false;
 
-        if (Door.List.Count(x => x is BreakableDoor && Vector3.Distance(x.Position, player.Position) <= 3.5f) < 1)
+        if (FindTargetDoor() is null)
         {
-            failureReason = "近くに利用可能なドアがありません";
+            failureReason = "周囲に破壊できるドアがありません。";
             return false;
         }
-        
+
         return true;
     }
 
-    protected override void ExecuteAbility(Player player)
+    protected override void OnUsed()
     {
-        var door = Door.List.FirstOrDefault(x => Vector3.Distance(x.Position, player.Position) <= 3.5f);
-        if (door is BreakableDoor breakableDoor)
-        {
-            breakableDoor.ForceBreak();
-        }
+        BreakableDoor target = FindTargetDoor();
+        if (target is null)
+            return;
+
+        target.Break();
+        Player.ShowHint("<size=24><color=#ff6666>ドアを力ずくで粉砕した！</color></size>", 2.5f);
+    }
+
+    private BreakableDoor FindTargetDoor()
+    {
+        Vector3 origin = Player.Position;
+        return Door.List
+            .OfType<BreakableDoor>()
+            .Where(d => !d.IsDestroyed && Vector3.Distance(d.Position, origin) <= Range)
+            .OrderBy(d => Vector3.Distance(d.Position, origin))
+            .FirstOrDefault();
     }
 }

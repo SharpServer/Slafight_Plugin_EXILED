@@ -1,33 +1,76 @@
-using Exiled.API.Extensions;
-using Exiled.API.Features;
-using MEC;
+using Exiled.Events.EventArgs.Player;
+using LabApi.Events.Arguments.PlayerEvents;
 using PlayerRoles;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Enums;
-using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.CustomTeams;
+using Slafight_Plugin_EXILED.Extensions;
+
+using LabPlayerEvents = LabApi.Events.Handlers.PlayerEvents;
+using PlayerHandlers = Exiled.Events.Handlers.Player;
 
 namespace Slafight_Plugin_EXILED.CustomRoles.Moderators;
 
-public class HideWatch : CRole
+/// <summary>
+/// Overwatch 状態を Spectator として偽装表示する隠密監視ロールです。
+/// </summary>
+public sealed class HideWatch : CustomRole
 {
-    protected override string RoleName { get; set; } = $"<color={ServerColors.Cyan}><b>THE HIDEWATCH</b></color>";
-    protected override string Description { get; set; } = "ぐへへへへ";
-    protected override CRoleTypeId CRoleTypeId { get; set; } = CRoleTypeId.HideWatch;
-    protected override CTeam Team { get; set; } = CTeam.Moderators;
-    protected override string UniqueRoleKey { get; set; } = "HideWatch";
-    protected override RoleTypeId? SpawnBaseRole => RoleTypeId.Overwatch;
-    protected override string SpawnCustomInfo => $"<color={ServerColors.Cyan}>THE HIDEWATCH</color>";
+    public override string Name => "Hide Watch";
+    public override string Description => "Overwatch 状態を観戦者に見せかけて監視する隠密観戦ロール。";
+    public override string CustomInfo => $"<color={ServerColors.Cyan}>THE HIDEWATCH</color>";
+    public override CustomTeam Team => CustomTeam.Get<ModeratorsTeam>();
+    public override RoleTypeId BaseRole => RoleTypeId.Overwatch;
 
-    protected override void OnRoleSpawned(Player player, RoleSpawnFlags roleSpawnFlags)
+    protected override void RegisterEvents()
     {
-        var playerId = player.Id;
+        PlayerHandlers.Verified += OnVerified;
+        LabPlayerEvents.RaPlayerListAddingPlayer += OnListedInRemoteAdmin;
+        LabPlayerEvents.RequestedRaPlayerInfo += OnInspectedInRemoteAdmin;
+        base.RegisterEvents();
+    }
 
-        Timing.CallDelayed(RoleSpawnTimings.AfterRoleSet, () =>
+    protected override void UnregisterEvents()
+    {
+        LabPlayerEvents.RequestedRaPlayerInfo -= OnInspectedInRemoteAdmin;
+        LabPlayerEvents.RaPlayerListAddingPlayer -= OnListedInRemoteAdmin;
+        PlayerHandlers.Verified -= OnVerified;
+        base.UnregisterEvents();
+    }
+
+    protected override void OnSpawned()
+    {
+        Scope.Delay(0.25f, p =>
         {
-            var current = Player.Get(playerId);
-            if (!Check(current) || !IsSafeRolePlayer(current))
-                return;
+            if (Check(p))
+                p.SetAppearance(RoleTypeId.Spectator, showIntroScreen: false, skipJump: true);
+        });
+    }
 
-            current.ChangeAppearance(RoleTypeId.Spectator);
+    /// <summary>RA のプレイヤー一覧に付く Overwatch の目印を消します。</summary>
+    private void OnListedInRemoteAdmin(PlayerRaPlayerListAddingPlayerEventArgs ev)
+    {
+        if (Check(ev.Target))
+            ev.InOverwatch = false;
+    }
+
+    /// <summary>RA のプレイヤー詳細に付く Overwatch の表示を消します。</summary>
+    private void OnInspectedInRemoteAdmin(PlayerRequestedRaPlayerInfoEventArgs ev)
+    {
+        if (Check(ev.Target))
+            ev.InfoBuilder.Replace(" <color=#008080>[OVERWATCH MODE]</color>", string.Empty);
+    }
+
+    private void OnVerified(VerifiedEventArgs ev)
+    {
+        if (!ev.Player.IsSafePlayer() || !Player.IsSafePlayer())
+            return;
+
+        // 後から参加したプレイヤーにも Spectator 表示を維持する。
+        Scope.Delay(0.5f, p =>
+        {
+            if (Check(p) && ev.Player.IsSafePlayer())
+                p.SetAppearance(RoleTypeId.Spectator, [ev.Player], showIntroScreen: false, skipJump: true);
         });
     }
 }

@@ -1,46 +1,32 @@
-using System;
 using Exiled.API.Enums;
 using Exiled.API.Features;
-using MEC;
 using Mirror;
-using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
 namespace Slafight_Plugin_EXILED.Abilities;
 
-public class CreateSinkholeAbility : AbilityBase
+public sealed class CreateSinkholeAbility : AbilityBase
 {
-    protected override float DefaultCooldown => 60f;
-    protected override int DefaultMaxUses => -1;
+    public override string Name => "陥没穴生成";
+    public override string Description => "前方に陥没穴を生成します。";
+    public override float Cooldown => 60f;
 
-    protected override void ExecuteAbility(Player player)
+    protected override void OnUsed()
     {
-        try
+        var position = Player.Position + Player.CameraTransform.forward * 3.5f;
+        if (Player.TryGetRaycast(12f, LayerMasks.OnlyWorldCollision, out var hit))
         {
-            const float forwardDistance = 12f;
-            const float downDistance = 10f;
-            const float spawnOffset = 0.01f;
-
-            var position = player.Position + player.CameraTransform.forward * 3.5f;
-
-            if (player.TryGetRaycast(forwardDistance, LayerMasks.OnlyWorldCollision, out var hit))
-            {
-                var probeStart = hit.point + Vector3.up * 3f;
-
-                if (Physics.Raycast(probeStart, Vector3.down, out var groundHit, downDistance, (int)LayerMasks.OnlyWorldCollision))
-                    position = groundHit.point + Vector3.up * spawnOffset;
-                else
-                    position = hit.point + Vector3.up * spawnOffset;
-            }
-
-            var sinkhole = PrefabHelper.Spawn(PrefabType.Sinkhole, position, Quaternion.identity);
-            NetworkServer.Spawn(sinkhole);
-            Timing.CallDelayed(10f, () => Object.Destroy(sinkhole));
+            position = Physics.Raycast(hit.point + Vector3.up * 3f, Vector3.down, out var ground, 10f, (int)LayerMasks.OnlyWorldCollision)
+                ? ground.point + Vector3.up * 0.01f : hit.point + Vector3.up * 0.01f;
         }
-        catch (Exception ex)
-        {
-            Log.Error($"Sinkhole Prefabスポーン失敗: {ex}");
-        }
+        var sinkhole = PrefabHelper.Spawn(PrefabType.Sinkhole, position, Quaternion.identity, spawn: false);
+        if (sinkhole == null) return;
+        NetworkServer.Spawn(sinkhole);
+        var scope = RoundScope.Current;
+        void Destroy() { if (sinkhole != null) NetworkServer.Destroy(sinkhole); }
+        scope.Delay(10f, Destroy);
+        scope.OnEnd(Destroy);
     }
 }

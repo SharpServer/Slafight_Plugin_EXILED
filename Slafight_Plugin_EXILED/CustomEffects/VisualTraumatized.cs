@@ -44,12 +44,6 @@ public class VisualTraumatized : CustomEffectBase, ICustomDisplayName
             ApplyTraumatizedVisual();
     }
 
-    public override void OnDestroy()
-    {
-        DisableTraumatizedVisual();
-        base.OnDestroy();
-    }
-
     public static bool ShouldSuppressScp106Kill(ReferenceHub hub)
     {
         return hub?.playerEffectsController != null &&

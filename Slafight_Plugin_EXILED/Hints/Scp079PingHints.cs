@@ -1,54 +1,38 @@
 #nullable enable
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Exiled.API.Enums;
 using Exiled.Events.EventArgs.Scp079;
-using Exiled.Events.Handlers;
 using MEC;
-using Slafight_Plugin_EXILED.API.Enums;
-using Slafight_Plugin_EXILED.API.Interface;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.Extensions;
 using Player = Exiled.API.Features.Player;
 
 namespace Slafight_Plugin_EXILED.Hints;
 
-public sealed class Scp079PingHints : IBootstrapHandler, IDisposable
+public sealed class Scp079PingHints : EventHandlerBase
 {
     private const float DisplaySeconds = 5f;
-    private static Scp079PingHints? _instance;
 
     private readonly Dictionary<int, int> _versions = new();
-    private bool _disposed;
 
-    public static void Register()
+    /// <inheritdoc />
+    public override void RegisterEvents()
     {
-        Unregister();
-        _instance = new Scp079PingHints();
+        Exiled.Events.Handlers.Scp079.Pinging += OnPinging;
+        Exiled.Events.Handlers.Server.RestartingRound += ClearAll;
+
+        base.RegisterEvents();
     }
 
-    public static void Unregister()
+    /// <inheritdoc />
+    public override void UnregisterEvents()
     {
-        _instance?.Dispose();
-        _instance = null;
-    }
-
-    private Scp079PingHints()
-    {
-        Scp079.Pinging += OnPinging;
-        Server.RestartingRound += ClearAll;
-    }
-
-    public void Dispose()
-    {
-        if (_disposed)
-            return;
-
-        _disposed = true;
-        Scp079.Pinging -= OnPinging;
-        Server.RestartingRound -= ClearAll;
+        Exiled.Events.Handlers.Scp079.Pinging -= OnPinging;
+        Exiled.Events.Handlers.Server.RestartingRound -= ClearAll;
         ClearAll();
-        GC.SuppressFinalize(this);
+
+        base.UnregisterEvents();
     }
 
     private void OnPinging(PingingEventArgs? ev)
@@ -57,8 +41,7 @@ public sealed class Scp079PingHints : IBootstrapHandler, IDisposable
             return;
 
         string message = BuildMessage(ev);
-        bool isAraOrun = ev.Player.GetCustomRole() == CRoleTypeId.AraOrun;
-        foreach (var recipient in Player.List.Where(isAraOrun ? IsHuman : IsScpTeam))
+        foreach (var recipient in Player.List.Where(IsScpTeam))
             ShowTransient(recipient, message);
     }
 
@@ -125,7 +108,7 @@ public sealed class Scp079PingHints : IBootstrapHandler, IDisposable
 
     private static bool IsScpTeam(Player player)
     {
-        return player.GetTeam() == CTeam.SCPs;
+        return player.Role.Side == Side.Scp;
     }
 
     private static bool IsHuman(Player player)

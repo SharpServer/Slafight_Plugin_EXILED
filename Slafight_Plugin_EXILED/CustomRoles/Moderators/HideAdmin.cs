@@ -1,49 +1,72 @@
+using System;
 using System.Collections.Generic;
+using CustomPlayerEffects;
 using Exiled.API.Enums;
-using Exiled.API.Features;
-using MEC;
+using InventorySystem.Items;
 using PlayerRoles;
+using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Features;
-using Slafight_Plugin_EXILED.CustomItems.SlafightApiItems;
+using Slafight_Plugin_EXILED.CustomItems.Utils;
+using Slafight_Plugin_EXILED.CustomTeams;
+using Slafight_Plugin_EXILED.Extensions;
 
 namespace Slafight_Plugin_EXILED.CustomRoles.Moderators;
 
-public class HideAdmin : CRole
+/// <summary>
+/// 透明化・観戦不可・暗視状態で不正監視を行う隠密管理者ロールです。
+/// </summary>
+public sealed class HideAdmin : CustomRole
 {
-    protected override string RoleName { get; set; } = "<color=#FF1493><b>THE ADMINISTRATOR</b></color>";
-    protected override string Description { get; set; } = "なぁ～んでもできる！";
-    protected override CRoleTypeId CRoleTypeId { get; set; } = CRoleTypeId.HideAdmin;
-    protected override CTeam Team { get; set; } = CTeam.Moderators;
-    protected override string UniqueRoleKey { get; set; } = "HideAdmin";
-    protected override RoleTypeId? SpawnBaseRole => RoleTypeId.Tutorial;
-    protected override float? SpawnMaxHealth => 99999f;
-    protected override IReadOnlyList<object> SpawnItems =>
+    private bool hadNoclipPermitted;
+
+    public override string Name => "Hide Admin";
+    public override string Description => "完全隠密でサーバー内を監視する管理者ロール。\n透明化・観戦除外・暗視が自動で適用されます。";
+    public override string CustomInfo => $"<color={ServerColors.Cyan}>［HIDE ADMIN］</color>";
+    public override CustomTeam Team => CustomTeam.Get<ModeratorsTeam>();
+    public override RoleTypeId BaseRole => RoleTypeId.Tutorial;
+    public override bool AllowsRpName => false;
+
+    public override IReadOnlyList<ItemType> Items =>
     [
-        typeof(CloakGenerator),
         ItemType.KeycardO5,
     ];
-    protected override string SpawnCustomInfo => "<color=#FF1493>THE ADMINISTRATOR</color>";
-    protected override IReadOnlyList<CRoleEffect> SpawnEffects =>
+
+    public override IReadOnlyList<Type> CustomItems =>
     [
-        new(EffectType.DamageReduction, 255),
-        new(EffectType.Fade, 255),
-        new(EffectType.NightVision, 255)
+        typeof(ModeratorUtil),
+        typeof(CloakGenerator),
     ];
 
-    protected override void OnRoleSpawned(Player player, RoleSpawnFlags roleSpawnFlags)
+    public override IReadOnlyList<RoleEffect> Effects =>
+    [
+        RoleEffect.Of<Invisible>(1),
+        RoleEffect.Of<NightVision>(200),
+    ];
+
+    protected override void OnSpawned()
     {
-        var playerId = player.Id;
+        hadNoclipPermitted = Player.IsNoclipPermitted;
 
-        Timing.CallDelayed(RoleSpawnTimings.AfterRoleSet, () =>
-        {
-            var current = Player.Get(playerId);
-            if (!Check(current) || !IsSafeRolePlayer(current))
-                return;
+        Player.IsGodModeEnabled = true;
+        Player.IsBypassModeEnabled = true;
+        Player.IsNoclipPermitted = true;
+        Player.IsSpectatable = false;
+        PlayerVisibilitySyncProvider.SetInvisible(Player, true);
+    }
 
-            current.IsBypassModeEnabled = true;
-            current.IsNoclipPermitted = true;
-            current.IsSpectatable = false;
-        });
+    protected override void OnRemoved()
+    {
+        if (!Player.IsSafePlayer())
+            return;
+
+        Player.IsGodModeEnabled = false;
+        Player.IsBypassModeEnabled = false;
+        Player.IsNoclipPermitted = hadNoclipPermitted;
+        Player.IsSpectatable = true;
+        PlayerVisibilitySyncProvider.SetInvisible(Player, false);
+        Player.DisableEffect(EffectType.Invisible);
+        Player.DisableEffect(EffectType.NightVision);
     }
 }

@@ -7,7 +7,9 @@ using HintServiceMeow.Core.Extension;
 using MEC;
 using PlayerRoles;
 using PlayerRoles.Spectating;
+using ProjectMER.Features.Objects;
 using Slafight_Plugin_EXILED.API.Enums;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
@@ -45,6 +47,7 @@ public static class Handler
         Server.RestartingRound += OnRoundRestarted;
         Exiled.Events.Handlers.Player.ChangingRole += OnPlayerChangingRole;
         Exiled.Events.Handlers.Player.Left += OnPlayerLeft;
+        TeleporterVoice.CustomProfileProvider = GetTeleporterVoiceProfile;
         VoiceRoutingApi.Register(new VoiceRouteRule(
             "proximity.scp-chat-mirror",
             EvaluateProximityRoute,
@@ -56,6 +59,8 @@ public static class Handler
         Server.RestartingRound -= OnRoundRestarted;
         Exiled.Events.Handlers.Player.ChangingRole -= OnPlayerChangingRole;
         Exiled.Events.Handlers.Player.Left -= OnPlayerLeft;
+        if (TeleporterVoice.CustomProfileProvider == GetTeleporterVoiceProfile)
+            TeleporterVoice.CustomProfileProvider = null;
         VoiceRoutingApi.Unregister("proximity.scp-chat-mirror");
         ClearState();
     }
@@ -112,7 +117,7 @@ public static class Handler
             var listText = string.Join(", ", CanUsePlayers.Where(IsValid).Select(p => $"{p.Nickname}({p.Id})"));
             Log.Debug($"[ProximityChat] CanUsePlayers Updated. List: {listText}");
 
-            if (!CanReceiveHint(player))
+            if (Round.IsLobby || !CanReceiveHint(player))
                 return;
 
             var keybindHint = BuildAvailableHintContent(player);
@@ -141,20 +146,16 @@ public static class Handler
         if (ForcedCanUsePlayers.Contains(player.Id))
             return true;
 
-        if (!string.IsNullOrEmpty(player.UniqueRole))
-            return CRole.TryGetByUniqueRole(player.UniqueRole, out var role) &&
-                   role.Voice.Proximity.IsAvailable;
+        // 役職が自分で名乗っていればそれに従う。
+        if (CustomRole.Of(player) is { } role)
+            return role.Voice.Proximity.IsAvailable;
 
         return AllowedRoleTypes.Contains(player.Role);
     }
 
     public static bool ShouldEnableProximityChatByDefault(Player player)
     {
-        if (player == null || string.IsNullOrEmpty(player.UniqueRole))
-            return false;
-
-        return CRole.TryGetByUniqueRole(player.UniqueRole, out var role) &&
-               role.Voice.Proximity.EnabledByDefault;
+        return CustomRole.Of(player) is { } role && role.Voice.Proximity.EnabledByDefault;
     }
 
     public static bool IsProximityChatForced(Player player)
@@ -189,33 +190,43 @@ public static class Handler
 
     private static VoiceRouteDecision? EvaluateProximityRoute(VoiceRouteContext context)
     {
-        // このメソッドは「音声パケット x 受信者数」の頻度で呼ばれる。
-        // 一番安く大半を弾けるチャンネル判定を先頭に置く。
-        // 名簿の掃除は Left / ChangingRole / RestartingRound 側に移したので、ここではやらない。
-        if (context.SourceChannel != VoiceChatChannel.ScpChat)
-            return null;
-
-        if (!IsValid(context.Sender) || !IsValid(context.Receiver))
-            return null;
-
-        if (!CanPlayerUseProximityChat(context.Sender))
-            return null;
-
-        if (!ContainsPlayer(ActivatedPlayers, context.Sender))
-            return null;
-
-        if (!CanReceiveProximity(context.Sender, context.Receiver, AudioMaxDistance))
+        var profile = GetProximityVoiceProfile(context.Sender, context.SourceChannel);
+        if (profile == null || !IsValid(context.Receiver) ||
+            !CanReceiveProximity(context.Sender, context.Receiver, profile.Value.MaxDistance))
             return null;
 
         return VoiceRouteDecision.Spatial(
             PlayerSpeakerManager.PurposeProximity,
-            AudioMaxDistance,
-            AudioMinDistance,
-            AudioVolume,
+            profile.Value.MaxDistance,
+            profile.Value.MinDistance,
+            profile.Value.Volume,
             suppressNative: false);
     }
 
+    private static ProximityVoiceProfile? GetTeleporterVoiceProfile(ReferenceHub sender, VoiceChatChannel channel)
+        => ActivatedPlayers.Count > 0 ? GetProximityVoiceProfile(Player.Get(sender), channel) : null;
+
+    private static ProximityVoiceProfile? GetProximityVoiceProfile(Player sender, VoiceChatChannel channel)
+    {
+        if (ActivatedPlayers.Count == 0 || !ContainsPlayer(ActivatedPlayers, sender) ||
+            channel != ResolveSourceChannel(sender) || !CanPlayerUseProximityChat(sender))
+            return null;
+
+        return new ProximityVoiceProfile(AudioMaxDistance, AudioMinDistance, AudioVolume);
+    }
+
     // ====== 近接送信処理 ======
+
+    /// <summary>
+    /// この送り手が近接に流す発声チャンネルです。役職が名乗らなければ SCP チャットです。
+    /// </summary>
+    private static VoiceChatChannel ResolveSourceChannel(Player sender)
+    {
+        if (CustomRole.Of(sender) is { } role && role.Voice.Proximity.IsAvailable)
+            return role.Voice.Proximity.SourceChannel;
+
+        return VoiceChatChannel.ScpChat;
+    }
 
     private static bool CanReceiveProximity(Player speakerPlayer, Player receiver, float maxRange)
     {
@@ -289,5 +300,27 @@ public static class Handler
         return new ServerSpecificUserSettings.KeybindHintContent(
             "<color=yellow><size=24>近接チャット機能が利用可能です！</size></color>\n" + keybindHint.Text,
             keybindHint.Parameters);
+    }
+}
+
+/// <summary>
+/// <see cref="Handler"/> の起動と停止を受け持ちます。
+/// </summary>
+public sealed class HandlerLifecycle : EventHandlerBase
+{
+    /// <inheritdoc />
+    public override void RegisterEvents()
+    {
+        Handler.RegisterEvents();
+
+        base.RegisterEvents();
+    }
+
+    /// <inheritdoc />
+    public override void UnregisterEvents()
+    {
+        Handler.UnregisterEvents();
+
+        base.UnregisterEvents();
     }
 }

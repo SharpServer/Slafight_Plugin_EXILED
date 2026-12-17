@@ -77,7 +77,9 @@ public abstract class ObjectPrefab : IObjectPrefab
         get;
         set
         {
+            Vector3 previous = field;
             field = value;
+            ObjectPrefabInstances.NotifyPositionChanged(this, previous, value);
             OnTransformUpdated();
         }
     } = Vector3.zero;
@@ -156,7 +158,7 @@ public abstract class ObjectPrefab : IObjectPrefab
     /// <summary>
     /// Schematic 内で ObjectPrefabSchematicInfo により採用されたキーのスナップショット。
     /// </summary>
-    public IReadOnlyCollection<string> ManagedBlockKeys => _managedBlocks.Keys.ToArray();
+    public IReadOnlyCollection<string> ManagedBlockKeys => [.. _managedBlocks.Keys];
 
     /// <summary>
     /// 宣言すると Create 時に自動でスキマティックをスポーンする。
@@ -237,6 +239,40 @@ public abstract class ObjectPrefab : IObjectPrefab
         DestroyManagedSchematic();
     }
 
+    /// <summary>
+    /// ラウンド遷移時に、シーン実体へ触れず ObjectPrefab の内部状態だけを解放する。
+    /// シーンオブジェクトの寿命はサーバー側の round teardown に委ねる。
+    /// </summary>
+    internal void ReleaseRoundState()
+    {
+        if (_isDestroyed)
+            return;
+
+        _isDestroyed = true;
+
+        if (!string.IsNullOrEmpty(ObjectInstanceID))
+            ObjectPrefabInstances.Unregister(ObjectInstanceID);
+
+        if (AutoDestroyCoroutineHandle.IsRunning)
+            Timing.KillCoroutines(AutoDestroyCoroutineHandle);
+
+        KillScheduledCallbacks();
+
+        try
+        {
+            OnRoundRestarting();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[ObjectPrefab]{GetType().Name} OnRoundRestarting exception: {e}");
+        }
+
+        RemoveInteractableCore(_ => true, destroyToy: false);
+        _managedBlocks.Clear();
+        _managedBlockLocalPositions.Clear();
+        Schematic = null;
+    }
+
     protected virtual void OnCreate() { }
 
     /// <summary>
@@ -296,8 +332,6 @@ public abstract class ObjectPrefab : IObjectPrefab
 
     /// <summary>
     /// スキマティック内の ObjectPrefabSchematicInfo 付きブロックを管理下へ採用する。
-    /// Interactable ブロックは <see cref="InteractableHandle"/> になり、
-    /// その他のブロックは <see cref="GetBlock"/> でキー参照できる。
     /// </summary>
     private void AdoptSchematicBlocks()
     {
@@ -397,9 +431,7 @@ public abstract class ObjectPrefab : IObjectPrefab
     }
 
     /// <summary>
-    /// 採用ブロック（ObjectPrefabSchematicInfo キー）またはブロック名（完全一致）の
-    /// ブロックをサブツリーごとネットワーク破棄する。
-    /// 配下に採用 Interactable があれば自動で管理から外れる（Toy はブロックと一緒に破棄）。
+    /// キーまたはブロック名に一致するブロックをサブツリーごとネットワーク破棄する。
     /// </summary>
     protected bool DestroyBlock(string keyOrName)
     {
@@ -434,9 +466,7 @@ public abstract class ObjectPrefab : IObjectPrefab
     }
 
     /// <summary>
-    /// 採用ブロック（ObjectPrefabSchematicInfo キー）またはブロック名（完全一致）の
-    /// ブロックサブツリーのネットワーク可視状態を UnSpawn / Spawn で切り替える。
-    /// サーバー側オブジェクトは保持されるため、何度でも切り替えられる。
+    /// キーまたはブロック名に一致するブロックの表示を UnSpawn / Spawn で切り替える。
     /// </summary>
     protected bool SetBlockSpawned(string keyOrName, bool spawned, Vector3? hiddenOffset = null)
     {
@@ -471,10 +501,9 @@ public abstract class ObjectPrefab : IObjectPrefab
         if (parent == null || string.IsNullOrWhiteSpace(childName))
             return false;
 
-        SchematicBlock? child = parent.GetComponentsInChildren<SchematicBlock>(true)
-            .FirstOrDefault(candidate =>
-                candidate != parent &&
-                string.Equals(candidate.name, childName, StringComparison.OrdinalIgnoreCase));
+        // SchematicBlock コンポーネントは取得されたブロックにしか付かないので、検索 API 経由で探す。
+        SchematicBlock? child = parent.Schematic.FindBlocks(childName, allowPartial: false)
+            .FirstOrDefault(candidate => candidate != parent && candidate.transform.IsChildOf(parent.transform));
         return child != null && SetBlockSpawned(child, spawned);
     }
 
@@ -500,9 +529,7 @@ public abstract class ObjectPrefab : IObjectPrefab
     }
 
     /// <summary>
-    /// managed Interactable を 1 つ生成して登録する。
-    /// 返り値のハンドルで Interacting / Interacted を購読できる。
-    /// 位置・スケールは Prefab（Schematic があればその transform）に自動追従する。
+    /// managed Interactable を生成して登録する。位置・スケールは Prefab に追従する。
     /// </summary>
     protected InteractableHandle AddInteractable(
         float duration = 3f,
@@ -708,7 +735,7 @@ public abstract class ObjectPrefab : IObjectPrefab
         _scheduledCallbacks.Clear();
     }
 
-    public void SyncManagedObjects()
+    public virtual void SyncManagedObjects()
     {
         if (_isDestroyed)
             return;
@@ -775,9 +802,7 @@ public abstract class ObjectPrefab : IObjectPrefab
         => ObjectPrefabInstances.GetByTag<TPrefab>(tag, includeDerivedTypes);
 
     /// <summary>
-    /// 派生Prefabで宣言されたpublic getter/setter付きプロパティと
-    /// public な <see cref="Option"/> メンバーを自動収集する。
-    /// 独自のキー名や変換処理が必要な場合はoverrideできる。
+    /// 派生 Prefab の public プロパティと <see cref="Option"/> メンバーを Option として収集する。
     /// </summary>
     public virtual Dictionary<string, string> CollectOptions()
     {
@@ -858,11 +883,7 @@ public abstract class ObjectPrefab : IObjectPrefab
     }
 
     /// <summary>
-    /// このPrefab型が受け付けるOptionキーの定義一覧（名前・型・デフォルト値・制約）を返す。
-    /// ProjectMER側の問い合わせブリッジ向けの公開API。<see cref="GetDeclaredOptions"/> はprotectedのため
-    /// 内部表現（<see cref="Option"/>型）を晒さず、フラットなDTOへ変換して返す。
-    /// Create()を呼び出していない一時インスタンス（<see cref="ObjectPrefabRegistry.TryCreate"/>）に対して
-    /// 呼ぶ想定。
+    /// この Prefab 型が受け付ける Option キーの定義一覧を返す。ProjectMER 側の問い合わせ用。
     /// </summary>
     public IReadOnlyList<ObjectPrefabOptionDefinition> GetOptionDefinitions()
     {
@@ -931,14 +952,16 @@ public abstract class ObjectPrefab : IObjectPrefab
                     }
                 }
 
-                candidates = properties.Values
-                    .OrderBy(property => property.Name, StringComparer.Ordinal)
-                    .ToArray();
+                candidates =
+                [
+                    .. properties.Values
+                        .OrderBy(property => property.Name, StringComparer.Ordinal)
+                ];
                 AutomaticOptionProperties[prefabType] = candidates;
             }
         }
 
-        return candidates.Where(IsAutomaticOptionProperty).ToArray();
+        return [.. candidates.Where(IsAutomaticOptionProperty)];
     }
 
     /// <summary>
@@ -979,9 +1002,11 @@ public abstract class ObjectPrefab : IObjectPrefab
                     }
                 }
 
-                members = collected.Values
-                    .OrderBy(member => member.Name, StringComparer.Ordinal)
-                    .ToArray();
+                members =
+                [
+                    .. collected.Values
+                        .OrderBy(member => member.Name, StringComparer.Ordinal)
+                ];
                 DeclaredOptionMembers[prefabType] = members;
             }
         }
@@ -1115,6 +1140,15 @@ public abstract class ObjectPrefab : IObjectPrefab
             return true;
         }
 
+        // "#4F2611" / "4F2611" / "red" 形式
+        if (valueType == typeof(Color) &&
+            (ColorUtility.TryParseHtmlString(serialized.Trim(), out Color htmlColor) ||
+             ColorUtility.TryParseHtmlString("#" + serialized.Trim(), out htmlColor)))
+        {
+            value = htmlColor;
+            return true;
+        }
+
         try
         {
             TypeConverter converter = TypeDescriptor.GetConverter(valueType);
@@ -1218,12 +1252,9 @@ public abstract class ObjectPrefab : IObjectPrefab
     public void InvokeRoundStarted()
         => OnRoundStarted();
 
-    protected virtual void OnRoundRestarting()
-    {
-        Destroy();
-    }
+    protected virtual void OnRoundRestarting() { }
     public void InvokeRoundRestarting()
-        => OnRoundRestarting();
+        => ReleaseRoundState();
 }
 
 /// <summary>
@@ -1232,11 +1263,15 @@ public abstract class ObjectPrefab : IObjectPrefab
 /// </summary>
 public static class ObjectPrefabInstances
 {
+    private const float SpatialCellSize = 8f;
+    private const int MaxIndexedCellsPerPrefab = 4096;
     private static readonly object Sync = new();
     private static readonly Dictionary<string, ObjectPrefab> Instances = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, HashSet<ObjectPrefab>> ByTag =
         new(StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<ObjectPrefab> RadiusCandidates = new();
+    private static readonly Dictionary<SpatialCell, HashSet<ObjectPrefab>> RadiusCells = new();
+    private static readonly Dictionary<ObjectPrefab, SpatialCell[]> RadiusLocations = new();
+    private static readonly HashSet<ObjectPrefab> LargeRadiusCandidates = [];
 
     /// <summary>
     /// 既存インスタンスと衝突しない、読みやすい 8 文字の InstanceID を生成する。
@@ -1281,7 +1316,7 @@ public static class ObjectPrefabInstances
 
             Instances.Remove(objectInstanceID);
             RemoveTagIndex(prefab, prefab.Tag);
-            RadiusCandidates.Remove(prefab);
+            RemoveRadiusIndex(prefab);
         }
     }
 
@@ -1303,14 +1338,14 @@ public static class ObjectPrefabInstances
     public static IReadOnlyList<ObjectPrefab> GetAllSnapshot()
     {
         lock (Sync)
-            return Instances.Values.ToArray();
+            return [.. Instances.Values];
     }
 
     /// <summary>Returns only instances with a positive ToySearchRadius.</summary>
     public static IReadOnlyList<ObjectPrefab> GetRadiusCandidatesSnapshot()
     {
         lock (Sync)
-            return RadiusCandidates.ToArray();
+            return [.. RadiusLocations.Keys, .. LargeRadiusCandidates];
     }
 
     /// <summary>ToySearchRadiusが正のインスタンスのうち、指定した型（派生型を含む）に一致するものだけを返す。</summary>
@@ -1318,7 +1353,7 @@ public static class ObjectPrefabInstances
         where TPrefab : ObjectPrefab
     {
         lock (Sync)
-            return RadiusCandidates.OfType<TPrefab>().ToArray();
+            return [.. RadiusLocations.Keys.Concat(LargeRadiusCandidates).OfType<TPrefab>()];
     }
 
     internal static void NotifyTagChanged(ObjectPrefab prefab, string previousTag, string currentTag)
@@ -1341,6 +1376,47 @@ public static class ObjectPrefabInstances
             if (Instances.TryGetValue(prefab.ObjectInstanceID, out ObjectPrefab? registered) &&
                 ReferenceEquals(registered, prefab))
                 UpdateRadiusIndex(prefab);
+        }
+    }
+
+    internal static void NotifyPositionChanged(ObjectPrefab prefab, Vector3 previous, Vector3 current)
+    {
+        lock (Sync)
+        {
+            if (Instances.TryGetValue(prefab.ObjectInstanceID, out ObjectPrefab? registered) &&
+                ReferenceEquals(registered, prefab) && prefab.ToySearchRadius > 0f)
+                UpdateRadiusIndex(prefab);
+        }
+    }
+
+    /// <summary>
+    /// 指定位置に届く半径フォールバック Prefab だけを空間ハッシュから返します。
+    /// 通常半径は対象セルへ事前展開するため、操作時は 1 セルの O(k) 参照です。
+    /// </summary>
+    public static IReadOnlyList<ObjectPrefab> GetRadiusCandidates(Vector3 position)
+    {
+        lock (Sync)
+        {
+            if (RadiusLocations.Count == 0 && LargeRadiusCandidates.Count == 0)
+                return [];
+
+            var matches = new List<ObjectPrefab>();
+            if (RadiusCells.TryGetValue(ToCell(position), out HashSet<ObjectPrefab>? candidates))
+            {
+                foreach (ObjectPrefab candidate in candidates)
+                {
+                    if (candidate.MatchesSearchRadius(position))
+                        matches.Add(candidate);
+                }
+            }
+
+            foreach (ObjectPrefab candidate in LargeRadiusCandidates)
+            {
+                if (candidate.MatchesSearchRadius(position))
+                    matches.Add(candidate);
+            }
+
+            return matches;
         }
     }
 
@@ -1370,9 +1446,11 @@ public static class ObjectPrefabInstances
             if (!ByTag.TryGetValue(normalizedTag, out HashSet<ObjectPrefab>? tagged))
                 return [];
 
-            return tagged
-                .Where(prefab => MatchesSearchType(prefab.GetType(), referenceType, searchMode))
-                .ToArray();
+            return
+            [
+                .. tagged
+                    .Where(prefab => MatchesSearchType(prefab.GetType(), referenceType, searchMode))
+            ];
         }
     }
 
@@ -1421,7 +1499,7 @@ public static class ObjectPrefabInstances
         where TPrefab : ObjectPrefab
     {
         lock (Sync)
-            return Instances.Values.OfType<TPrefab>().ToArray();
+            return [.. Instances.Values.OfType<TPrefab>()];
     }
 
     public static void ClearAll()
@@ -1433,7 +1511,9 @@ public static class ObjectPrefabInstances
         {
             Instances.Clear();
             ByTag.Clear();
-            RadiusCandidates.Clear();
+            RadiusCells.Clear();
+            RadiusLocations.Clear();
+            LargeRadiusCandidates.Clear();
         }
     }
 
@@ -1444,6 +1524,27 @@ public static class ObjectPrefabInstances
             instance.Destroy();
     }
 
+    /// <summary>
+    /// Clears registry and callback state at a round boundary without destroying
+    /// scene objects, which are owned by the server's round teardown.
+    /// </summary>
+    public static void ResetRoundState()
+    {
+        foreach (ObjectPrefab instance in GetAllSnapshot())
+            instance.ReleaseRoundState();
+
+        lock (Sync)
+        {
+            Instances.Clear();
+            ByTag.Clear();
+            RadiusCells.Clear();
+            RadiusLocations.Clear();
+            LargeRadiusCandidates.Clear();
+        }
+
+        ObjectPrefabInteractionRouter.Clear();
+    }
+
     private static void AddTagIndex(ObjectPrefab prefab, string tag)
     {
         string normalized = tag?.Trim() ?? string.Empty;
@@ -1451,7 +1552,7 @@ public static class ObjectPrefabInstances
             return;
 
         if (!ByTag.TryGetValue(normalized, out HashSet<ObjectPrefab>? values))
-            ByTag[normalized] = values = new HashSet<ObjectPrefab>();
+            ByTag[normalized] = values = [];
         values.Add(prefab);
     }
 
@@ -1468,9 +1569,84 @@ public static class ObjectPrefabInstances
 
     private static void UpdateRadiusIndex(ObjectPrefab prefab)
     {
-        if (prefab.ToySearchRadius > 0f)
-            RadiusCandidates.Add(prefab);
-        else
-            RadiusCandidates.Remove(prefab);
+        RemoveRadiusIndex(prefab);
+        if (prefab.ToySearchRadius <= 0f)
+            return;
+
+        Vector3 position = prefab.Position;
+        float radius = prefab.ToySearchRadius;
+        SpatialCell min = ToCell(position - Vector3.one * radius);
+        SpatialCell max = ToCell(position + Vector3.one * radius);
+        long cellCount = (long)(max.X - min.X + 1) * (max.Y - min.Y + 1) * (max.Z - min.Z + 1);
+        if (cellCount > MaxIndexedCellsPerPrefab)
+        {
+            LargeRadiusCandidates.Add(prefab);
+            return;
+        }
+
+        var occupied = new SpatialCell[(int)cellCount];
+        int index = 0;
+        for (int x = min.X; x <= max.X; x++)
+        for (int y = min.Y; y <= max.Y; y++)
+        for (int z = min.Z; z <= max.Z; z++)
+        {
+            var cell = new SpatialCell(x, y, z);
+            occupied[index++] = cell;
+            if (!RadiusCells.TryGetValue(cell, out HashSet<ObjectPrefab>? values))
+                RadiusCells[cell] = values = [];
+            values.Add(prefab);
+        }
+
+        RadiusLocations[prefab] = occupied;
+    }
+
+    private static void RemoveRadiusIndex(ObjectPrefab prefab)
+    {
+        LargeRadiusCandidates.Remove(prefab);
+        if (!RadiusLocations.TryGetValue(prefab, out SpatialCell[] cells))
+            return;
+
+        RadiusLocations.Remove(prefab);
+        foreach (SpatialCell cell in cells)
+        {
+            if (RadiusCells.TryGetValue(cell, out HashSet<ObjectPrefab>? values))
+            {
+                values.Remove(prefab);
+                if (values.Count == 0)
+                    RadiusCells.Remove(cell);
+            }
+        }
+    }
+
+    private static SpatialCell ToCell(Vector3 position)
+        => new(
+            Mathf.FloorToInt(position.x / SpatialCellSize),
+            Mathf.FloorToInt(position.y / SpatialCellSize),
+            Mathf.FloorToInt(position.z / SpatialCellSize));
+
+    private readonly struct SpatialCell : IEquatable<SpatialCell>
+    {
+        public SpatialCell(int x, int y, int z)
+        {
+            X = x;
+            Y = y;
+            Z = z;
+        }
+
+        public int X { get; }
+        public int Y { get; }
+        public int Z { get; }
+
+        public bool Equals(SpatialCell other) => X == other.X && Y == other.Y && Z == other.Z;
+        public override bool Equals(object obj) => obj is SpatialCell other && Equals(other);
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hash = X;
+                hash = (hash * 397) ^ Y;
+                return (hash * 397) ^ Z;
+            }
+        }
     }
 }

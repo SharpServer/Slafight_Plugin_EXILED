@@ -1,5 +1,6 @@
 #nullable enable
 
+using InventorySystem.Items;
 using System;
 using System.Collections.Generic;
 using CustomRendering;
@@ -7,13 +8,7 @@ using CustomRendering;
 namespace Slafight_Plugin_EXILED.CustomEffects;
 
 /// <summary>
-/// <see cref="Insanity"/> の演出データ。フェーズ定義・進行パターン・文言バンク・死因・
-/// 医療アイテム服用時の悪化プロファイルをここに集約している。
-/// <para>
-/// すべて public static なので、プラグイン側から差し替え・追記できる。
-/// <see cref="Insanity.Patterns"/> は初回アクセス時に組み立てられるため、
-/// 文言バンクを書き換えてから最初の発狂が起きればそれが反映される。
-/// </para>
+/// <see cref="Insanity"/> の演出データ。すべて public static で差し替え・追記できる。
 /// </summary>
 public partial class Insanity
 {
@@ -282,11 +277,7 @@ public partial class Insanity
     private static Dictionary<ItemType, OverdoseProfile>? _overdoseProfiles;
 
     /// <summary>
-    /// 「発狂状態に効く薬」として名乗り出るアイテムと、その悪化内容。
-    /// ここに載っているアイテムだけが <see cref="IsHealable"/> で true を返す。
-    /// <para>
-    /// 文言バンクを参照するため、静的初期化ではなく初回アクセス時に組み立てる。
-    /// </para>
+    /// 発狂状態に効く薬と、その悪化内容。ここに載るアイテムだけが <see cref="IsHealable"/> で true になる。
     /// </summary>
     public static Dictionary<ItemType, OverdoseProfile> OverdoseProfiles
     {
@@ -754,6 +745,22 @@ public partial class Insanity
         "「もう痛くない」と繰り返して冷たくなった",
         "自分の心音を止めようとして死んだ",
         "笑い声だけを残して倒れた",
+        "殺してくれと懇願しながら息絶えた",
+        "全身に湧いた蛆を潰そうとして死んだ",
+        "罪悪感で物理的に押しつぶされた",
+        "自己の認識が曖昧になって死んだ",
+        "見えない敵に立ち向かって死んだ",
+        "負ってもいない負傷によりショック死した",
+        "透明な触手を避けようとして壁に激突した",
+        "動いてないのに暑くて干からびた",
+        "無と意識を交換しようとして死んだ",
+        "そこら辺の機材を喉に詰まらせて死んだ",
+        "足だけが床から生えた状態で死んだ",
+        "床にひたすら腰を打ち付けて粉砕骨折で死んだ",
+        "首を360度回転させて死んだ",
+        "水と間違えて硫酸を飲んで死んだ",
+        "憤死した",
+        "腹の中身を掃除用具で耕しながら死んだ",
     ];
 
     /// <summary>死因テキストを 1 つランダムに選ぶ。</summary>
@@ -812,7 +819,7 @@ public partial class Insanity
                 MessageColorRunLength = 40,
                 MessageWander = 40f,
                 MessageStyleChance = 0.10f,
-                FogIntensity = (byte)(FogType.Amnesia + 1),
+                FogIntensity = (byte)(FogType.Hexed + 1),
                 FogFlickerChance = 0.02f,
                 Messages = WhisperMessages,
             },
@@ -957,7 +964,7 @@ public partial class Insanity
                 MessageStyleChance = 0.12f,
                 BurstChance = 0.02f,
                 BurstPool = [BurstKind.Blackout],
-                FogIntensity = (byte)(FogType.Amnesia + 1),
+                FogIntensity = (byte)(FogType.Hexed + 1),
                 Messages = WhisperMessages,
             },
 
@@ -1037,7 +1044,7 @@ public partial class Insanity
                 MessageColor = "#8f8f8f",
                 MessageWander = 60f,
                 BlindOnEnter = true,
-                FogIntensity = (byte)(FogType.Amnesia + 1),
+                FogIntensity = (byte)(FogType.Hexed + 1),
                 Messages = SilenceMessages,
             },
         ])
@@ -1296,7 +1303,7 @@ public partial class Insanity
                 MessageColor = "#7d7d7d",
                 MessageWander = 50f,
                 BlindOnEnter = true,
-                FogIntensity = (byte)(FogType.Amnesia + 1),
+                FogIntensity = (byte)(FogType.Hexed + 1),
                 Messages = SilenceMessages,
             },
         ]);
@@ -1449,7 +1456,7 @@ public partial class Insanity
                 RoamerFontSize = 26,
                 RoamerColorRunLength = 12,
                 RoamerMessages = WhisperMessages,
-                FogIntensity = (byte)(FogType.Amnesia + 1),
+                FogIntensity = (byte)(FogType.Hexed + 1),
                 FogFlickerChance = 0.04f,
                 Messages = WhisperMessages,
             },
@@ -1537,7 +1544,7 @@ public partial class Insanity
                 MessageWander = 40f,
                 Deafen = true,
                 BlindOnEnter = true,
-                FogIntensity = (byte)(FogType.Amnesia + 1),
+                FogIntensity = (byte)(FogType.Hexed + 1),
                 Messages = SilenceMessages,
             },
         ])
@@ -1547,9 +1554,7 @@ public partial class Insanity
     }
 
     /// <summary>
-    /// 再発。SCP-500 を飲んだときだけ入る専用パターン。
-    /// 立ち上がりが無く、最初から最大強度で、静寂も来ない。
-    /// <see cref="TripPattern.Weight"/> が 0 なので通常抽選には出ない。
+    /// SCP-500 服用時専用の再発パターン。最初から最大強度で、通常抽選には出ない。
     /// </summary>
     private static TripPattern BuildRelapsePattern()
     {

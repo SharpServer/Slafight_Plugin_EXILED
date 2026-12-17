@@ -12,21 +12,15 @@ using HintServiceMeow.Core.Extension;
 using HintServiceMeow.Core.Utilities;
 using MEC;
 using PlayerRoles;
-using Slafight_Plugin_EXILED.API.Enums;
-using Slafight_Plugin_EXILED.API.Features;
-using Slafight_Plugin_EXILED.API.Interface;
-using Slafight_Plugin_EXILED.CustomMaps;
-using Slafight_Plugin_EXILED.CustomMaps.Core;
-using Slafight_Plugin_EXILED.CustomMaps.Features.FacilityControlRoomFunctions;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using AbstractHint = HintServiceMeow.Core.Models.Hints.AbstractHint;
 using Hint = HintServiceMeow.Core.Models.Hints.Hint;
-using Server = Exiled.Events.Handlers.Server;
 
 namespace Slafight_Plugin_EXILED.Hints;
 
-public class ScpStatusHints : IBootstrapHandler
+public class ScpStatusHints : EventHandlerBase
 {
     private const string HintIdPrefix = "ScpStatusHints_Status_";
     private const float UpdateInterval = 0.5f;
@@ -167,7 +161,7 @@ public class ScpStatusHints : IBootstrapHandler
 
         public HintLayoutKey Key { get; }
         public bool AllowMerge { get; }
-        public List<ChannelSegment> Segments { get; } = new();
+        public List<ChannelSegment> Segments { get; } = [];
 
         public int FontSize => Segments.Count == 0
             ? 24
@@ -208,34 +202,37 @@ public class ScpStatusHints : IBootstrapHandler
         }
     }
 
-    public static IReadOnlyCollection<StatusHintChannel> RegisteredChannels => Channels.Values.ToList();
+    public static IReadOnlyCollection<StatusHintChannel> RegisteredChannels => [.. Channels.Values];
 
-    public static void Register()
+    /// <inheritdoc />
+    public override void RegisterEvents()
     {
-        Unregister();
 
         RegisterDefaultChannels();
 
         _registered = true;
         _updateVersion++;
 
-        Server.RoundStarted += OnRoundStarted;
-        Server.RestartingRound += OnRestartingRound;
+        Exiled.Events.Handlers.Server.RoundStarted += OnRoundStarted;
+        Exiled.Events.Handlers.Server.RestartingRound += OnRestartingRound;
         Exiled.Events.Handlers.Player.Verified += OnVerified;
         Exiled.Events.Handlers.Player.Left += OnLeft;
         Exiled.Events.Handlers.Player.ChangingRole += OnChangingRole;
 
         if (!Round.IsLobby)
             StartUpdateCoroutine();
+
+        base.RegisterEvents();
     }
 
-    public static void Unregister()
+    /// <inheritdoc />
+    public override void UnregisterEvents()
     {
         _registered = false;
         _updateVersion++;
 
-        Server.RoundStarted -= OnRoundStarted;
-        Server.RestartingRound -= OnRestartingRound;
+        Exiled.Events.Handlers.Server.RoundStarted -= OnRoundStarted;
+        Exiled.Events.Handlers.Server.RestartingRound -= OnRestartingRound;
         Exiled.Events.Handlers.Player.Verified -= OnVerified;
         Exiled.Events.Handlers.Player.Left -= OnLeft;
         Exiled.Events.Handlers.Player.ChangingRole -= OnChangingRole;
@@ -243,6 +240,8 @@ public class ScpStatusHints : IBootstrapHandler
         Timing.KillCoroutines(_coroutineHandle);
         ClearAll();
         Channels.Clear();
+
+        base.UnregisterEvents();
     }
 
     public static bool RegisterChannel(StatusHintChannel? channel)
@@ -306,66 +305,24 @@ public class ScpStatusHints : IBootstrapHandler
             RefreshSoon();
     }
 
+    /// <summary>
+    /// 味方一覧を出す陣営 (<see cref="CustomTeam.ShowsRoster"/>) のチャンネルを登録します。
+    /// </summary>
     private static void RegisterDefaultChannels()
     {
-        RegisterChannel(CreateScpChannel());
-        RegisterChannel(CreateFifthistsChannel());
-        RegisterChannel(CreateWarriorsChannel());
-    }
-
-    private static StatusHintChannel CreateScpChannel()
-    {
-        return new StatusHintChannel("scp", IsScpStatusMember)
+        foreach (CustomTeam team in CustomTeam.All)
         {
-            Title = "SCP",
-            Color = CTeam.SCPs.GetTeamColor(),
-            Priority = 0,
-            IncludeGeneratorStatus = true,
-            CanReceive = IsScpStatusRecipient,
-        };
-    }
+            if (!team.ShowsRoster) continue;
 
-    private static StatusHintChannel CreateFifthistsChannel()
-    {
-        return new StatusHintChannel("fifthists", IsFifthistStatusMember)
-        {
-            Title = "第五教会",
-            Color = CTeam.Fifthists.GetTeamColor(),
-            Priority = 10,
-            CanReceive = IsFifthistStatusMember,
-            FooterBuilder = BuildFifthistsFooter,
-        };
-    }
+            CustomTeam captured = team;
 
-    private static StatusHintChannel CreateWarriorsChannel()
-    {
-        return new StatusHintChannel("warriors", player => player.GetTeam() == CTeam.Warriors)
-        {
-            Title = "Warriors",
-            Color = CTeam.Warriors.GetTeamColor(),
-            Priority = 20,
-            CanReceive = player => player.GetTeam() == CTeam.Warriors,
-            FooterBuilder = BuildWarriorsFooter,
-        };
-    }
-
-    private static bool IsScpStatusMember(Player player)
-    {
-        return (player.GetTeam() == CTeam.SCPs ||
-                player.GetCustomRole() == CRoleTypeId.Scp3005) &&
-               !CRole.IsTeamNpc(player) && player.IsSafePlayer();
-    }
-
-    private static bool IsScpStatusRecipient(Player player)
-    {
-        return IsScpStatusMember(player) && !player.IsNPC;
-    }
-
-    private static bool IsFifthistStatusMember(Player player)
-    {
-        return (player.GetTeam() == CTeam.Fifthists ||
-                player.GetCustomRole() == CRoleTypeId.Scp3005) &&
-               !CRole.IsTeamNpc(player) && player.IsSafePlayer();
+            RegisterChannel(new StatusHintChannel(captured.GetType().Name, captured.IsRosterMember)
+            {
+                Title = captured.HudName,
+                Color = captured.Color,
+                FooterBuilder = context => captured.RosterFooter(context.Viewer),
+            });
+        }
     }
 
     private static void OnRoundStarted()
@@ -561,7 +518,7 @@ public class ScpStatusHints : IBootstrapHandler
         }
 
         // Text は差分で書いていたが、レイアウト系の setter も同じ更新イベントを出す。
-        // 無条件に書いていたため、0.5 秒ごとに viewer x スロット分の
+        // 無条件に書いていたため、更新周期ごとに viewer x スロット分の
         // ディスプレイ全体再パースが必ず走っていた（Text の差分判定が無意味になっていた）。
         if (hint.Alignment != group.Key.Alignment)
             hint.Alignment = group.Key.Alignment;
@@ -599,20 +556,21 @@ public class ScpStatusHints : IBootstrapHandler
         var members = players
             .Where(player => IsPlayerValid(player))
             .Where(player => channel.IncludeNpcMembers || !player.IsNPC)
-            .Where(player => !CRole.IsTeamNpc(player))
             .Where(player => SafeInvoke(channel.IncludesMember, player, false))
             .ToList();
 
         try
         {
-            return channel.SortMembers(members)
-                .Where(player => player != null)
-                .ToList();
+            return
+            [
+                .. channel.SortMembers(members)
+                    .Where(player => player != null)
+            ];
         }
         catch (Exception e)
         {
             Log.Warn($"[ScpStatusHints] SortMembers failed for channel {channel.Id}: {e.Message}");
-            return members.OrderBy(player => player.Id).ToList();
+            return [.. members.OrderBy(player => player.Id)];
         }
     }
 
@@ -633,7 +591,7 @@ public class ScpStatusHints : IBootstrapHandler
         if (channel.MaxVisibleMembers > 0 && visibleMembers.Count > channel.MaxVisibleMembers)
         {
             hiddenMemberCount = visibleMembers.Count - channel.MaxVisibleMembers;
-            visibleMembers = visibleMembers.Take(channel.MaxVisibleMembers).ToList();
+            visibleMembers = [.. visibleMembers.Take(channel.MaxVisibleMembers)];
         }
 
         if (visibleMembers.Count == 0 && channel.HideWhenNoVisibleMembers)
@@ -729,14 +687,10 @@ public class ScpStatusHints : IBootstrapHandler
         if (context.Channel.SubjectNameBuilder != null)
             return SafeInvoke(context.Channel.SubjectNameBuilder, context, string.Empty);
 
-        var customRole = context.Subject.GetCustomRole();
+        if (CustomRole.Of(context.Subject) is { } customRole)
+            return CustomSeason.Current.LocalizeScpText(customRole.Name);
 
-        if (customRole is not CRoleTypeId.None &&
-            CRole.TryGet(customRole, out var cRole) &&
-            cRole != null)
-            return cRole.RoleDisplayName;
-
-        return SeasonalTerms.LocalizeScpText(context.Subject.Role?.Name ?? "Unknown");
+        return CustomSeason.Current.LocalizeScpText(context.Subject.Role?.Name ?? "Unknown");
     }
 
     private static string ResolveSubjectColor(StatusHintLineContext context)
@@ -750,7 +704,7 @@ public class ScpStatusHints : IBootstrapHandler
     private static void AppendScp079Status(StringBuilder sb, Scp079Role role)
     {
         var energyPercentage = role.MaxEnergy > 0f ? role.Energy / role.MaxEnergy : 0f;
-        var energyColor = StaticUtils.ToGradientColor(energyPercentage).ToHex();
+        var energyColor = ColorExtensions.ToGradientColor(energyPercentage).ToHex();
 
         sb.Append("[ENERGY: <color=")
             .Append(energyColor)
@@ -768,7 +722,7 @@ public class ScpStatusHints : IBootstrapHandler
         sb.Append("[");
 
         var healthPercentage = player.MaxHealth > 0f ? player.Health / player.MaxHealth : 0f;
-        var healthColor = StaticUtils.ToGradientColor(healthPercentage).ToHex();
+        var healthColor = ColorExtensions.ToGradientColor(healthPercentage).ToHex();
 
         sb.Append("<color=")
             .Append(healthColor)
@@ -785,7 +739,7 @@ public class ScpStatusHints : IBootstrapHandler
         sb.Append("(");
 
         var hsPercentage = player.HumeShield / player.MaxHumeShield;
-        var hsColor = StaticUtils.ToGradientColor(hsPercentage).ToHex();
+        var hsColor = ColorExtensions.ToGradientColor(hsPercentage).ToHex();
 
         sb.Append("<color=")
             .Append(hsColor)
@@ -810,67 +764,6 @@ public class ScpStatusHints : IBootstrapHandler
         return player.Role is Scp079Role scp079Role
             ? scp079Role.CameraPosition
             : player.Position;
-    }
-
-    private static string BuildFifthistsFooter(StatusHintBuildContext context)
-    {
-        var sb = new StringBuilder();
-        var marion = context.AllPlayers.FirstOrDefault(player =>
-            IsPlayerValid(player) &&
-            player.IsAlive &&
-            player.GetCustomRole() == CRoleTypeId.MarionWheeler);
-
-        if (marion != null)
-        {
-            sb.Append("<color=")
-                .Append(context.Channel.Color)
-                .Append(">第五目標:</color> Marion Wheeler / ")
-                .Append(marion.Zone);
-
-            if (marion != context.Viewer)
-            {
-                var distance = (int)Vector3.Distance(GetStatusPosition(context.Viewer), marion.Position);
-                sb.Append(" / ")
-                    .Append(distance)
-                    .Append("m");
-            }
-
-            sb.AppendLine();
-        }
-
-        if (FacilityControlRoom.IsAntiMemeProtocolActive)
-            sb.AppendLine("<color=red>反ミームプロトコル: 起動中</color>");
-        else if (FacilityControlRoom.HasAntiMemeProtocolActivatedInPast)
-            sb.AppendLine("<color=orange>反ミームプロトコル: 起動履歴あり</color>");
-
-        return sb.ToString();
-    }
-
-    private static string BuildWarriorsFooter(StatusHintBuildContext context)
-    {
-        var operation = MapFlags.GetSeason() switch
-        {
-            SeasonTypeId.Christmas => "SNOW DIVISION",
-            SeasonTypeId.April => "CANDY DIVISION",
-            SeasonTypeId.Halloween => "HALLOWEEN CANDY DIVISION",
-            _ => "DIVISION COMMAND",
-        };
-
-        var sb = new StringBuilder();
-        sb.Append("<color=")
-            .Append(context.Channel.Color)
-            .Append(">COMMAND:</color> ")
-            .Append(operation)
-            .AppendLine();
-
-        if (Warhead.IsInProgress)
-        {
-            sb.Append("<color=red>ALPHA WARHEAD:</color> T-")
-                .Append(Warhead.DetonationTimer.ToString("F0", CultureInfo.InvariantCulture))
-                .AppendLine("s");
-        }
-
-        return sb.ToString();
     }
 
     public static string BuildGeneratorText()

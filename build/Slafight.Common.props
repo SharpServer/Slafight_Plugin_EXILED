@@ -1,0 +1,129 @@
+<Project>
+    <!--
+        Slafight 本体と、本体を参照する外部プラグイン (samples など) で共有する設定です。
+        SCP:SL 15.0 (Public Beta / LabAPI 2.0 / EXILED 10.0.0-beta1) 単一系統向け。
+        参照解決後の補正は Slafight.Common.targets 側にあります。
+    -->
+    <PropertyGroup>
+        <SL_References Condition="'$(SL_References)' == '' And '$(SL_REFERENCES)' != ''">$(SL_REFERENCES)</SL_References>
+        <SLRefsRoot Condition="'$(SL_References)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'SL_References/mscorlib.dll'))</SLRefsRoot>
+        <SL_References Condition="'$(SL_References)' == '' And '$(SLRefsRoot)' != ''">$(SLRefsRoot)/SL_References</SL_References>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="ExMod.Exiled" Version="10.0.0-beta1" />
+        <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" ExcludeAssets="runtime" ReferenceOutputAssembly="false" Private="true" />
+        <PackageReference Include="Lib.Harmony" Version="2.4.3" />
+    </ItemGroup>
+
+    <!--
+        ExMod.Exiled 10.0.0-beta1 が Northwood.SCPSL-Publicized / LabApi / CommandSystem.Core /
+        NorthwoodLib / YamlDotNet / Exiled.* を提供するため、ここには含まれないゲーム・Unity・
+        サードパーティ参照のみを SL_References から明示参照する。
+    -->
+    <ItemGroup>
+        <Reference Include="Assembly-CSharp">
+            <HintPath>$(SL_References)\Assembly-CSharp.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Assembly-CSharp-firstpass">
+            <HintPath>$(SL_References)\Assembly-CSharp-firstpass.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="DigitalDust">
+            <HintPath>$(SL_References)\DigitalDust.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="LiteNetLib4Mirror">
+            <HintPath>$(SL_References)\LiteNetLib4Mirror.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Northwood.Versioning">
+            <HintPath>$(SL_References)\Northwood.Versioning.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Northwood.Snake">
+            <HintPath>$(SL_References)\Northwood.Snake.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Utf8Json">
+            <HintPath>$(SL_References)\Utf8Json.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Mirror" Publicize="true">
+            <HintPath>$(SL_References)\Mirror.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Mirror.Components" Publicize="true">
+            <HintPath>$(SL_References)\Mirror.Components.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Reference Include="System.IO.Compression" />
+        <Reference Include="ProjectMER">
+            <HintPath>$(SL_References)\ProjectMER.dll</HintPath>
+        </Reference>
+        <Reference Include="HintServiceMeow-Exiled">
+            <HintPath>$(SL_References)\HintServiceMeow-Exiled.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="SNAPI">
+            <HintPath>$(SL_References)\SNAPI-HSM.dll</HintPath>
+        </Reference>
+        <Reference Include="mscorlib">
+            <HintPath>$(SL_References)\mscorlib.dll</HintPath>
+        </Reference>
+        <!--
+            UnityEngine.AudioModule 等の Unity アセンブリは netstandard 2.1 を参照するため、
+            net48 標準の netstandard 2.0 ファサードのままだと CS1705 になる
+            （AudioClip.SetData/GetData の Span オーバーロード解決時に発生）。
+            サーバー実体と同じ Mono 版 netstandard 2.1 を明示参照して合わせる。
+        -->
+        <Reference Include="netstandard">
+            <HintPath>$(SL_References)\netstandard.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="Newtonsoft.Json">
+            <HintPath>$(SL_References)\Newtonsoft.Json.dll</HintPath>
+        </Reference>
+        <Reference Include="Pooling">
+            <HintPath>$(SL_References)\Pooling.dll</HintPath>
+        </Reference>
+        <Reference Include="Unity.TextMeshPro">
+            <HintPath>$(SL_References)\Unity.TextMeshPro.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine">
+            <HintPath>$(SL_References)\UnityEngine.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine.CoreModule">
+            <HintPath>$(SL_References)\UnityEngine.CoreModule.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine.PhysicsModule">
+            <HintPath>$(SL_References)\UnityEngine.PhysicsModule.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine.AnimationModule">
+            <HintPath>$(SL_References)\UnityEngine.AnimationModule.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine.AudioModule">
+            <HintPath>$(SL_References)\UnityEngine.AudioModule.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine.TextRenderingModule">
+            <HintPath>$(SL_References)\UnityEngine.TextRenderingModule.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="UnityEngine.UIElementsModule">
+            <HintPath>$(SL_References)\UnityEngine.UIElementsModule.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="System" />
+        <Reference Include="System.Core" />
+        <Reference Include="System.Data" />
+        <Reference Include="System.Net" />
+        <Reference Include="System.Net.Http" />
+        <Reference Include="System.Net.Http.WebRequest" />
+        <Reference Include="System.Numerics" />
+        <Reference Include="System.Xml" />
+    </ItemGroup>
+</Project>

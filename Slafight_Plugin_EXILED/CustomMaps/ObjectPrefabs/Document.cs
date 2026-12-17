@@ -3,13 +3,19 @@ using System.Collections.Generic;
 using System.Reflection;
 using Exiled.API.Features;
 using LabApi.Events.Arguments.PlayerEvents;
+using Slafight_Plugin_EXILED.API.Constants;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.CustomMaps.Features;
+using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using Player = Exiled.API.Features.Player;
 
 namespace Slafight_Plugin_EXILED.CustomMaps.ObjectPrefabs;
 
+/// <summary>
+/// インタラクトで文書本文を Hint 表示する ObjectPrefab。
+/// Option: SchematicName / ShowModel / InteractionDuration / DocumentType
+/// </summary>
 public class Document : ObjectPrefab
 {
     private const string SchematicNameOption = "SchematicName";
@@ -19,24 +25,19 @@ public class Document : ObjectPrefab
     private string _modelSchematicName = DefaultSchematicName;
     private bool _showModel = true;
     private float _interactionDuration = DefaultInteractionDuration;
+    private InteractableHandle? _interactable;
 
-    /// <summary>
-    /// このDocumentの種類。DocumentDictionaryから内容を引くときに使用。
-    /// </summary>
+    /// <summary>この Document の種類。DocumentDictionary から本文を引く際に使用します。</summary>
     public DocumentType DocumentType { get; set; } = DocumentType.Scp033;
 
-    /// <summary>
-    /// 表示に使うスキマティック名。保存/マーカー Option では SchematicName として扱う。
-    /// </summary>
+    /// <summary>表示に使うスキマティック名。保存/マーカー Option では SchematicName として扱います。</summary>
     public string ModelSchematicName
     {
         get => _modelSchematicName;
         set => SetModelSchematicName(value);
     }
 
-    /// <summary>
-    /// モデル(Schematic)を表示するかどうか。falseの場合、インタラクタブルのみスポーンする。
-    /// </summary>
+    /// <summary>モデル (Schematic) を表示するかどうか。false の場合はインタラクタブルのみ生成します。</summary>
     public bool ShowModel
     {
         get => _showModel;
@@ -50,16 +51,14 @@ public class Document : ObjectPrefab
         }
     }
 
-    /// <summary>
-    /// Documentを読み取るために必要な長押し時間。
-    /// </summary>
+    /// <summary>Document を読み取るための長押し時間 (秒)。</summary>
     public float InteractionDuration
     {
         get => _interactionDuration;
         set
         {
             float normalized = NormalizeInteractionDuration(value);
-            if (_interactionDuration == normalized)
+            if (Math.Abs(_interactionDuration - normalized) < 0.0001f)
                 return;
 
             _interactionDuration = normalized;
@@ -76,22 +75,40 @@ public class Document : ObjectPrefab
 
     protected override void OnSetup()
     {
-        AddInteractable(duration: _interactionDuration, scale: Vector3.one * 0.75f);
+        UnsubscribeInteractable();
+        _interactable = AddInteractable(duration: _interactionDuration, scale: Vector3.one * 0.75f);
+        _interactable.Interacted += OnDocumentInteracted;
     }
 
-    protected override void OnToyInteractedNearby(PlayerSearchedToyEventArgs? ev)
+    protected override void OnDestroy()
     {
-        if (ev?.Player == null)
+        UnsubscribeInteractable();
+        base.OnDestroy();
+    }
+
+    protected override void OnRoundRestarting()
+    {
+        UnsubscribeInteractable();
+        base.OnRoundRestarting();
+    }
+
+    private void OnDocumentInteracted(Player player, PlayerSearchedToyEventArgs ev)
+    {
+        if (player == null || !player.IsSafePlayer())
             return;
 
-        var player = Player.Get(ev.Player);
-        if (player == null || !player.IsConnected)
-            return;
-
-        var pos = Schematic?.Position ?? Position;
-        SpeakerApi.Play("PickItem0.ogg", "Vent", pos, true, null, false, 2.5f, 0f);
-
+        Vector3 pos = Schematic?.Position ?? Position;
+        SpeakerApi.Play(AudioPaths.Items.Pickup, $"document_{ObjectInstanceID}", pos, destroyOnEnd: true, isSpatial: false, maxDistance: 2.5f, minDistance: 0f);
         player.ShowHint(DocumentDictionary.Get(DocumentType), ServerSpecificUserSettings.GetDocumentHintDuration(player));
+    }
+
+    private void UnsubscribeInteractable()
+    {
+        if (_interactable == null)
+            return;
+
+        _interactable.Interacted -= OnDocumentInteracted;
+        _interactable = null;
     }
 
     public override Dictionary<string, string> CollectOptions()
@@ -164,27 +181,15 @@ public class Document : ObjectPrefab
         }
     }
 
-    private static bool IsSchematicNameOption(string key)
+    private static bool IsSchematicNameOption(string key) => NormalizeOptionKey(key) switch
     {
-        switch (NormalizeOptionKey(key))
-        {
-            case "schematic":
-            case "schematicname":
-            case "model":
-            case "modelschematic":
-            case "modelschematicname":
-                return true;
-            default:
-                return false;
-        }
-    }
+        "schematic" or "schematicname" or "model" or "modelschematic" or "modelschematicname" => true,
+        _ => false,
+    };
 
     private static string NormalizeOptionKey(string key)
         => (key ?? string.Empty).Replace("_", string.Empty).Replace("-", string.Empty).ToLowerInvariant();
 
     private static float NormalizeInteractionDuration(float value)
         => float.IsNaN(value) || float.IsInfinity(value) ? DefaultInteractionDuration : Math.Max(0f, value);
-
-    // 主な Option:
-    //   SchematicName=<schematic> / ShowModel=<bool> / InteractionDuration=<seconds> / DocumentType=<type>
 }

@@ -1,6 +1,5 @@
 using System;
 using System.Text;
-using System.Text.RegularExpressions;
 using UnityEngine;
 using Random = System.Random;
 
@@ -9,27 +8,41 @@ namespace Slafight_Plugin_EXILED.Extensions;
 public static class StringUtils
 {
     /// <summary>
-    /// stringがIsNullOrEmptyかを判定し、trueの場合はfallbackに指定されたstringが帰されます。
+    /// null または空なら <paramref name="fallback"/> を返します。
     /// </summary>
-    /// <param name="value">判定したいstring</param>
-    /// <param name="fallback">IsNullOrEmpty時にフォールバックするstring</param>
-    /// <returns></returns>
     public static string OrDefault(this string value, string fallback)
     {
         return string.IsNullOrEmpty(value) ? fallback : value;
     }
     
-    /// <summary>
-    /// UnityのRichTextタグ（例：color, size, bold, italicなど）を除去して、平らなテキストを返します。
-    /// </summary>
     public static string RemoveUnityRichTextTag(this string text)
     {
         if (string.IsNullOrEmpty(text))
             return text;
-        
-        // <...> 形式のタグを除去（ネストされていないことを仮定）
-        // UnityのRichTextタグは <tag> または <tag=value> 形式
-        return Regex.Replace(text, "<[^>]*>", "");
+
+        var result = new StringBuilder(text.Length);
+        bool inTag = false;
+
+        foreach (char c in text)
+        {
+            if (c == '<')
+            {
+                inTag = true;
+                continue;
+            }
+
+            if (inTag)
+            {
+                if (c == '>')
+                    inTag = false;
+
+                continue;
+            }
+
+            result.Append(c);
+        }
+
+        return result.ToString();
     }
     
     public static string InsertLineBreaks(string input, int maxCharsPerLine)

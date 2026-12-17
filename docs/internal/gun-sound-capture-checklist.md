@@ -1,25 +1,26 @@
 # 銃器サウンド差し替え: クリップ採取チェックシート
 
-作成日: 2026-07-30
+クリップの採取日: 2026-07-30（SCP:SL 14.2 系）。手順と書き方は 2026-12-18 に v2.0 の API へ合わせた。
 
 対象:
 
-- `Slafight_Plugin_EXILED.API.Features.CItemWeapon` の `OverrideSounds` 系
-- `Slafight_Plugin_EXILED.API.Features.GunSoundResolver`
-- `Slafight_Plugin_EXILED.API.Enums.GunSoundKind`
+- `CustomFirearm.GunSounds` / `CustomFirearm.LogGunSounds`（`API/Core/Features/CustomFirearm.cs`）
+- `GunSoundSelector` / `GunSoundOverride`（`API/Structs`）
+- `GunSoundKind` / `GunSoundClips`（`API/Enums`）
+- `GunSoundResolver`（`API/Features`）
 
 ## これは何
 
-`CItemWeapon` 派生で銃の音を差し替えるとき、**どの音を何で指定すればいいか**を実機 1 周で確定させるための手順書。
+`CustomFirearm` 派生で銃の音を差し替えるとき、**どの音を何で指定すればいいか**を決めるための手順書。
 
-指定手段は 4 つあり、評価順は次のとおり（先に当たったものが勝つ）:
+差し替えは `GunSounds` という 1 つの辞書に書く。キーは `GunSoundSelector` で、次の 4 通りの指定から暗黙変換される。複数当たったときは上が優先される。
 
-| 優先 | プロパティ | キー | 実機採取が必要か |
+| 優先 | キー | 書き方 | 実機採取が必要か |
 | --- | --- | --- | --- |
-| 1 | `OverrideSoundsByIndex` | `AudioIndex` | 必要 |
-| 2 | `OverrideSoundsByClip` | `AudioClip` 名 | 必要 |
-| 3 | `OverrideSounds` | `GunSoundKind` | **不要** |
-| 4 | `OverrideSoundsByChannel` | `MixerChannel` | **不要** |
+| 1 | `AudioIndex` | `GunSoundSelector.FromIndex(9)` | 必要 |
+| 2 | クリップ名 | `GunSoundClips.Crossvec.MagInsert`、または文字列 | 必要（採取済みの銃は `GunSoundClips` にある） |
+| 3 | `GunSoundKind` | `GunSoundKind.Gunshot` | **不要** |
+| 4 | `MixerChannel` | `MixerChannel.Weapons` | **不要** |
 
 **まず 3 と 4 で足りないか検討する。** `Gunshot` / `DryFire` / `Reload` / `Unload` / `Equip` はコードから判定しているので銃種を問わず動き、採取作業が要らない。1 と 2 が要るのは「リロード中の音を 1 つずつ別クリップに分けたい」といったケースだけ。
 
@@ -27,19 +28,19 @@
 
 ## 事前準備（1 回だけ）
 
-- [ ] 対象の `CItemWeapon` 派生に `protected override bool LogGunSoundClips => true;` を追加
-- [ ] `dotnet build .\Slafight_Plugin_EXILED.sln --configuration Release`
-- [ ] `%APPDATA%\EXILED\Plugins\7777\Slafight_Plugin_EXILED.dll` のタイムスタンプが更新されたか確認
+- [ ] 対象の `CustomFirearm` 派生に `protected override bool LogGunSounds => true;` を追加
+- [ ] `dotnet build ./Slafight_Plugin_EXILED.sln --configuration Release`
+- [ ] `EXILED/Plugins/7777/Slafight_Plugin_EXILED.dll` のタイムスタンプが更新されたか確認
 - [ ] サーバー再起動
-- [ ] コンソール or `%APPDATA%\EXILED\Logs` を開いておく
+- [ ] コンソール or サーバーログ を開いておく
 
-> `LogGunSoundClips` を true にするだけでイベント購読が有効になる。差し替え定義がまだ 0 件でも動く。
+> `LogGunSounds` を true にするだけでイベント購読が有効になる。差し替え定義がまだ 0 件でも動く。
 
 ---
 
 ## 採取手順（銃 1 丁あたり）
 
-**必ずカスタムアイテム本体を持って行う。** バニラ銃を撃っても `Check(ev.Item)` で弾かれてログには出ない。
+**必ずカスタムアイテム本体を持って行う。** バニラ銃はカスタムアイテムとして追跡されないので、撃ってもログには出ない。
 
 - [ ] 対象アイテムを自分に付与する
 - [ ] **持ち替える** → 抜き出し音が鳴った時点で全件ダンプが出る（`ItemType` ごとに 1 回だけ）
@@ -56,7 +57,7 @@
 持ち替えた瞬間に 1 度だけ出る。**これが本命**で、この銃に登録されている全クリップが並ぶ。
 
 ```
-[GunProject90] GunCrossvec registered clips (16):
+[GunP90] GunCrossvec registered clips (16):
   [0] DRYFIRE (DryFire)
   [1] CrossvecFire (Gunshot)
   [2] CrossvecSilenced (Gunshot)
@@ -64,22 +65,22 @@
   [9] CrossvecMagInsert
 ```
 
-- `(...)` 付き = `GunSoundKind` で判定できる音。**採取不要**、`OverrideSounds` で指定できる
-- `(...)` 無し = アニメーションイベント由来。`OverrideSoundsByClip` にこの名前をそのまま書く
+- `(...)` 付き = `GunSoundKind` で判定できる音。**採取不要**で、`GunSoundKind` をキーにできる
+- `(...)` 無し = アニメーションイベント由来。この名前をそのままキーに書く
 
 ### 個別イベント行の見かた
 
 音が鳴るたびに 1 行出る。
 
 ```
-[GunProject90] gun sound: index=9 clip='CrossvecMagInsert' kind=Reload channel=DefaultSfx range=12
+[GunP90] gun sound: index=9 clip='CrossvecMagInsert' kind=Reload channel=DefaultSfx range=12
 ```
 
 | 項目 | 読み方 |
 | --- | --- |
-| `index` | `OverrideSoundsByIndex` のキー |
-| `clip` | `OverrideSoundsByClip` のキー（そのままコピー） |
-| `kind` | `OverrideSounds` のキー。`<none>` ならクリップ名か index で指定するしかない |
+| `index` | `GunSoundSelector.FromIndex(...)` のキー |
+| `clip` | クリップ名のキー（そのままコピー） |
+| `kind` | `GunSoundKind` のキー。`<none>` ならクリップ名か index で指定するしかない |
 | `channel` | `Weapons`=発砲音 / `DefaultSfx`=機構音全般 / `NoDucking`=Disruptor のアクション音 |
 | `range` | 判別にはあまり使えない（実測値: 1 / 5 / 12 / 15 と発砲音の 21〜144）。`channel` を見る方が確実 |
 
@@ -89,7 +90,7 @@
 
 銃ごとにコピーして使う。
 
-### `<ItemType>` / `<CItem クラス名>`
+### `<ItemType>` / `<CustomFirearm のクラス名>`
 
 採取日:
 
@@ -103,31 +104,26 @@
 
 ## 実装への落とし込み
 
-採取が済んだら `LogGunSoundClips` を消して、対応する定義を書く。
+採取が済んだら `LogGunSounds` を消して、`GunSounds` に定義を書く。実例は `CustomItems/Weapons/GunP90.cs` と `GunSuppressiver.cs`。
 
 ```csharp
-// kind が付いた音 → 採取不要でこう書ける
-protected override IReadOnlyDictionary<GunSoundKind, GunSoundOverride> OverrideSounds
-    => new Dictionary<GunSoundKind, GunSoundOverride>
+protected override IReadOnlyDictionary<GunSoundSelector, GunSoundOverride> GunSounds =>
+    new Dictionary<GunSoundSelector, GunSoundOverride>
     {
-        [GunSoundKind.Gunshot] = "MyGun_Fire.ogg",
-        [GunSoundKind.DryFire] = "MyGun_NoAmmo.ogg",
-        [GunSoundKind.Reload]  = GunSoundOverride.Silent,   // リロード音を全部消す
-    };
+        // kind が付いた音は採取不要
+        [GunSoundKind.Gunshot] = "Weapons/MyGun/fire.ogg",
+        [GunSoundKind.DryFire] = "Weapons/MyGun/dry_fire.ogg",
+        [GunSoundKind.Reload] = GunSoundOverride.Silent, // リロード音を全部消す
 
-// kind=<none> の音だけクリップ名で個別指定
-protected override IReadOnlyDictionary<string, GunSoundOverride> OverrideSoundsByClip
-    => new Dictionary<string, GunSoundOverride>
-    {
-        ["CrossvecMagRemove"] = "MyGun_MagOut.ogg",
-        ["CrossvecMagInsert"] = new("MyGun_MagIn.ogg", Volume: 0.7f, Voices: 1),
+        // kind=<none> の音や、1 つだけ変えたい音はクリップ名で指定
+        [GunSoundClips.Crossvec.Silenced] = "Weapons/MyGun/silenced.ogg",
     };
 ```
 
-- 値は `string` から暗黙変換されるので、ファイル名だけならそのまま書ける
-- `Range` / `Volume` / `IsSpatial` / `Voices` / `MinInterval` は省略すると `OverrideAudioRange` などのアイテム既定値を使う
-- 音声ファイルは `AudioReferences` 設定のディレクトリ配下に置く
-- [ ] 書いたら `LogGunSoundClips` を消す
+- 値は `string` から暗黙変換されるので、ServerContents 基準のパスだけならそのまま書ける。使い回すパスは `AudioPaths.Weapons` に定数を足す
+- `Range` / `Volume` / `IsSpatial` / `Voices` / `MinInterval` は省略できる（既定値は `GunSoundOverride` にある）
+- 音声ファイルは ServerContents（設定 `audio_references` のディレクトリ）の `Weapons/` 配下に置く
+- [ ] 書いたら `LogGunSounds` を消す
 - [ ] リビルドして実機で鳴ることを確認
 
 ---
@@ -136,9 +132,9 @@ protected override IReadOnlyDictionary<string, GunSoundOverride> OverrideSoundsB
 
 ### `GunSoundKind.Reload` は 1 回のリロードで複数回鳴る
 
-`Reload` は「リロード中に鳴った音すべて」にマッチする。マガジン排出・挿入・ボルトで 3〜4 回鳴るので、`[GunSoundKind.Reload] = "reload.ogg"` と書くとその回数だけ再生される。重複抑制（既定 0.04 秒）は秒単位で離れた音には効かない。
+`Reload` は「リロード中に鳴った音すべて」にマッチする。マガジン排出・挿入・ボルトで 3〜4 回鳴るので、`[GunSoundKind.Reload] = "Weapons/MyGun/reload.ogg"` と書くとその回数だけ再生される。重複抑制（既定 0.04 秒）は秒単位で離れた音には効かない。
 
-リロード全体に 1 本の音を流したいなら `Reload` を `Silent` にした上で、`OnReloading` から `SpeakerApi.Play` を呼ぶ。
+リロード全体に 1 本の音を流したいなら `Reload` を `Silent` にした上で、`OnReloadStarting` から `SpeakerApi.Play` を呼ぶ。
 
 ### 名前付きクリップ判定が状態判定より優先される
 
@@ -167,16 +163,16 @@ AssetRipper 出力の `ExportedProject/Assets/AudioClip` にファイル名が�
 
 ### `AudioIndex` はアセット依存
 
-`AudioIndex` は `AudioModule._registeredClips` への挿入順で決まり、その順序は銃器プレハブの `AllSubcomponents`（`[SerializeField]`）と `_eventClips` の並びで決まる。**ゲーム更新で黙って変わりうる。** `OverrideSoundsByIndex` は最後の手段とし、可能なら `OverrideSounds`（Kind）か `OverrideSoundsByClip` を使う。
+`AudioIndex` は `AudioModule._registeredClips` への挿入順で決まり、その順序は銃器プレハブの `AllSubcomponents`（`[SerializeField]`）と `_eventClips` の並びで決まる。**ゲーム更新で黙って変わりうる。** `AudioIndex` での指定は最後の手段とし、可能なら `GunSoundKind` かクリップ名を使う。
 
 ---
 
 ## 採取済み: 全銃器のクリップ一覧
 
-採取日: 2026-07-30 / 採取に使ったもの: `GunSoundTestbench`
+採取日: 2026-07-30。SCP:SL 15.0 では採取し直していないので、鳴らない音があればダンプを取り直すこと。同じ一覧が `GunSoundClips` に定数としてある。
 
-`(...)` 付きは `GunSoundKind` で判定できたもの。**採取不要で `OverrideSounds` から指定できる。**
-無印はアニメーションイベント由来で、`OverrideSoundsByClip` か `OverrideSoundsByIndex` が必要。
+`(...)` 付きは `GunSoundKind` で判定できたもの。**採取不要で `GunSoundKind` から指定できる。**
+無印はアニメーションイベント由来で、クリップ名か `AudioIndex` での指定が必要。
 
 ### GunCOM15 (13)
 
@@ -360,7 +356,7 @@ AssetRipper 出力の `ExportedProject/Assets/AudioClip` にファイル名が�
 | `Unload Bullet` | COM18 / Crossvec / AK / FRMG0 |
 | `ADS up` / `ADS down` | FSP9 / AK |
 
-`OverrideSoundsByClip` は `Check(ev.Item)` でその CItem のアイテムに限定されるため実害はないが、
+差し替えはそのカスタム銃だけに効くため実害はないが、
 **「クリップ名から銃を判定する」ことはできない**。dry fire を狙うなら必ず `GunSoundKind.DryFire` を使う。
 
 ### `Equip` は「抜き出し中に鳴った音すべて」
@@ -372,7 +368,7 @@ AssetRipper 出力の `ExportedProject/Assets/AudioClip` にファイル名が�
 - Logicer: `Log Handling Reload Start`
 
 同じ `Shotgun PumpIn` でも、**戦闘中のポンプ操作は `kind=<none>`** になる。同じクリップが状況で
-分類を変えるので、抜き出し音を 1 つだけ狙うなら `OverrideSoundsByClip` を使うこと。
+分類を変えるので、抜き出し音を 1 つだけ狙うならクリップ名で指定すること。
 
 ### 発砲音の `range` は銃ごとに違う
 

@@ -110,9 +110,7 @@ public sealed class SnakeImageOptions
     public bool StopOnSnakeInput { get; set; } = true;
 
     /// <summary>
-    /// Replaces the owning client's locally controlled Snake session with a
-    /// server-controlled session before sending the first frame. This is needed
-    /// when the owner must see server-authored full-resync messages.
+    /// 最初のフレーム送信前に、持ち主のローカル Snake セッションをサーバー制御のものへ置き換えるか。
     /// </summary>
     public bool TakeOverOwnerSession { get; set; }
 
@@ -416,7 +414,7 @@ public sealed class SnakeImagePlayback : IDisposable
                 return;
 
             var segments = currentContext.Segments?.Count >= 2
-                ? new List<Vector2Int>(currentContext.Segments)
+                ? [.. currentContext.Segments]
                 : SnakeImageApi.CreateDefaultSnakeSegments();
 
             _keycard.ServerSendMessage(
@@ -442,7 +440,7 @@ public static class SnakeImageApi
     private static bool _eventsRegistered;
 
     public static IReadOnlyCollection<SnakeImagePlayback> Active =>
-        ActivePlaybacks.Values.ToArray();
+        [.. ActivePlaybacks.Values];
 
     internal static void RegisterEvents()
     {
@@ -636,7 +634,7 @@ public static class SnakeImageApi
             IReadOnlyList<Vector2Int> rendered =
                 options.CustomRenderer.Render(context) ??
                 throw new InvalidOperationException("The custom Snake frame renderer returned null.");
-            return EnsureRenderableSegments(new List<Vector2Int>(rendered));
+            return EnsureRenderableSegments([.. rendered]);
         }
 
         var mask = new bool[options.Height, options.Width];
@@ -896,5 +894,27 @@ public static class SnakeImageApi
         }
 
         return keycard;
+    }
+}
+
+/// <summary>
+/// <see cref="SnakeImageApi"/> の起動と停止を受け持ちます。
+/// </summary>
+public sealed class SnakeImageApiLifecycle : Slafight_Plugin_EXILED.API.Core.Features.EventHandlerBase
+{
+    /// <inheritdoc />
+    public override void RegisterEvents()
+    {
+        SnakeImageApi.RegisterEvents();
+
+        base.RegisterEvents();
+    }
+
+    /// <inheritdoc />
+    public override void UnregisterEvents()
+    {
+        SnakeImageApi.UnregisterEvents();
+
+        base.UnregisterEvents();
     }
 }

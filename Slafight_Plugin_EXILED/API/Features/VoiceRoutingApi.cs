@@ -4,7 +4,7 @@ using System.Linq;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
 using PlayerRoles.Voice;
-using Slafight_Plugin_EXILED.API.Enums;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using VoiceChat;
@@ -42,11 +42,7 @@ public sealed class VoiceRouteContext
     public VoiceChatChannel NativeChannel { get; private set; }
 
     /// <summary>
-    /// Rebinds this context to another sender/receiver pair.
-    /// The router reuses a single instance per voice event because a context is allocated once
-    /// per receiver per voice packet, which is the hottest allocation site in the plugin.
-    /// A context is therefore only valid for the duration of the evaluator call that receives it;
-    /// route evaluators must read what they need and return instead of storing the instance.
+    /// 送り手・受け手の組を差し替えます。Context は使い回すので、評価関数の外で保持しないこと。
     /// </summary>
     internal void Set(
         Player sender,
@@ -202,15 +198,12 @@ public sealed class VoiceRouteRule
     }
 
     /// <summary>
-    /// Convenience rule for the common [CTeam.a, CTeam.b] -> [CTeam.x] case.
-    /// Use the constructor directly when role state, distance, permissions, or other context is needed.
-    /// For example: BetweenTeams("allies", [CTeam.SCPs, CTeam.SerpentsHand],
-    /// [CTeam.SCPs, CTeam.SerpentsHand], VoiceRouteDecision.Direct()).
+    /// チーム間の経路を作る簡易ルールです。役職状態や距離が要るならコンストラクタを使ってください。
     /// </summary>
     public static VoiceRouteRule BetweenTeams(
         string id,
-        IEnumerable<CTeam> senderTeams,
-        IEnumerable<CTeam> receiverTeams,
+        IEnumerable<CustomTeam> senderTeams,
+        IEnumerable<CustomTeam> receiverTeams,
         VoiceRouteDecision decision,
         Predicate<VoiceRouteContext> condition = null,
         int priority = 0,
@@ -221,8 +214,8 @@ public sealed class VoiceRouteRule
         if (receiverTeams == null)
             throw new ArgumentNullException(nameof(receiverTeams));
 
-        var senderSet = new HashSet<CTeam>(senderTeams);
-        var receiverSet = new HashSet<CTeam>(receiverTeams);
+        var senderSet = new HashSet<CustomTeam>(senderTeams);
+        var receiverSet = new HashSet<CustomTeam>(receiverTeams);
 
         return new VoiceRouteRule(
             id,
@@ -231,8 +224,8 @@ public sealed class VoiceRouteRule
                 if (!includeSender && context.Sender.Id == context.Receiver.Id)
                     return null;
 
-                return senderSet.Contains(context.Sender.GetTeam()) &&
-                       receiverSet.Contains(context.Receiver.GetTeam()) &&
+                return senderSet.Contains(CustomTeam.Of(context.Sender)) &&
+                       receiverSet.Contains(CustomTeam.Of(context.Receiver)) &&
                        (condition == null || condition(context))
                     ? decision
                     : null;
@@ -251,19 +244,19 @@ public static class VoiceRoutingApi
         new(StringComparer.OrdinalIgnoreCase);
 
     // 音声パケット1つにつき「受信者数 x 2」回 Resolve が走るため、
-    // 並び替え・バッチ用の器・Context は毎回作らずここで使い回す。
+    // 並び替え結果・バッチ用の器・Context は毎回作らずここで使い回す。
     private static readonly RegisteredRule[] EmptyRules = [];
     private static readonly Dictionary<string, DeliveryBatch> BatchScratch =
         new(StringComparer.OrdinalIgnoreCase);
     private static readonly List<DeliveryBatch> BatchPool = [];
     private static readonly VoiceRouteContext ContextScratch = new();
 
-    private static RegisteredRule[]? _orderedRules;
+    private static RegisteredRule[] _orderedRules;
     private static long _registrationSequence;
     private static bool _registered;
 
     public static IReadOnlyCollection<VoiceRouteRule> RegisteredRules
-        => OrderedRules().Select(entry => entry.Rule).ToArray();
+        => [.. OrderedRules().Select(entry => entry.Rule)];
 
     public static void RegisterEvents()
     {
@@ -318,7 +311,7 @@ public static class VoiceRoutingApi
             args.VoiceMessage.Data == null || args.VoiceMessage.DataLength <= 0)
             return;
 
-        // 送信者に効くルートが1つも無いなら、全 hub 走査ごと省く。
+        // 送り手に効く経路が1つも無いなら、全 hub 走査ごと省く。
         // これを通らない限り毎パケット「受信者数」回の評価が走る。
         if (!HasAnyRoute(args.Player))
             return;
@@ -332,7 +325,7 @@ public static class VoiceRoutingApi
 
         foreach (var hub in ReferenceHub.AllHubs)
         {
-            if (hub?.connectionToClient == null)
+            if (!NetGuards.IsReadyClient(hub))
                 continue;
 
             var receiver = Player.Get(hub);
@@ -422,15 +415,15 @@ public static class VoiceRoutingApi
             args.IsAllowed = false;
     }
 
-    /// <summary>Cheap gate so a packet from a sender nothing routes for never touches the hub list.</summary>
+    /// <summary>
+    /// 何も経路が無い送り手のパケットで hub 一覧に触れないための、安い門番です。
+    /// </summary>
     private static bool HasAnyRoute(Player sender)
     {
         if (Rules.Count > 0)
             return true;
 
-        return !string.IsNullOrEmpty(sender.UniqueRole) &&
-               CRole.TryGetByUniqueRole(sender.UniqueRole, out var role) &&
-               role is { Voice.Routes.Count: > 0 };
+        return CustomRole.Of(sender) is { Voice.Routes.Count: > 0 };
     }
 
     private static DeliveryBatch RentBatch(VoiceRouteDecision decision)
@@ -462,11 +455,14 @@ public static class VoiceRoutingApi
         batches.Clear();
     }
 
+    /// <summary>
+    /// 送り手の役職が持つ経路を先に見て、次に登録済みのルールを見ます。
+    /// 最初に決まったものを返します。
+    /// </summary>
     private static VoiceRouteDecision? Resolve(VoiceRouteContext context)
     {
-        if (!string.IsNullOrEmpty(context.Sender.UniqueRole) &&
-            CRole.TryGetByUniqueRole(context.Sender.UniqueRole, out var role) &&
-            role != null)
+        // 役職が自分で名乗る経路が最優先。
+        if (CustomRole.Of(context.Sender) is { } role)
         {
             foreach (var route in role.Voice.Routes)
             {
@@ -478,7 +474,7 @@ public static class VoiceRoutingApi
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"[VoiceRouting] CRole route failed for '{role.UniqueRoleName}': {ex}");
+                    Log.Error($"[VoiceRouting] Role route failed for '{role.Name}': {ex}");
                 }
             }
         }
@@ -501,9 +497,7 @@ public static class VoiceRoutingApi
     }
 
     /// <summary>
-    /// Rules in evaluation order. The sort result is cached because Resolve runs once per
-    /// receiver per voice packet; sorting there burned a full LINQ pipeline every time.
-    /// Register / Unregister / ClearRules invalidate the cache.
+    /// 評価順に並べたルールのキャッシュ。Register / Unregister / ClearRules で破棄される。
     /// </summary>
     private static RegisteredRule[] OrderedRules()
     {
@@ -513,10 +507,12 @@ public static class VoiceRoutingApi
         if (Rules.Count == 0)
             return _orderedRules = EmptyRules;
 
-        return _orderedRules = Rules.Values
-            .OrderByDescending(entry => entry.Rule.Priority)
-            .ThenByDescending(entry => entry.Sequence)
-            .ToArray();
+        return _orderedRules =
+        [
+            .. Rules.Values
+                .OrderByDescending(entry => entry.Rule.Priority)
+                .ThenByDescending(entry => entry.Sequence)
+        ];
     }
 
     private static bool IsUsable(Player player)
@@ -553,5 +549,27 @@ public static class VoiceRoutingApi
             Decision = decision;
             Targets.Clear();
         }
+    }
+}
+
+/// <summary>
+/// <see cref="VoiceRoutingApi"/> の起動と停止を受け持ちます。
+/// </summary>
+public sealed class VoiceRoutingApiLifecycle : EventHandlerBase
+{
+    /// <inheritdoc />
+    public override void RegisterEvents()
+    {
+        VoiceRoutingApi.RegisterEvents();
+
+        base.RegisterEvents();
+    }
+
+    /// <inheritdoc />
+    public override void UnregisterEvents()
+    {
+        VoiceRoutingApi.UnregisterEvents();
+
+        base.UnregisterEvents();
     }
 }

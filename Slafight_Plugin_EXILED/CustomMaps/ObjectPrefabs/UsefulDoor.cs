@@ -1,588 +1,422 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using Exiled.API.Enums;
+using AdminToys;
 using Exiled.API.Features;
+using Interactables.Interobjects.DoorUtils;
 using LabApi.Events.Arguments.PlayerEvents;
+using MEC;
 using ProjectMER.Features.Objects;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.API.Interface;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
-using Player = Exiled.API.Features.Player;
 
 namespace Slafight_Plugin_EXILED.CustomMaps.ObjectPrefabs;
 
-/// <summary>
-/// A configurable, permission-aware schematic door. Direct interactions and
-/// button dispatches both enter <see cref="TryInteract(UDoorInteractionContext)"/>.
-/// </summary>
-public class UsefulDoor : ObjectPrefab
+/// <summary>Behavior bound to an authored block; never owns the surrounding schematic.</summary>
+public abstract class UsefulDoorObject : ObjectPrefab, IObjectPrefabMarkerReceiver, IDoorPermissionRequester
 {
-    public const string CentralSchematicName = "UsefulDoor";
-    public const string InteractableKey = "Interactable";
-    private static readonly Vector3 InteractableLocalOffset = Vector3.up * 0.75f;
-    private static readonly Vector3 InteractableBaseScale = Vector3.one + Vector3.up * 2f - new Vector3(-0.8f, 0f, -0.8f);
-    private static readonly Vector3 HiddenModelOffset = Vector3.down * 2000f;
+    protected SchematicObjectPrefabObject? Marker;
+    private InteractableHandle? interaction;
 
-    private bool _isOpen;
-    private bool _isSetup;
-    private int _buttonStateRevision;
-    private InteractableHandle? _interactable;
-    private InteractableHandle? _fallbackInteractable;
-    private SpeakerApi.Playback _idlePlayback;
+    public int AuthoringId { get; set; }
+    public Vector3 InteractionCenter { get; set; }
+    public Vector3 InteractionSize { get; set; } = Vector3.one;
+    public float InteractionDuration { get; set; }
+    public bool InteractionEnabled { get; set; } = true;
+    public string HintDisplayName { get; set; } = string.Empty;
+    public bool IsLocked { get; set; }
+    public DoorPermissionFlags RequiredPermissions { get; set; }
+    public bool RequireAll { get; set; } = true;
+    public string AccessDeniedMessage { get; set; } = string.Empty;
+    public string SecretCode { get; set; } = string.Empty;
+    public override bool IsSaveable { get; set; } = false;
+    protected override float SetupDelay => 0f;
 
-    protected override string SchematicName => CentralSchematicName;
-
-    /// <summary>Logical <see cref="UDoorType"/> resolved from this door's Tag, or null if it isn't one.</summary>
-    public UDoorType? Type => UDoor.GetType(Tag);
-
-    public UDoorModelType ModelType
-    {
-        get;
-        set
-        {
-            bool changed = field != value;
-            field = value;
-            if (UseModelTypeDefaults)
-                ApplyDefaultsForModelType();
-
-            if (!changed)
-                return;
-
-            ApplyModelVisibility();
-            if (_isSetup)
-                ApplyVisualState(_isOpen, playAction: false);
-        }
-    } = UDoorModelType.Alpha;
-
-    /// <summary>When enabled, changing ModelType applies that type's animation/audio defaults.</summary>
-    public bool UseModelTypeDefaults { get; set; } = true;
-
-    /// <summary>Exact ObjectPrefabSchematicInfo key used when ModelType is Custom.</summary>
-    public string CustomModelKey
-    {
-        get;
-        set
-        {
-            string normalized = value?.Trim() ?? string.Empty;
-            if (string.Equals(field, normalized, StringComparison.Ordinal))
-                return;
-
-            if (IsReservedModelKey(normalized))
-                throw new ArgumentException($"'{normalized}' is reserved by the UsefulDoor central schematic.",
-                    nameof(value));
-
-            if (_isSetup && !string.IsNullOrWhiteSpace(field))
-                SetBlockSpawned(field, false, HiddenModelOffset);
-
-            field = normalized;
-            ApplyModelVisibility();
-        }
-    } = string.Empty;
-
-    public KeycardPermissions KeycardPermissions { get; set; } = KeycardPermissions.None;
-    public bool RequireAllPermissions { get; set; } = true;
-    public bool CanClose { get; set; }
-    public bool OneWay
-    {
-        get => !CanClose;
-        set => CanClose = !value;
-    }
-
-    public bool Enabled
-    {
-        get;
-        set
-        {
-            field = value;
-            UpdateInteractable();
-        }
-    } = true;
-
-    public bool Locked
-    {
-        get;
-        set
-        {
-            if (field == value)
-                return;
-
-            field = value;
-            UpdateInteractable();
-            if (_isSetup)
-                PublishLinkedButtonState(field ? UDoorButtonState.Locked : GetStableButtonState());
-        }
-    }
-
-    public UDoorActionPolicy ActionPolicy { get; set; } = UDoorActionPolicy.Toggle;
-    public UDoorActionPolicy Action
-    {
-        get => ActionPolicy;
-        set => ActionPolicy = value;
-    }
-
-    public bool IsOpen
-    {
-        get => _isOpen;
-        set
-        {
-            if (_isOpen == value)
-                return;
-
-            _isOpen = value;
-            if (_isSetup)
-                ApplyVisualState(value, playAction: true);
-        }
-    }
-
-    /// <summary>Maximum successful state changes. Zero or less means unlimited.</summary>
-    public int MaxSuccessfulInteractions { get; set; }
-
-    /// <summary>Runtime-only successful interaction count.</summary>
-    public int SuccessfulInteractionCount { get; private set; }
-
-    /// <summary>Open/Close animation is running and further interactions are ignored.</summary>
-    public bool IsTransitioning { get; private set; }
-
-    public string ClosedIdleAnimation { get; set; } = "idle";
-    public string OpenAnimation { get; set; } = "opening";
-    public string OpenIdleAnimation { get; set; } = "open";
-    public string CloseAnimation { get; set; } = "closing";
-
-    public string OpenAudio { get; set; } = "DoorOpen2.ogg";
-    public string CloseAudio { get; set; } = "DoorClose2.ogg";
-    public string FailAudio { get; set; } = string.Empty;
-    public string IdleAudio { get; set; } = string.Empty;
-    public string OpenSound
-    {
-        get => OpenAudio;
-        set => OpenAudio = value;
-    }
-    public string CloseSound
-    {
-        get => CloseAudio;
-        set => CloseAudio = value;
-    }
-    public string IdleLoopAudio
-    {
-        get => IdleAudio;
-        set => IdleAudio = value;
-    }
-
-    public bool AudioSpatial { get; set; } = true;
-    public float AudioVolume { get; set; } = 1f;
-    public float AudioMaxDistance { get; set; } = 10f;
-    public float AudioMinDistance { get; set; } = 1f;
-    /// <summary>対象Animatorを取得できない場合に使用する遷移時間。</summary>
-    public float ButtonStateTransitionDuration { get; set; } = 1f;
-
-    /// <summary>
-    /// Applies the complete Alpha profile first, then overlays settings defined by the current model type.
-    /// </summary>
-    public void ApplyDefaultsForModelType()
-    {
-        ApplyAlphaDefaults();
-
-        switch (ModelType)
-        {
-            case UDoorModelType.Alpha:
-                break;
-            case UDoorModelType.Gate:
-                OpenAudio = "BigDoorOpen.ogg";
-                CloseAudio = "BigDoorClose.ogg";
-                break;
-            case UDoorModelType.Custom:
-                break;
-            default:
-                Log.Warn($"[UsefulDoor] No model-specific default overlay is defined for '{ModelType}'; Alpha defaults are used.");
-                break;
-        }
-    }
-
-    private void ApplyAlphaDefaults()
-    {
-        ClosedIdleAnimation = "idle";
-        OpenAnimation = "opening";
-        OpenIdleAnimation = "open";
-        CloseAnimation = "closing";
-        OpenAudio = "DoorOpen2.ogg";
-        CloseAudio = "DoorClose2.ogg";
-        FailAudio = string.Empty;
-        IdleAudio = string.Empty;
-        AudioSpatial = true;
-        AudioVolume = 1f;
-        AudioMaxDistance = 10f;
-        AudioMinDistance = 0.1f;
-        ButtonStateTransitionDuration = 1f;
-    }
-
-    public override void ApplyOptions(Dictionary<string, string> options)
-    {
-        if (options == null || options.Count == 0)
-            return;
-
-        var remaining = new Dictionary<string, string>(options, StringComparer.OrdinalIgnoreCase);
-        if (remaining.Remove(nameof(UseModelTypeDefaults), out string useDefaultsRaw) &&
-            TryDeserializeOptionValue(useDefaultsRaw, typeof(bool), out object useDefaultsValue))
-        {
-            UseModelTypeDefaults = (bool)useDefaultsValue;
-        }
-
-        if (remaining.Remove(nameof(ModelType), out string modelTypeRaw) &&
-            TryDeserializeOptionValue(modelTypeRaw, typeof(UDoorModelType), out object modelTypeValue))
-        {
-            ModelType = (UDoorModelType)modelTypeValue;
-        }
-
-        base.ApplyOptions(remaining);
-
-        if (_isSetup)
-            ApplyVisualState(_isOpen, playAction: false);
-    }
+    public void BindMarker(SchematicObjectPrefabObject marker) => Marker = marker;
+    public Transform? MarkerTransform => Marker != null ? Marker.transform : null;
+    internal bool IsInSchematic(SchematicObject? schematic)
+        => Marker != null && schematic != null && ReferenceEquals(Marker.Schematic, schematic);
+    public override bool FollowMarkerTransform => false;
 
     protected override void OnSetup()
     {
-        _isSetup = true;
-        SetupInteractable();
-        ApplyModelVisibility();
-        ApplyVisualState(_isOpen, playAction: false);
+        if (Marker == null || !InteractionEnabled)
+            return;
+        interaction = AddInteractable(duration: InteractionDuration, offset: InteractionCenter, scale: InteractionSize);
+        InteractableHintMetadata.SetDisplayName(interaction.Toy.Base, HintDisplayName);
+        interaction.Interacting += OnInteracting;
+        interaction.Interacted += OnInteracted;
+        SyncManagedObjects();
     }
 
-    /// <summary>Attempts an interaction using the door's configured action policy.</summary>
-    public UDoorInteractionResult TryInteract(Player? player = null, UDoorInteractionSource source = UDoorInteractionSource.Direct)
-        => TryInteract(new UDoorInteractionContext(this, player, source));
-
-    /// <summary>Attempts an interaction using a mutable interaction context.</summary>
-    public UDoorInteractionResult TryInteract(UDoorInteractionContext context)
+    private void OnInteracting(Player player, PlayerSearchingToyEventArgs ev)
     {
-        if (context == null || !ReferenceEquals(context.Door, this))
-            return UDoorInteractionResult.InvalidContext;
+        if (ev.IsAllowed && !CanPlayerInteract(player))
+            ev.IsAllowed = false;
+    }
 
-        context.Result = UDoorInteractionResult.NoChange;
-        bool beforeRaised = UDoor.RaiseBefore(context);
-        if (!beforeRaised)
-            return Finish(context, UDoorInteractionResult.Cancelled);
+    private void OnInteracted(Player player, PlayerSearchedToyEventArgs ev)
+    {
+        if (CanPlayerInteract(player))
+            Interact(player);
+    }
 
-        if (!Enabled)
-            return Finish(context, UDoorInteractionResult.Disabled);
-        if (Locked)
-            return Finish(context, UDoorInteractionResult.Locked);
-        if (IsTransitioning)
-            return Finish(context, UDoorInteractionResult.Transitioning);
-        if (MaxSuccessfulInteractions > 0 && SuccessfulInteractionCount >= MaxSuccessfulInteractions)
-            return Finish(context, UDoorInteractionResult.LimitReached);
+    private bool CanPlayerInteract(Player player)
+    {
+        if (!player.IsSafePlayer() || Marker == null)
+            return false;
 
-        UDoorAction action = ResolveAction(context.RequestedAction);
-        if (action != UDoorAction.Open && action != UDoorAction.Close)
-            return Finish(context, UDoorInteractionResult.Failed);
-        if (action == UDoorAction.Open && IsOpen)
-            return Finish(context, UDoorInteractionResult.AlreadyOpen);
-        if (action == UDoorAction.Close && !IsOpen)
-            return Finish(context, UDoorInteractionResult.AlreadyClosed);
-        if (action == UDoorAction.Close && !CanClose)
-            return Finish(context, UDoorInteractionResult.OneWay);
-
-        if (action == UDoorAction.Open && KeycardPermissions != KeycardPermissions.None &&
-            (context.Player == null || !context.Player.HasPermission(KeycardPermissions, RequireAllPermissions)))
+        if (AccessDenial(player) is { } reason)
         {
-            context.Player?.PlayKeycardInteractSound(false);
-            return Finish(context, UDoorInteractionResult.PermissionDenied);
+            DoorAccessManager.Show(player, this, reason);
+            return false;
         }
 
-        context.Player?.PlayKeycardInteractSound(true);
-        bool nextOpen = action == UDoorAction.Open;
-        _isOpen = nextOpen;
-        SuccessfulInteractionCount++;
-        ApplyVisualState(nextOpen, playAction: true);
-        return Finish(context, UDoorInteractionResult.Success);
+        return CanInteract;
     }
 
-    private UDoorAction ResolveAction(UDoorAction requested)
+    internal DoorAccessDenialReason? AccessDenial(Player player)
     {
-        if (requested != UDoorAction.Toggle)
-            return requested;
+        if (IsLocked)
+            return DoorAccessDenialReason.Locked;
 
-        return ActionPolicy switch
-        {
-            UDoorActionPolicy.Open => UDoorAction.Open,
-            UDoorActionPolicy.Close => UDoorAction.Close,
-            _ => IsOpen ? UDoorAction.Close : UDoorAction.Open,
-        };
+        if (RequiredPermissions != DoorPermissionFlags.None &&
+            !PermissionsPolicy.CheckPermissions(DoorAccessManager.AvailablePermissions(player.ReferenceHub, this)))
+            return DoorAccessDenialReason.MissingPermissions;
+
+        return DoorAccessManager.HasCorrectCode(player.ReferenceHub, SecretCode) ? null : DoorAccessDenialReason.IncorrectCode;
     }
 
-    private UDoorInteractionResult Finish(UDoorInteractionContext context, UDoorInteractionResult result)
+    private DoorPermissionsPolicy PermissionsPolicy => new(RequiredPermissions, RequireAll);
+    DoorPermissionsPolicy IDoorPermissionRequester.PermissionsPolicy => PermissionsPolicy;
+    string IDoorPermissionRequester.RequesterLogSignature => Marker != null ? Marker.name : "UDoor";
+
+    protected virtual bool CanInteract => true;
+    protected abstract void Interact(Player player);
+
+    public override void SyncManagedObjects()
     {
-        context.Result = result;
-        if (result != UDoorInteractionResult.Success)
-            PlayActionAudio(FailAudio);
-
-        UDoor.RaiseAfter(context);
-        return result;
-    }
-
-    private void SetupInteractable()
-    {
-        SelectModelInteractable();
-        UpdateInteractable();
-    }
-
-    private void SelectModelInteractable()
-    {
-        InteractableHandle? selected = GetInteractableInBlock(GetSelectedModelKey(), InteractableKey) ??
-                                       GetStandaloneInteractable(InteractableKey);
-        bool createdFallback = false;
-        if (selected == null)
-        {
-            if (_fallbackInteractable == null)
-            {
-                _fallbackInteractable = AddInteractable(
-                    duration: 0.1f,
-                    offset: InteractableLocalOffset,
-                    scale: InteractableBaseScale);
-                createdFallback = true;
-            }
-
-            selected = _fallbackInteractable;
-        }
-
+        if (Marker == null)
+            return;
         foreach (InteractableHandle handle in Interactables)
         {
-            handle.Enabled = false;
-            DisableInteractableServerCollision(
-                handle,
-                retryAfterSpawn: createdFallback && ReferenceEquals(handle, _fallbackInteractable));
+            if (handle.Toy.IsDestroyed)
+                continue;
+            Transform root = Marker.transform;
+            // Keep toys unparented: network coordinates are world coordinates.
+            handle.Toy.Transform.SetParent(null, true);
+            handle.Toy.Transform.SetPositionAndRotation(root.TransformPoint(InteractionCenter), root.rotation);
+            // LossyScale alone drops shear caused by rotated, non-uniformly scaled parents.
+            // Project all three transformed half-axes onto the toy's rotation basis.
+            Quaternion inverse = Quaternion.Inverse(root.rotation);
+            Vector3 x = inverse * root.TransformVector(Vector3.right * InteractionSize.x);
+            Vector3 y = inverse * root.TransformVector(Vector3.up * InteractionSize.y);
+            Vector3 z = inverse * root.TransformVector(Vector3.forward * InteractionSize.z);
+            handle.Toy.Transform.localScale = new Vector3(
+                Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
+                Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
+                Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
+            handle.Toy.Base.NetworkMovementSmoothing = 0;
+            handle.Toy.Base.NetworkPosition = handle.Toy.Transform.position;
+            handle.Toy.Base.NetworkRotation = handle.Toy.Transform.rotation;
+            handle.Toy.Base.NetworkScale = handle.Toy.Transform.localScale;
         }
+    }
 
-        if (!ReferenceEquals(_interactable, selected))
+    protected void ReleaseInteraction()
+    {
+        if (interaction != null)
         {
-            if (_interactable != null)
-            {
-                _interactable.Interacting -= OnInteracting;
-                _interactable.Interacted -= OnInteracted;
-            }
+            interaction.Interacting -= OnInteracting;
+            interaction.Interacted -= OnInteracted;
+            interaction = null;
+        }
+        Marker = null;
+    }
 
-            _interactable = selected;
-            _interactable.Interacting += OnInteracting;
-            _interactable.Interacted += OnInteracted;
+    protected override void OnDestroy() => ReleaseInteraction();
+    protected override void OnRoundRestarting() => ReleaseInteraction();
+}
+
+/// <summary>A sliding or custom animated door authored using UDoorComponent in Unity.</summary>
+public sealed class UsefulDoor : UsefulDoorObject
+{
+    private CoroutineHandle animation;
+    private Vector3 closedPosition;
+    private float currentProgress;
+    private AdminToyBase[] movingToys = [];
+    private Animator? overrideAnimator;
+    private bool overrideAnimatorWasEnabled;
+    private AnimatorCullingMode overrideAnimatorCulling;
+    private bool overrideReady;
+
+    public Vector3 SlideOffset { get; set; } = new(1.5f, 0f, 0f);
+    public float AnimationDuration { get; set; } = 0.7f;
+    public bool StartOpen { get; set; }
+    public UDoorActionPolicy ActionPolicy { get; set; } = UDoorActionPolicy.Toggle;
+    public int OverrideAnimatorId { get; set; }
+    public string OpenAnimationState { get; set; } = "Open";
+    public string CloseAnimationState { get; set; } = "Close";
+    public int AnimationLayer { get; set; }
+    public bool IsOpen { get; private set; }
+    public bool IsTransitioning { get; private set; }
+    protected override bool CanInteract => !IsTransitioning && (OverrideAnimatorId == 0 || overrideReady);
+
+    protected override void OnSetup()
+    {
+        if (Marker != null)
+        {
+            closedPosition = Marker.transform.localPosition;
+            movingToys = Marker.GetComponentsInChildren<AdminToyBase>(true);
+            foreach (AdminToyBase toy in movingToys)
+            {
+                toy.NetworkIsStatic = false;
+                toy.NetworkMovementSmoothing = 60;
+            }
+            IsOpen = StartOpen;
+            if (OverrideAnimatorId != 0)
+            {
+                overrideAnimator = Marker.Schematic?.GetBlockById(OverrideAnimatorId)?.GetComponent<Animator>();
+                if (overrideAnimator != null && overrideAnimator.runtimeAnimatorController != null)
+                {
+                    overrideAnimatorWasEnabled = overrideAnimator.enabled;
+                    overrideAnimatorCulling = overrideAnimator.cullingMode;
+                    // UDoor samples the requested state itself; avoid a second Animator clock.
+                    overrideAnimator.enabled = false;
+                    overrideAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    overrideAnimator.Rebind();
+                    overrideAnimator.Update(0f);
+                    overrideReady = AnimationLayer >= 0 && AnimationLayer < overrideAnimator.layerCount &&
+                        overrideAnimator.HasState(AnimationLayer, Animator.StringToHash(OpenAnimationState)) &&
+                        overrideAnimator.HasState(AnimationLayer, Animator.StringToHash(CloseAnimationState));
+                }
+                if (!overrideReady)
+                    Log.Warn($"[UDoor] '{Marker.name}' の独自Animatorまたは開閉ステートが見つかりません。Layer={AnimationLayer}, Open='{OpenAnimationState}', Close='{CloseAnimationState}'");
+                else SetAnimationProgress(IsOpen, 1f);
+            }
+            else SetProgress(IsOpen ? 1f : 0f);
+        }
+        base.OnSetup();
+    }
+
+    protected override void Interact(Player player) => Request(ActionPolicy switch
+    {
+        UDoorActionPolicy.Open => UDoorAction.Open,
+        UDoorActionPolicy.Close => UDoorAction.Close,
+        _ => UDoorAction.Toggle,
+    });
+
+    public UDoorInteractionResult Request(UDoorAction action = UDoorAction.Toggle)
+    {
+        if (Marker == null) return UDoorInteractionResult.InvalidContext;
+        if (IsLocked) return UDoorInteractionResult.Locked;
+        if (IsTransitioning) return UDoorInteractionResult.Transitioning;
+        if (OverrideAnimatorId != 0 && (!overrideReady || overrideAnimator == null)) return UDoorInteractionResult.Failed;
+        bool open = action == UDoorAction.Toggle ? !IsOpen : action == UDoorAction.Open;
+        if (open == IsOpen)
+            return open ? UDoorInteractionResult.AlreadyOpen : UDoorInteractionResult.AlreadyClosed;
+        IsTransitioning = true;
+        animation = Timing.RunCoroutine(Animate(open));
+        return UDoorInteractionResult.Success;
+    }
+
+    /// <summary>ロック状態や開閉中にかかわらず扉を強制的に開きます。</summary>
+    public void ForceOpen(bool instant = false)
+    {
+        if (Marker == null)
+            return;
+
+        if (animation.IsRunning)
+        {
+            Timing.KillCoroutines(animation);
+            animation = default;
         }
 
-        UpdateInteractable();
-    }
+        if (IsOpen && !IsTransitioning && currentProgress >= 0.9999f)
+            return;
 
-    private void OnInteracting(Player player, PlayerSearchingToyEventArgs eventArgs)
-    {
-        if (!Enabled || Locked)
-            eventArgs.IsAllowed = false;
-    }
-
-    private void OnInteracted(Player player, PlayerSearchedToyEventArgs eventArgs)
-    {
-        TryInteract(new UDoorInteractionContext(this, player, UDoorInteractionSource.Direct, UDoorAction.Toggle, null, eventArgs));
-    }
-
-    private void UpdateInteractable()
-    {
-        if (_interactable != null)
-            _interactable.Enabled = Enabled && !Locked;
-    }
-
-    private void ApplyVisualState(bool isOpen, bool playAction)
-    {
-        string animation = isOpen
-            ? playAction ? OpenAnimation : OpenIdleAnimation
-            : playAction ? CloseAnimation : ClosedIdleAnimation;
-        Animator? animator = PlayAnimation(animation);
-        UpdateLinkedButtonState(isOpen, playAction, animator, animation);
-
-        if (playAction)
-            PlayActionAudio(isOpen ? OpenAudio : CloseAudio);
-
-        RestartIdleAudio();
-    }
-
-    private void UpdateLinkedButtonState(bool isOpen, bool transitioning, Animator? animator, string stateName)
-    {
-        int revision = ++_buttonStateRevision;
-        if (Locked)
+        if (OverrideAnimatorId != 0 && (!overrideReady || overrideAnimator == null))
         {
             IsTransitioning = false;
-            PublishLinkedButtonState(UDoorButtonState.Locked);
+            IsOpen = true;
             return;
         }
 
-        if (!transitioning)
+        if (instant || AnimationDuration <= 0f)
         {
             IsTransitioning = false;
-            PublishLinkedButtonState(isOpen ? UDoorButtonState.Open : UDoorButtonState.Close);
+            IsOpen = true;
+            SetAnimationProgress(true, 1f);
             return;
         }
 
         IsTransitioning = true;
-        PublishLinkedButtonState(isOpen ? UDoorButtonState.Opening : UDoorButtonState.Closing);
-        ScheduleAfterAnimatorState(animator, stateName, ButtonStateTransitionDuration, () =>
-        {
-            if (revision != _buttonStateRevision)
-                return;
-
-            IsTransitioning = false;
-            PublishLinkedButtonState(Locked ? UDoorButtonState.Locked : GetStableButtonState());
-        });
+        animation = Timing.RunCoroutine(AnimateForceOpen(Mathf.Clamp01(currentProgress)));
     }
 
-    private UDoorButtonState GetStableButtonState()
-        => IsOpen ? UDoorButtonState.Open : UDoorButtonState.Close;
-
-    private void PublishLinkedButtonState(UDoorButtonState state)
-        => UDoor.NotifyLinkedButtons(this, state);
-
-    private Animator? PlayAnimation(string? animation)
+    private IEnumerator<float> AnimateForceOpen(float startProgress)
     {
-        Animator? animator = GetModelAnimator();
-        if (string.IsNullOrWhiteSpace(animation) || animator == null)
-            return animator;
+        float duration = Mathf.Max(0f, AnimationDuration) * (OverrideAnimatorId == 0 ? (1f - startProgress) : 1f);
+        float start = Time.time;
+        while (Marker != null && duration > 0f && Time.time - start < duration)
+        {
+            float t = Mathf.Clamp01((Time.time - start) / duration);
+            if (OverrideAnimatorId == 0)
+            {
+                float eased = Mathf.SmoothStep(0f, 1f, t);
+                SetProgress(Mathf.Lerp(startProgress, 1f, eased));
+            }
+            else
+            {
+                SetAnimationProgress(true, t);
+            }
 
-        try
-        {
-            animator.Play(animation.Trim());
-        }
-        catch (Exception e)
-        {
-            Log.Warn($"[UsefulDoor] Failed to play animation '{animation}': {e.Message}");
+            yield return Timing.WaitForOneFrame;
         }
 
-        return animator;
-    }
-
-    private Animator? GetModelAnimator()
-    {
-        if (Schematic == null)
-            return null;
-
-        SchematicBlock? modelRoot = GetBlock(GetSelectedModelKey());
-        if (modelRoot == null)
-            return null;
-
-        Transform root = modelRoot.transform;
-        return Schematic.AnimationController.Animators.FirstOrDefault(animator =>
-            animator != null &&
-            (animator.transform == root || animator.transform.IsChildOf(root)));
-    }
-
-    private void PlayActionAudio(string? audio)
-    {
-        if (string.IsNullOrWhiteSpace(audio))
-            return;
-
-        try
+        if (Marker != null)
         {
-            SpeakerApi.Play(
-                audio.Trim(),
-                $"udoor_{ObjectInstanceID}_action",
-                Schematic?.Position ?? Position,
-                destroyOnEnd: true,
-                isSpatial: AudioSpatial,
-                maxDistance: AudioMaxDistance,
-                minDistance: AudioMinDistance,
-                volume: AudioVolume);
-        }
-        catch (Exception e)
-        {
-            Log.Warn($"[UsefulDoor] Failed to play audio '{audio}': {e.Message}");
-        }
-    }
-
-    private void RestartIdleAudio()
-    {
-        StopIdleAudio();
-        if (!_isSetup || string.IsNullOrWhiteSpace(IdleAudio))
-            return;
-
-        try
-        {
-            _idlePlayback = SpeakerApi.PlayLoop(
-                IdleAudio.Trim(),
-                $"udoor_{ObjectInstanceID}_idle",
-                Schematic?.Position ?? Position,
-                isSpatial: AudioSpatial,
-                maxDistance: AudioMaxDistance,
-                minDistance: AudioMinDistance,
-                volume: AudioVolume);
-        }
-        catch (Exception e)
-        {
-            Log.Warn($"[UsefulDoor] Failed to play idle audio '{IdleAudio}': {e.Message}");
-        }
-    }
-
-    private void StopIdleAudio()
-    {
-        if (_idlePlayback.ControllerId != 0)
-            _idlePlayback.Stop();
-
-        _idlePlayback = default;
-    }
-
-    private void ApplyModelVisibility()
-    {
-        if (!_isSetup || Schematic == null)
-            return;
-
-        bool selectedFound = false;
-        foreach (string key in ManagedBlockKeys)
-        {
-            bool isBuiltInModel = TryGetBuiltInModelType(key, out UDoorModelType blockType);
-            bool isCustomModel = !string.IsNullOrWhiteSpace(CustomModelKey) &&
-                                 string.Equals(key, CustomModelKey, StringComparison.OrdinalIgnoreCase);
-            if (!isBuiltInModel && !isCustomModel)
-                continue;
-
-            bool selected = isBuiltInModel
-                ? ModelType != UDoorModelType.Custom && ModelType == blockType
-                : ModelType == UDoorModelType.Custom;
-            SetBlockSpawned(key, selected, HiddenModelOffset);
-            selectedFound |= selected;
+            IsOpen = true;
+            SetAnimationProgress(true, 1f);
         }
 
-        if (!selectedFound)
-            Log.Warn($"[UsefulDoor] No ObjectPrefabSchematicInfo block matched model '{GetSelectedModelKey()}'.");
-
-        SelectModelInteractable();
-    }
-
-    private string GetSelectedModelKey()
-        => ModelType == UDoorModelType.Custom ? CustomModelKey : ModelType.ToString();
-
-    private static bool TryGetBuiltInModelType(string key, out UDoorModelType type)
-        => Enum.TryParse(key, true, out type) &&
-           Enum.IsDefined(typeof(UDoorModelType), type) &&
-           type != UDoorModelType.Custom;
-
-    private static bool IsReservedModelKey(string key)
-    {
-        if (string.IsNullOrWhiteSpace(key))
-            return false;
-
-        if (string.Equals(key, InteractableKey, StringComparison.OrdinalIgnoreCase))
-            return true;
-
-        return TryGetBuiltInModelType(key, out _);
-    }
-
-    protected override void OnDestroy()
-    {
-        _buttonStateRevision++;
         IsTransitioning = false;
-        StopIdleAudio();
-        _interactable = null;
-        _fallbackInteractable = null;
-        _isSetup = false;
+        animation = default;
     }
 
-    protected override void OnTransformUpdated()
+    /// <summary>ロック状態や開閉中にかかわらず扉を強制的に閉じます。</summary>
+    public void ForceClose()
     {
-        base.OnTransformUpdated();
-        if (_idlePlayback.IsValid)
-            _idlePlayback.SetTransform(Schematic?.Position ?? Position);
+        if (Marker == null)
+            return;
+
+        if (animation.IsRunning)
+        {
+            Timing.KillCoroutines(animation);
+            animation = default;
+        }
+
+        if (!IsOpen && !IsTransitioning && currentProgress <= 0.0001f)
+            return;
+
+        if (OverrideAnimatorId != 0 && (!overrideReady || overrideAnimator == null))
+        {
+            IsTransitioning = false;
+            IsOpen = false;
+            return;
+        }
+
+        IsTransitioning = true;
+        animation = Timing.RunCoroutine(AnimateForceClose(Mathf.Clamp01(currentProgress)));
     }
+
+    private IEnumerator<float> AnimateForceClose(float startProgress)
+    {
+        float duration = Mathf.Max(0f, AnimationDuration) * (OverrideAnimatorId == 0 ? startProgress : 1f);
+        float start = Time.time;
+        while (Marker != null && duration > 0f && Time.time - start < duration)
+        {
+            float t = Mathf.Clamp01((Time.time - start) / duration);
+            if (OverrideAnimatorId == 0)
+            {
+                float eased = Mathf.SmoothStep(0f, 1f, t);
+                SetProgress(Mathf.Lerp(startProgress, 0f, eased));
+            }
+            else
+            {
+                SetAnimationProgress(false, t);
+            }
+
+            yield return Timing.WaitForOneFrame;
+        }
+
+        if (Marker != null)
+        {
+            IsOpen = false;
+            SetAnimationProgress(false, 1f);
+        }
+
+        IsTransitioning = false;
+        animation = default;
+    }
+
+    private IEnumerator<float> Animate(bool open)
+    {
+        float duration = Mathf.Max(0f, AnimationDuration);
+        float start = Time.time;
+        while (Marker != null && duration > 0f && Time.time - start < duration)
+        {
+            SetAnimationProgress(open, (Time.time - start) / duration);
+            yield return Timing.WaitForOneFrame;
+        }
+        if (Marker != null)
+        {
+            IsOpen = open;
+            SetAnimationProgress(open, 1f);
+        }
+        IsTransitioning = false;
+        animation = default;
+    }
+
+    private void SetProgress(float progress)
+    {
+        if (Marker == null) return;
+        currentProgress = Mathf.Clamp01(progress);
+        // SlideOffset is in the door's own axes, including authored scale/rotation.
+        Marker.transform.localPosition = closedPosition +
+            Marker.transform.localRotation * Vector3.Scale(Marker.transform.localScale, SlideOffset) * currentProgress;
+        SyncAnimationObjects();
+    }
+
+    private void SetAnimationProgress(bool open, float progress)
+    {
+        if (OverrideAnimatorId == 0)
+        {
+            float eased = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress));
+            SetProgress(open ? eased : 1f - eased);
+            return;
+        }
+        if (overrideAnimator == null || !overrideReady) return;
+        currentProgress = open ? Mathf.Clamp01(progress) : 1f - Mathf.Clamp01(progress);
+        string state = open ? OpenAnimationState : CloseAnimationState;
+        // Keep looping states just below the next cycle at the final pose.
+        overrideAnimator.Play(Animator.StringToHash(state), AnimationLayer, Mathf.Min(Mathf.Clamp01(progress), 0.999999f));
+        overrideAnimator.Update(0f);
+        SyncAnimationObjects();
+    }
+
+    private void SyncAnimationObjects()
+    {
+        foreach (AdminToyBase toy in movingToys)
+        {
+            if (toy == null) continue;
+            toy.UpdatePositionServer();
+        }
+        SyncManagedObjects();
+    }
+
+    private void StopAnimation(bool restore)
+    {
+        if (animation.IsRunning) Timing.KillCoroutines(animation);
+        animation = default;
+        IsTransitioning = false;
+        if (restore)
+        {
+            SetAnimationProgress(false, 1f);
+            if (overrideAnimator != null)
+            {
+                overrideAnimator.cullingMode = overrideAnimatorCulling;
+                overrideAnimator.enabled = overrideAnimatorWasEnabled;
+            }
+        }
+        overrideAnimator = null;
+        overrideReady = false;
+        movingToys = [];
+        ReleaseInteraction();
+    }
+
+    protected override void OnDestroy() => StopAnimation(restore: true);
+    protected override void OnRoundRestarting() => StopAnimation(restore: false);
 }

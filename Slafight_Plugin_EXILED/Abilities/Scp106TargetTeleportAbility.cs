@@ -1,82 +1,44 @@
 using Exiled.API.Enums;
 using Exiled.API.Features;
-using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.CustomRoles.SCPs;
 using UnityEngine;
 using ExiledScp106Role = Exiled.API.Features.Roles.Scp106Role;
-using HuntRole = Slafight_Plugin_EXILED.CustomRoles.SCPs.Scp106Role;
 
 namespace Slafight_Plugin_EXILED.Abilities;
 
 public sealed class Scp106TargetTeleportAbility : AbilityBase
 {
-    protected override float DefaultCooldown => HuntRole.HuntSettings.TeleportCooldown;
-    protected override int DefaultMaxUses => -1;
+    private const float VigorCost = 0f;
+    public override string Name => "追跡対象へ侵食";
+    public override string Description => "追跡対象のいる部屋へ移動します。";
+    public override float Cooldown => 20f;
 
-    protected override bool CanActivate(Player player, out string failureReason)
+    protected override bool CanUse(out string failureReason)
     {
-        failureReason = string.Empty;
-        if (!base.CanActivate(player, out failureReason))
-            return false;
-
-        if (player?.Role is not ExiledScp106Role scp106)
+        if (!base.CanUse(out failureReason)) return false;
+        if (Player.Role is not ExiledScp106Role role || role.IsSubmerged || role.IsDuringAnimation || role.Vigor < VigorCost ||
+            CustomRole.Of(Player) is not Scp106 hunt || !hunt.TryGetHuntTarget(out var target) || !TryDestination(target, out _))
         {
-            failureReason = "SCP-106でなければ使用できません。";
+            failureReason = "現在は追跡対象へ移動できません。";
             return false;
         }
-
-        if (scp106.IsSubmerged || scp106.IsDuringAnimation)
-        {
-            failureReason = "現在はポータルを使用できません。";
-            return false;
-        }
-
-        if (!HuntRole.TryGetHuntTarget(player, out var target))
-        {
-            failureReason = "追跡対象が存在しません。";
-            return false;
-        }
-
-        if (!TryGetDestination(target, out _))
-        {
-            failureReason = "対象のいる場所にはテレポートできません。";
-            return false;
-        }
-
-        if (scp106.Vigor < HuntRole.HuntSettings.TeleportVigorCost)
-        {
-            failureReason = "Vigorが不足しています。";
-            return false;
-        }
-
         return true;
     }
 
-    protected override void ExecuteAbility(Player player)
+    protected override void OnUsed()
     {
-        if (player.Role is not ExiledScp106Role scp106 ||
-            !HuntRole.TryGetHuntTarget(player, out var target) ||
-            !TryGetDestination(target, out var destination))
-            return;
-
-        if (scp106.UsePortal(destination, HuntRole.HuntSettings.TeleportVigorCost))
-        {
-            player.ShowHint(
-                $"<color=#c50000>{target.Nickname}</color>のいる部屋へ移動を開始します。");
-        }
+        if (Player.Role is ExiledScp106Role role && CustomRole.Of(Player) is Scp106 hunt &&
+            hunt.TryGetHuntTarget(out var target) && TryDestination(target, out var destination) && role.UsePortal(destination, VigorCost))
+            Player.ShowHint($"<color=#c50000>{target.Nickname}</color>のいる部屋へ移動を開始します。");
     }
 
-    private static bool TryGetDestination(Player target, out Vector3 destination)
+    private static bool TryDestination(Player target, out Vector3 destination)
     {
         destination = Vector3.zero;
-        if (target?.ReferenceHub == null || !target.IsConnected || !target.IsAlive)
-            return false;
-
         var room = target.CurrentRoom ?? Room.Get(target.Position);
-        if (room == null ||
-            room.Type is RoomType.Surface or RoomType.Pocket or RoomType.Unknown ||
-            room.Zone is ZoneType.Surface or ZoneType.Pocket or ZoneType.Unspecified or ZoneType.Other)
-            return false;
-
+        if (room == null || room.Type is RoomType.SurfaceExterior or RoomType.SurfaceCassie or RoomType.SurfaceGateA or RoomType.SurfaceGateB or RoomType.SurfaceGarage or RoomType.Pocket or RoomType.Unknown ||
+            room.Zone is ZoneType.Surface or ZoneType.Pocket or ZoneType.Unspecified or ZoneType.Other) return false;
         destination = target.Position;
         return true;
     }

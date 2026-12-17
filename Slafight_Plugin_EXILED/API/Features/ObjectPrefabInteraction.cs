@@ -10,9 +10,7 @@ using ExiledPlayer = Exiled.API.Features.Player;
 namespace Slafight_Plugin_EXILED.API.Features;
 
 /// <summary>
-/// ObjectPrefab が管理する 1 つの Interactable。
-/// Interacting / Interacted はこの Interactable が対象のときだけ発火する
-/// （プレイヤーは Exiled 解決済みで渡される）。
+/// ObjectPrefab が管理する 1 つの Interactable。イベントはこの Interactable が対象のときだけ発火する。
 /// </summary>
 public sealed class InteractableHandle
 {
@@ -134,12 +132,17 @@ public static class ObjectPrefabInteractionRouter
             Routes.Remove(handle.Toy.Base);
     }
 
+    internal static void Clear() => Routes.Clear();
+
     /// <summary>
     /// イベントの Interactable から対応するハンドルを引く。
     /// </summary>
     public static bool TryRoute(InteractableToy? toy, out InteractableHandle handle)
+        => TryRouteToy(toy?.Base, out handle);
+
+    internal static bool TryRouteToy(InvisibleInteractableToy? toy, out InteractableHandle handle)
     {
         handle = null!;
-        return toy?.Base != null && Routes.TryGetValue(toy.Base, out handle!);
+        return toy != null && Routes.TryGetValue(toy, out handle!);
     }
 }

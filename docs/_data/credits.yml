@@ -1,163 +1,137 @@
+# クレジット。category ごとに見出しになり、書いた順に並ぶ。
+# 曲を差し替えたら必ずここも直す。ライセンスが分からないものは license を書かない。
+
 - id: scp-foundation-en
   title: The SCP Foundation
-  category: SCP Foundation関連
+  category: SCP財団
   author: SCP Foundation contributors
   license: CC BY-SA 3.0
-  usage: SCP-3005等のSCP財団関連コンテンツの元記事・世界観。
+  usage: SCPや財団など、このサーバーの世界観の元になっている創作サイト。
   links:
     - https://scp-wiki.wikidot.com/
   notes:
-    - 楽曲やモデル等は外部フォルダから呼び出され、プラグインDLL等に統合されるものではない。
+    - 楽曲やモデルは外部フォルダから読み込んでいて、プラグイン本体には含まれない。
 
 - id: scp-foundation-jp
   title: SCP-JP
-  category: SCP Foundation関連
+  category: SCP財団
   author: SCP-JP contributors
   license: CC BY-SA 3.0
-  usage: SCP財団日本語記事・翻訳等の参照元。
+  usage: 日本語の記事と翻訳の参照元。
   links:
     - https://scp-jp.wikidot.com/
 
-- id: omega-warhead-theme
-  title: The Final Flash of Existence (Orchestral Version)
-  category: イベントBGM
-  author: Jacek "Fragik" Rogal
-  license: CC BY-SA 4.0
-  usage: OMEGA WARHEAD関連BGM。
+- id: security-team-theme
+  title: SCP - Breach (ZANICK)
+  category: 増援の曲
+  author: ZANICK / SchiZ
+  usage: 保安部隊の曲。
   links:
-    - https://www.youtube.com/watch?v=KFgx0yRhAHs
-
-- id: delta-warhead-theme
-  title: Delta Warhead Remade
-  category: イベントBGM
-  author: I Dunno
-  license: 
-  usage: DELTA WARHEAD関連BGM。
-  links:
-    - https://www.youtube.com/watch?v=lspAXs4F4sU
-  notes:
-    - 元曲はJacek "Fragik" RogalによるThe Final Flash of ExistenceとAjouraによるThe SCP Foundation Main Theme。
-
-- id: operation-blackout-theme
-  title: Operation Blackout使用曲
-  category: イベントBGM
-  author: I Dunno
-  license: 
-  usage: "OPERATION: BLACKOUT関連BGM。"
-  links:
-    - https://www.youtube.com/watch?v=p6WITY_JE4Y
-  notes:
-    - Avery Alexanderの曲とJacek "Fragik" Rogalの曲を含むリミックス的作品。
-
-- id: water-warriors-theme
-  title: Water Warriors Raid使用曲
-  category: イベントBGM
-  author: I Dunno
-  license:
-  usage: "Water Warriors Raid関連BGM。"
-  links:
-    - https://www.youtube.com/watch?v=GvIcbYvaky8
-  notes:
-    - Crinklesの曲とJacek "Fragik" Rogalの曲を含むリミックス的作品。
-
-- id: let-there-be-chaos
-  title: Let There Be Chaos - Chaos Insurgency Raid Theme
-  category: イベントBGM
-  author: ksho
-  license: CC BY-SA 3.0
-  usage: CHAOS INSURGENCY RAID / SNOW WARRIERS RAID関連BGM。
-  links:
-    - https://www.youtube.com/watch?v=s5JdvfpuuZ0
-
-- id: blackout-source-avery
-  title: Avery Alexander source track
-  category: イベントBGM
-  author: Avery Alexander
-  license: CC BY
-  usage: Operation Blackout使用曲の元素材の一つ。
-  links:
-    - https://www.youtube.com/watch?v=2fig3IQpWnU
-
-- id: blackout-source-fragik
-  title: "SCP:SL OST source track"
-  category: イベントBGM
-  author: Jacek "Fragik" Rogal
-  license: CC BY-SA
-  usage: Operation Blackout使用曲の元素材の一つ。
-  links:
-    - https://www.youtube.com/watch?v=SCcb2bfJLBg
-
-- id: scp-containment-breach-audio
-  title: "SCP: Containment Breach"
-  category: 音声素材
-  author: Joonas Rikkonen (Regalis)
-  license: CC BY-SA 3.0
-  usage: Femur Breaker、Sinkhole、中層Ev等の各種音声素材。
-  links:
-    - https://www.scpcbgame.com/
+    - https://www.youtube.com/watch?v=AQ9CkQk7fm0
 
 - id: mtf-e11-theme
   title: MTF E-11 "NINE-TAILED FOX" - Operator
-  category: 陣営スポーンBGM
+  category: 増援の曲
   author: Camelidea
-  license: 要確認
-  usage: MTF E-11スポーンBGM。
+  usage: 九尾狐の曲。
   links:
     - https://www.youtube.com/watch?v=ypcJWK6epCo
 
 - id: mtf-nu7-theme
   title: MTF Nu-7 "HAMMER DOWN"
-  category: 陣営スポーンBGM
+  category: 増援の曲
   author: Ector Aedus
   license: CC BY-SA 3.0
-  usage: MTF Nu-7スポーンBGM。
+  usage: Nu-7の曲。
   links:
     - https://www.youtube.com/watch?v=gREgDdZRvKA
 
-- id: mtf-alpha0-theme
-  title: MTF Alpha-0 "LAST OPERATION" - We Gotta Run
-  category: 陣営スポーンBGM
-  author: Jacek "Fragik" Rogal
-  license: CC BY-SA 4.0
-  usage: MTF Alpha-0スポーンBGM。
+- id: mtf-eta10-theme
+  title: SCP ETA-10 "See No Evil" Theme
+  category: 増援の曲
+  author: PurpleJester
+  usage: Eta-10の曲。
   links:
-    - https://www.youtube.com/watch?v=keC6yd7hQWg
+    - https://www.youtube.com/watch?v=81yoPGChK3c
 
 - id: mtf-omega7-theme
-  title: MTF Omega-7 "Pandra's Box" - Vengeance (Chaos Insurgency Raid)
-  category: 陣営スポーンBGM
+  title: Vengeance (Chaos Insurgency Raid)
+  category: 増援の曲
   author: MonsterGabby
-  license: 
-  usage: MTF Omega-7スポーンBGM。
+  usage: Omega-7の曲。
   links:
     - https://www.youtube.com/watch?v=CNutyssPJHM
 
 - id: chaos-theme
   title: The Chaos Insurgency Theme
-  category: 陣営スポーンBGM
+  category: 増援の曲
   author: Jacek "Fragik" Rogal
   license: CC BY-SA 4.0
-  usage: Chaos InsurgencyスポーンBGM。
+  usage: カオス・インサージェンシーの曲。
   links:
     - https://www.youtube.com/watch?v=hZ3HS_ANyak
 
 - id: fifthists-you-and-me
   title: You and Me
-  category: 陣営スポーンBGM
+  category: 増援の曲
   author: Oboebandgeek99 / djkaktus
   license: CC BY-SA 3.0
-  usage: Fifthists ChurchスポーンBGM。
+  usage: 第五教会の曲。
   links:
     - https://scp-wiki.wikidot.com/you-and-me
   notes:
-    - 記事・歌詞自体はdjkaktus氏。
+    - 歌詞と記事はdjkaktus氏によるもの。
+
+- id: omega-warhead-sequence
+  title: Omega Warhead Sequence Remade
+  category: イベントと演出の曲
+  author: I Dunno
+  usage: OMEGA WARHEADが起動してから爆発するまでの曲。
+  links:
+    - https://www.youtube.com/watch?v=dIcuTtkpdXU
+
+- id: final-flash-lobby
+  title: The Final Flash of Existence
+  category: イベントと演出の曲
+  author: Burnert / Jacek "Fragik" Rogal
+  usage: ラウンド開始前の映像で流れる曲。
+
+- id: alpha-override-siren
+  title: Air Raid Siren Alarm
+  category: イベントと演出の曲
+  author: Sound Effects
+  usage: SCP-079がALPHA WARHEADを強制起爆するときのサイレン。
+  links:
+    - https://www.youtube.com/watch?v=H-1eNtL1PDE
+
+- id: scp-containment-breach-audio
+  title: 'SCP: Containment Breach'
+  category: 音声と文章
+  author: Joonas Rikkonen (Regalis)
+  license: CC BY-SA 3.0
+  usage: 施設の各種効果音。
+  links:
+    - https://www.scpcbgame.com/
+
+- id: scp049-phrases
+  title: 'SCP: Containment Breach / SCP-049 の台詞'
+  category: 音声と文章
+  author: 'Regalis / SCP: Containment Breach contributors、Gabriel Jade、djkaktus、wired990（翻訳）'
+  license: CC BY-SA 3.0
+  usage: SCP-049の定型文。ゲーム内の台詞を日本語にし、SCP財団日本語版の表現に合わせて調整したもの。
+  links:
+    - https://github.com/Regalis11/scpcb
+    - https://scp-jp.wikidot.com/scp-049
+    - https://scp-jp.wikidot.com/scp-049-arc
+  notes:
+    - 日本語にした部分もCC BY-SA 3.0で公開する。
 
 - id: server-logo-base
   title: Sunny's Black and White Art / Case Colourless Green
-  category: ロゴ / アートワーク
+  category: アートワーク
   author: SunnyClockwork / dninoue
   license: CC BY-SA 3.0
-  usage: サーバーロゴのベースアートワーク。
+  usage: サーバーロゴの元になったアートワーク。
   links:
     - https://scp-wiki.wikidot.com/sunny-s-black-and-white-art
     - https://scp-wiki.wikidot.com/sunny-art-tales
@@ -165,6 +139,80 @@
     - https://www.tumblr.com/hisclockworkservants/136815219940/scp-foundation-fanart-case-colourless-green
     - https://64.media.tumblr.com/28f19e419413cd9fffcfad0fc936cc69/tumblr_o0l5nmXdZ41smuenvo1_400.jpg
   notes:
-    - 本サーバーのロゴはSunnyClockwork氏のArtworkを元にdninoue氏によって作成。
-    - そのため本サーバーのロゴもCC BY-SA 3.0下で公開される。
+    - サーバーのロゴは、SunnyClockwork氏の作品をもとにdninoue氏が作成した。
+    - そのため、ロゴもCC BY-SA 3.0で公開する。
 
+- id: omega-warhead-theme
+  title: The Final Flash of Existence (Orchestral Version)
+  category: v2.0では使っていないもの
+  author: Jacek "Fragik" Rogal
+  license: CC BY-SA 4.0
+  usage: v1.9でOMEGA WARHEADの曲として掲載していたもの。
+  links:
+    - https://www.youtube.com/watch?v=KFgx0yRhAHs
+
+- id: delta-warhead-theme
+  title: Delta Warhead Remade
+  category: v2.0では使っていないもの
+  author: I Dunno
+  usage: DELTA WARHEADの曲。
+  links:
+    - https://www.youtube.com/watch?v=lspAXs4F4sU
+  notes:
+    - 元曲はJacek "Fragik" RogalによるThe Final Flash of ExistenceとAjouraによるThe SCP Foundation Main Theme。
+
+- id: operation-blackout-theme
+  title: Operation Blackout使用曲
+  category: v2.0では使っていないもの
+  author: I Dunno
+  usage: Operation Blackoutの曲。
+  links:
+    - https://www.youtube.com/watch?v=p6WITY_JE4Y
+  notes:
+    - Avery Alexanderの曲とJacek "Fragik" Rogalの曲を含むリミックス的作品。
+
+- id: blackout-source-avery
+  title: Avery Alexander source track
+  category: v2.0では使っていないもの
+  author: Avery Alexander
+  license: CC BY
+  usage: Operation Blackoutの曲の元になった曲の1つ。
+  links:
+    - https://www.youtube.com/watch?v=2fig3IQpWnU
+
+- id: blackout-source-fragik
+  title: SCP:SL OST source track
+  category: v2.0では使っていないもの
+  author: Jacek "Fragik" Rogal
+  license: CC BY-SA
+  usage: Operation Blackoutの曲の元になった曲の1つ。
+  links:
+    - https://www.youtube.com/watch?v=SCcb2bfJLBg
+
+- id: water-warriors-theme
+  title: Water Warriors Raid使用曲
+  category: v2.0では使っていないもの
+  author: I Dunno
+  usage: Water Warriors Raidの曲。
+  links:
+    - https://www.youtube.com/watch?v=GvIcbYvaky8
+  notes:
+    - Crinklesの曲とJacek "Fragik" Rogalの曲を含むリミックス的作品。
+
+- id: let-there-be-chaos
+  title: Let There Be Chaos - Chaos Insurgency Raid Theme
+  category: v2.0では使っていないもの
+  author: ksho
+  license: CC BY-SA 3.0
+  usage: Chaos Insurgency RaidとSnow Warriors Raidの曲。
+  links:
+    - https://www.youtube.com/watch?v=s5JdvfpuuZ0
+
+- id: mtf-alpha0-theme
+  title: MTF Alpha-0 "LAST OPERATION" - We Gotta Run
+  category: v2.0では使っていないもの
+  author: Jacek "Fragik" Rogal
+  license: CC BY-SA 4.0
+  usage: Alpha-0 "LAST OPERATION" の曲。
+  links:
+    - https://www.youtube.com/watch?v=keC6yd7hQWg

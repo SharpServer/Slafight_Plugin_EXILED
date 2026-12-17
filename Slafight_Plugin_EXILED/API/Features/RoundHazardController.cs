@@ -3,32 +3,37 @@ using Exiled.API.Features;
 using Exiled.Events.EventArgs.Map;
 using Exiled.Events.EventArgs.Warhead;
 using LightContainmentZoneDecontamination;
-using Slafight_Plugin_EXILED.API.Interface;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using MapHandler = Exiled.Events.Handlers.Map;
 using WarheadHandler = Exiled.Events.Handlers.Warhead;
 
 namespace Slafight_Plugin_EXILED.API.Features;
 
-public sealed class RoundHazardController : IBootstrapHandler, IDisposable
+public sealed class RoundHazardController : EventHandlerBase
 {
     private const string DefaultDecontaminationCancelMessage = "除染は取り消されました";
 
-    private static RoundHazardController _instance;
     private static string _lightDecontaminationCancelMessage = DefaultDecontaminationCancelMessage;
     private static DecontaminationSnapshot? _decontaminationSnapshot;
 
-    private readonly EventSubscriptionScope _subscriptions = new();
-    private bool _disposed;
-
-    private RoundHazardController()
+    /// <inheritdoc />
+    public override void RegisterEvents()
     {
-        _subscriptions.Add(
-            () => WarheadHandler.DeadmanSwitchInitiating += OnDeadmanSwitchInitiating,
-            () => WarheadHandler.DeadmanSwitchInitiating -= OnDeadmanSwitchInitiating);
+        WarheadHandler.DeadmanSwitchInitiating += OnDeadmanSwitchInitiating;
+        MapHandler.Decontaminating += OnDecontaminating;
 
-        _subscriptions.Add(
-            () => MapHandler.Decontaminating += OnDecontaminating,
-            () => MapHandler.Decontaminating -= OnDecontaminating);
+        base.RegisterEvents();
+    }
+
+    /// <inheritdoc />
+    public override void UnregisterEvents()
+    {
+        WarheadHandler.DeadmanSwitchInitiating -= OnDeadmanSwitchInitiating;
+        MapHandler.Decontaminating -= OnDecontaminating;
+
+        ResetRoundState();
+
+        base.UnregisterEvents();
     }
 
     public static bool IsDeadmanSwitchBlocked { get; private set; }
@@ -36,29 +41,6 @@ public sealed class RoundHazardController : IBootstrapHandler, IDisposable
     public static bool IsLightDecontaminationBlocked { get; private set; }
 
     public static bool IsLightDecontaminationControllerDisableRequested { get; private set; }
-
-    public static void Register()
-    {
-        Unregister();
-        _instance = new RoundHazardController();
-    }
-
-    public static void Unregister()
-    {
-        _instance?.Dispose();
-        _instance = null;
-    }
-
-    public void Dispose()
-    {
-        if (_disposed)
-            return;
-
-        _disposed = true;
-        _subscriptions.Dispose();
-        ResetRoundState();
-        GC.SuppressFinalize(this);
-    }
 
     public static void SetAlphaWarheadDisarmLocked(bool locked)
     {
@@ -142,8 +124,8 @@ public sealed class RoundHazardController : IBootstrapHandler, IDisposable
         {
             CaptureDecontaminationSnapshot(controller);
 
-            controller.DecontaminationOverride = DecontaminationController.DecontaminationStatus.Disabled;
-            controller.TimeOffset = int.MinValue;
+            controller.DecontaminationOverride = DecontaminationStatus.Disabled;
+            DecontaminationController.ElapsedTime = 0f;
             DecontaminationController.DeconBroadcastDeconMessage = _lightDecontaminationCancelMessage;
         }
         catch (Exception ex)
@@ -166,7 +148,7 @@ public sealed class RoundHazardController : IBootstrapHandler, IDisposable
 
         try
         {
-            controller.TimeOffset = snapshot.TimeOffset;
+            DecontaminationController.ElapsedTime = snapshot.ElapsedTime;
             controller.DecontaminationOverride = snapshot.Status;
             DecontaminationController.DeconBroadcastDeconMessage = snapshot.BroadcastMessage;
         }
@@ -183,25 +165,25 @@ public sealed class RoundHazardController : IBootstrapHandler, IDisposable
 
         _decontaminationSnapshot = new DecontaminationSnapshot(
             controller.DecontaminationOverride,
-            controller.TimeOffset,
+            DecontaminationController.ElapsedTime,
             DecontaminationController.DeconBroadcastDeconMessage);
     }
 
     private readonly struct DecontaminationSnapshot
     {
         public DecontaminationSnapshot(
-            DecontaminationController.DecontaminationStatus status,
-            float timeOffset,
+            DecontaminationStatus status,
+            float elapsedTime,
             string broadcastMessage)
         {
             Status = status;
-            TimeOffset = timeOffset;
+            ElapsedTime = elapsedTime;
             BroadcastMessage = broadcastMessage;
         }
 
-        public DecontaminationController.DecontaminationStatus Status { get; }
+        public DecontaminationStatus Status { get; }
 
-        public float TimeOffset { get; }
+        public float ElapsedTime { get; }
 
         public string BroadcastMessage { get; }
     }

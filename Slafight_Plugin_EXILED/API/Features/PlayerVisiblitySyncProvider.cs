@@ -6,9 +6,7 @@ using Exiled.API.Features.Roles;
 namespace Slafight_Plugin_EXILED.API.Features;
 
 /// <summary>
-/// Controls receiver-specific player visibility through EXILED's FPC visibility patch.
-/// This is intentionally separate from StatusEffect fake sync; effects do not reliably control
-/// whether another client receives a player's movement/role visibility data.
+/// EXILED の FPC 可視性パッチで、受信者ごとのプレイヤー可視性を制御します。
 /// </summary>
 public static class PlayerVisibilitySyncProvider
 {
@@ -32,6 +30,26 @@ public static class PlayerVisibilitySyncProvider
         catch (Exception ex)
         {
             Log.Warn($"PlayerVisibilitySyncProvider: TrySetHiddenFor failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 全員 (後から入った人も含む) から見えなくします。役職が変わると解除されます。
+    /// </summary>
+    public static bool SetInvisible(Player owner, bool invisible)
+    {
+        try
+        {
+            if (!IsValid(owner) || owner.Role is not FpcRole fpcRole)
+                return false;
+
+            fpcRole.IsInvisible = invisible;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"PlayerVisibilitySyncProvider: SetInvisible failed: {ex.Message}");
             return false;
         }
     }

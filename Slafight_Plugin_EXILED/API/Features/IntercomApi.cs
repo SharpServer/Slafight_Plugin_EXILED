@@ -5,7 +5,6 @@ using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
 using MEC;
 using PlayerRoles.Voice;
-using Slafight_Plugin_EXILED.API.Interface;
 using ExiledIntercom = Exiled.API.Features.Intercom;
 using GameIntercom = PlayerRoles.Voice.Intercom;
 using PlayerHandler = Exiled.Events.Handlers.Player;
@@ -213,7 +212,7 @@ public static class IntercomApi
     }
 
     public static IReadOnlyCollection<string> GetDisplayOwners()
-        => DisplayOverrides.Keys.OrderBy(owner => owner, StringComparer.OrdinalIgnoreCase).ToArray();
+        => [.. DisplayOverrides.Keys.OrderBy(owner => owner, StringComparer.OrdinalIgnoreCase)];
 
     public static bool SetCooldown(double seconds)
     {
@@ -346,11 +345,13 @@ public static class IntercomApi
 
     public static IReadOnlyCollection<string> GetControlOwners(IntercomControlFlags flag = IntercomControlFlags.None)
     {
-        return ControlFlagsByOwner
-            .Where(pair => flag == IntercomControlFlags.None || (pair.Value & flag) != 0)
-            .Select(pair => pair.Key)
-            .OrderBy(owner => owner, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        return
+        [
+            .. ControlFlagsByOwner
+                .Where(pair => flag == IntercomControlFlags.None || (pair.Value & flag) != 0)
+                .Select(pair => pair.Key)
+                .OrderBy(owner => owner, StringComparer.OrdinalIgnoreCase)
+        ];
     }
 
     public static bool SetOverride(Player? player, bool enabled, string? owner = null, float? durationSeconds = null)
@@ -443,7 +444,7 @@ public static class IntercomApi
         if (!IsValidPlayer(player) || !OverrideOwnersByPlayer.TryGetValue(player!.Id, out var state))
             return [];
 
-        return state.Owners.OrderBy(owner => owner, StringComparer.OrdinalIgnoreCase).ToArray();
+        return [.. state.Owners.OrderBy(owner => owner, StringComparer.OrdinalIgnoreCase)];
     }
 
     public static bool SetMuted(Player? player, bool muted, string? owner = null, float? durationSeconds = null)
@@ -526,7 +527,7 @@ public static class IntercomApi
         if (!IsValidPlayer(player) || !MuteOwnersByPlayer.TryGetValue(player!.Id, out var state))
             return [];
 
-        return state.Owners.OrderBy(owner => owner, StringComparer.OrdinalIgnoreCase).ToArray();
+        return [.. state.Owners.OrderBy(owner => owner, StringComparer.OrdinalIgnoreCase)];
     }
 
     public static IDisposable OverrideScope(Player player, string owner)
@@ -820,18 +821,20 @@ public static class IntercomApi
     }
 }
 
-public sealed class IntercomApiHandler : IBootstrapHandler
+public sealed class IntercomApiHandler : Slafight_Plugin_EXILED.API.Core.Features.EventHandlerBase
 {
-    public static void Register()
+    public override void RegisterEvents()
     {
         PlayerHandler.IntercomSpeaking += IntercomApi.HandleIntercomSpeaking;
         PlayerHandler.Left += OnPlayerLeft;
         ServerHandler.WaitingForPlayers += OnRoundReset;
         ServerHandler.RestartingRound += OnRoundReset;
         ServerHandler.RoundStarted += OnRoundStarted;
+
+        base.RegisterEvents();
     }
 
-    public static void Unregister()
+    public override void UnregisterEvents()
     {
         PlayerHandler.IntercomSpeaking -= IntercomApi.HandleIntercomSpeaking;
         PlayerHandler.Left -= OnPlayerLeft;
@@ -839,6 +842,8 @@ public sealed class IntercomApiHandler : IBootstrapHandler
         ServerHandler.RestartingRound -= OnRoundReset;
         ServerHandler.RoundStarted -= OnRoundStarted;
         IntercomApi.ClearAll(resetIntercom: true);
+
+        base.UnregisterEvents();
     }
 
     private static void OnPlayerLeft(LeftEventArgs ev)

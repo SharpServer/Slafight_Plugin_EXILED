@@ -1,0 +1,111 @@
+using System;
+using Interactables.Interobjects;
+using Mirror;
+using UnityEngine;
+
+namespace Slafight_Plugin_EXILED.API.Features;
+
+/// <summary>エレベーターの扉とかごを、クライアントで正しい順番・位置に見せるための送信処理です。</summary>
+internal static class ElevatorNetwork
+{
+    private static readonly ushort SnapFunctionHash = unchecked((ushort)
+        "System.Void Interactables.Interobjects.ElevatorChamber::ServerSetDestinationInstantly(System.Int32)".GetStableHashCode());
+
+    /// <summary>既に見えている全員へ、位置・向き・大きさだけを送り直します。</summary>
+    internal static void PushPose(NetworkIdentity identity)
+    {
+        if (identity == null || identity.netId == 0)
+            return;
+
+        foreach (NetworkConnectionToClient connection in identity.observers.Values)
+        {
+            if (connection.isReady)
+                PushPose(identity, connection);
+        }
+    }
+
+    /// <summary>
+    /// 指定した相手のかごを、動かさずに今の階へ合わせます。合わせる命令は向きに出発階（最初は本家の階）のものを使ってしまうので、
+    /// 続けて正しい姿勢を送る。同じフレームで処理されるため、ずれた向きは画面に出ない。
+    /// </summary>
+    internal static void SnapCabin(ElevatorChamber chamber, NetworkConnection connection)
+    {
+        using (NetworkWriterPooled writer = NetworkWriterPool.Get())
+        {
+            writer.WriteInt(chamber._syncDestinationLevel);
+            connection.Send(new RpcMessage
+            {
+                netId = chamber.netId,
+                componentIndex = chamber.ComponentIndex,
+                functionHash = SnapFunctionHash,
+                payload = writer.ToArraySegment(),
+            });
+        }
+
+        PushPose(chamber.netIdentity, connection);
+    }
+
+    /// <summary>スポーン通知の直前。並び順に関わるものを先に送ります。</summary>
+    internal static void BeforeSpawnMessage(NetworkIdentity identity, NetworkConnection connection)
+    {
+        if (identity == null)
+            return;
+
+        if (ElevatorDoorPool.TryGet(identity, out PooledElevatorDoor door))
+        {
+            // 途中参加者へ届く順番は決まっていない。先に届いた扉が本来の低い位置へ移ってしまうと、後から来た扉は
+            // 番号に関係なくその後ろへ並ぶので、最初の 1 枚のときに同じグループの全部を番号順に見せておく。
+            foreach (PooledElevatorDoor next in ElevatorDoorPool.GetDoorsToAnnounce(door, connection))
+                SendHighSpawn(next, connection);
+            return;
+        }
+
+        // 同じグループの本家のかごより先に届くと、本家の呼び出しパネルがこちらのかごへ結び付いてしまう。
+        if (CustomElevator.TryGetGroup(identity, out ElevatorGroup group) &&
+            ElevatorChamber.TryGetChamber(group, out ElevatorChamber vanilla) &&
+            vanilla.netIdentity != identity &&
+            !vanilla.netIdentity.observers.ContainsKey(connection.connectionId))
+            NetworkServer.SendSpawnMessage(vanilla.netIdentity, connection);
+    }
+
+    /// <summary>スポーン通知の直後。かごは受け取った側で一度本家の階へ向かおうとするので、合わせ直しを予約します。</summary>
+    internal static void AfterSpawnMessage(NetworkIdentity identity, NetworkConnection connection)
+    {
+        if (identity != null && connection is NetworkConnectionToClient client &&
+            CustomElevator.TryGet(identity, out CustomElevator elevator))
+            elevator.ScheduleSnap(client);
+    }
+
+    /// <summary>本文が空なので、扉の開閉などの状態は巻き戻りません。</summary>
+    private static void PushPose(NetworkIdentity identity, NetworkConnection connection)
+    {
+        Transform transform = identity.transform;
+        connection.Send(new SpawnMessage
+        {
+            netId = identity.netId,
+            sceneId = identity.sceneId,
+            assetId = identity.assetId,
+            position = transform.localPosition,
+            rotation = transform.localRotation,
+            scale = transform.localScale,
+        });
+    }
+
+    private static void SendHighSpawn(PooledElevatorDoor door, NetworkConnection connection)
+    {
+        NetworkIdentity identity = door.Door.netIdentity;
+        using NetworkWriterPooled ownerWriter = NetworkWriterPool.Get();
+        using NetworkWriterPooled observersWriter = NetworkWriterPool.Get();
+        ArraySegment<byte> payload = NetworkServer.CreateSpawnMessagePayload(false, identity, ownerWriter, observersWriter);
+        connection.Send(new SpawnMessage
+        {
+            netId = identity.netId,
+            sceneId = identity.sceneId,
+            assetId = identity.assetId,
+            position = new Vector3(0f, door.SpawnHeight, 0f),
+            rotation = Quaternion.identity,
+            scale = Vector3.one,
+            payload = payload,
+        });
+    }
+}

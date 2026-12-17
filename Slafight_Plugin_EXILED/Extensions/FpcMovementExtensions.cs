@@ -129,7 +129,7 @@ public static class FpcMovementExtensions
 
     private static void MoveAndSync(FirstPersonMovementModule module, FpcMotor motor, Vector3 displacement)
     {
-        if (module.CharControllerSet && module.CharController != null)
+        if (module.CharController != null)
         {
             module.CharController.Move(displacement);
             module.Position = motor.CachedTransform.position;

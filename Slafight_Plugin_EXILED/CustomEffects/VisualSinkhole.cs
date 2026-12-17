@@ -50,12 +50,6 @@ public class VisualSinkhole : CustomEffectBase, ICustomDisplayName
             ApplySinkholeVisual();
     }
 
-    public override void OnDestroy()
-    {
-        DisableSinkholeVisual();
-        base.OnDestroy();
-    }
-
     public static bool TryGetOwner(ReferenceHub hub, out VisualSinkhole effect)
     {
         effect = null;

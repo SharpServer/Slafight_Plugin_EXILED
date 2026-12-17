@@ -1,178 +1,196 @@
+using System;
 using System.Collections.Generic;
+using AdminToys;
 using Exiled.API.Features;
 using MEC;
-using ProjectMER.Features;
 using ProjectMER.Features.Objects;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using UnityEngine;
 using Random = System.Random;
 
 namespace Slafight_Plugin_EXILED.CustomMaps.ObjectPrefabs;
 
+/// <summary>
+/// 核弾頭起爆直前の煙柱 1 粒子分。
+/// <c>WarheadBoomEffect</c> スキマティックを最適化オフで生成し、上昇・ドリフト・膨張アニメーションを行います。
+/// </summary>
 public class WarheadBoomEffect : ObjectPrefab
 {
-    // ---- 煙アニメーション設定 ----
+    private const string EffectSchematicName = "WarheadBoomEffect";
+
     private static class SmokeConfig
     {
-        public const float RiseSpeedMin            = 4.5f;
-        public const float RiseSpeedMax            = 8.5f;
-        public const float DriftMin                = -3f;
-        public const float DriftMax                = 3f;
-        public const float DriftChangeIntervalMin  = 0.6f;
-        public const float DriftChangeIntervalMax  = 1.4f;
-        public const float MaxRiseHeight           = 20f;
-        public const float ScaleMultiplierAtMax    = 1.05f;
-        public const float TickInterval            = 0.05f;
+        public const float RiseSpeedMin = 4.5f;
+        public const float RiseSpeedMax = 8.5f;
+        public const float DriftMin = -3f;
+        public const float DriftMax = 3f;
+        public const float DriftChangeIntervalMin = 0.6f;
+        public const float DriftChangeIntervalMax = 1.4f;
+        public const float MaxRiseHeight = 20f;
+        public const float ScaleMultiplierAtMax = 1.05f;
+        public const float TickInterval = 0.05f; // 20 Hz (<= 30 Hz)
     }
 
-    // ---- バッキングフィールド ----
-    private Vector3    _position = Vector3.zero;
-    private Quaternion _rotation = Quaternion.identity;
-    private Vector3    _scale    = Vector3.one;
+    private static readonly Color[] OmegaBluePalette =
+    [
+        new(0.118f, 0.357f, 1.000f, 1f), // #1E5BFF
+        new(0.180f, 0.540f, 1.000f, 1f), // #2E8AFF
+        new(0.373f, 0.659f, 1.000f, 1f), // #5FA8FF
+        new(0.075f, 0.235f, 0.720f, 1f), // #133CB8
+        new(0.560f, 0.830f, 1.000f, 1f), // #8FD4FF
+    ];
 
-    private SchematicObject? _schematicObject;
-    private CoroutineHandle  _smokeCoroutine;
-    private Vector3          _spawnPosition;
-    private Vector3          _initialScale;
-    private bool             _isAnimating;
+    private static readonly Color OmegaLightColor = new(0.18f, 0.48f, 1f, 1f);
 
     private readonly Random _rng = new();
-    // ================================================================
-    //  Position / Rotation / Scale — バッキングフィールド経由で管理
-    // ================================================================
-    public override Vector3 Position
+    private CoroutineHandle _smokeCoroutine;
+    private Vector3 _spawnPosition;
+    private Vector3 _initialScale;
+    private bool _isAnimating;
+
+    /// <summary>OMEGA WARHEAD 用の青色テーマを適用するかどうか。</summary>
+    public bool UseOmegaBlueTheme { get; set; }
+
+    /// <summary>上昇高度の上限。未設定時は既定の 20m。</summary>
+    public float MaxRiseHeight { get; set; } = SmokeConfig.MaxRiseHeight;
+
+    /// <summary>破棄またはラウンド終了時に呼び出される内部コールバック。</summary>
+    internal Action<WarheadBoomEffect>? OnEnded { get; set; }
+
+    protected override float SetupDelay => 0f;
+
+    public WarheadBoomEffect()
     {
-        get => _schematicObject != null ? _schematicObject.Position : _position;
-        set
-        {
-            _position = value;
-            if (_schematicObject != null)
-                _schematicObject.Position = value;
-        }
+        IsSaveable = false;
     }
 
-    public override Quaternion Rotation
-    {
-        get => _schematicObject != null ? _schematicObject.Rotation : _rotation;
-        set
-        {
-            _rotation = value;
-            if (_schematicObject != null)
-                _schematicObject.Rotation = value;
-        }
-    }
-
-    public override Vector3 Scale
-    {
-        get => _schematicObject != null ? _schematicObject.Scale : _scale;
-        set
-        {
-            _scale = value;
-            if (_schematicObject != null)
-                _schematicObject.Scale = value;
-        }
-    }
-
-    // ================================================================
-    //  ライフサイクル
-    // ================================================================
     protected override void OnCreate()
     {
         base.OnCreate();
 
-        Log.Debug(
-            $"[WarheadBoomEffect] Spawning schematic at pos={_position}, rot={_rotation}, scale={_scale}");
-
-        _schematicObject = ObjectSpawner.SpawnSchematic("WarheadBoomEffect", _position, _rotation);
-
-        if (_schematicObject == null)
+        if (!SchematicSpawner.TrySpawnMovable(EffectSchematicName, Position, Rotation.eulerAngles, out SchematicObject schematic) ||
+            schematic == null)
         {
-            Log.Error(
-                "[WarheadBoomEffect] SpawnSchematic returned null! Schematic名またはファイル配置を確認してください。");
+            Log.Error($"[WarheadBoomEffect] '{EffectSchematicName}' の生成に失敗しました。7777/Schematics の配置を確認してください。");
             return;
         }
 
-        // Scale をスポーン後に適用
-        _schematicObject.Scale = _scale;
+        SetManagedSchematic(schematic, destroyPrevious: true, applyScale: true);
+        ConfigureVisuals(schematic);
 
-        _spawnPosition = _position;
-        _initialScale  = _scale;
-        _isAnimating   = false;
+        _spawnPosition = Position;
+        _initialScale = Scale;
+        _isAnimating = false;
     }
 
     protected override void OnDestroy()
     {
         StopSmoke();
-        _schematicObject?.Destroy();
-        _schematicObject = null;
+        NotifyEnded();
         base.OnDestroy();
     }
 
-    // ================================================================
-    //  Public API
-    // ================================================================
+    protected override void OnRoundRestarting()
+    {
+        StopSmoke();
+        NotifyEnded();
+        base.OnRoundRestarting();
+    }
 
-    /// <summary>煙アニメーションを開始する。</summary>
+    /// <summary>煙アニメーションを開始します。</summary>
     public void StartSmoke()
     {
-        if (_isAnimating || _schematicObject == null) return;
-        _isAnimating    = true;
+        if (_isAnimating || Schematic == null)
+            return;
+
+        _isAnimating = true;
         _smokeCoroutine = Timing.RunCoroutine(SmokeRiseRoutine());
     }
 
-    /// <summary>煙アニメーションを途中停止する。</summary>
+    /// <summary>煙アニメーションを途中停止します。</summary>
     public void StopSmoke()
     {
-        if (!_isAnimating) return;
+        if (!_isAnimating)
+            return;
+
         _isAnimating = false;
         if (_smokeCoroutine.IsRunning)
             Timing.KillCoroutines(_smokeCoroutine);
+        _smokeCoroutine = default;
     }
 
-    // ================================================================
-    //  煙上昇コルーチン
-    // ================================================================
+    private void ConfigureVisuals(SchematicObject schematic)
+    {
+        foreach (AdminToyBase toy in schematic.GetComponentsInChildren<AdminToyBase>(true))
+        {
+            if (toy == null)
+                continue;
+
+            toy.NetworkIsStatic = false;
+            toy.NetworkMovementSmoothing = 60;
+        }
+
+        if (!UseOmegaBlueTheme)
+            return;
+
+        PrimitiveObjectToy[] primitives = schematic.GetComponentsInChildren<PrimitiveObjectToy>(true);
+        for (int i = 0; i < primitives.Length; i++)
+        {
+            PrimitiveObjectToy primitive = primitives[i];
+            if (primitive == null)
+                continue;
+
+            Color original = primitive.NetworkMaterialColor;
+            Color target = OmegaBluePalette[i % OmegaBluePalette.Length];
+            target.a = original.a;
+            primitive.NetworkMaterialColor = target;
+        }
+
+        foreach (LightSourceToy light in schematic.GetComponentsInChildren<LightSourceToy>(true))
+        {
+            if (light == null)
+                continue;
+
+            light.NetworkLightColor = OmegaLightColor;
+        }
+    }
+
     private IEnumerator<float> SmokeRiseRoutine()
     {
-        if (_schematicObject == null) yield break;
+        if (Schematic == null)
+            yield break;
 
-        Vector3 currentPos   = _spawnPosition;
+        Vector3 currentPos = _spawnPosition;
         Vector3 currentScale = _initialScale;
 
-        Vector3 drift      = RandomDrift();
-        float   driftTimer = RandomDriftInterval();
+        Vector3 drift = RandomDrift();
+        float driftTimer = RandomDriftInterval();
 
-        float riseSpeed = (float)(_rng.NextDouble()
-                          * (SmokeConfig.RiseSpeedMax - SmokeConfig.RiseSpeedMin)
-                          + SmokeConfig.RiseSpeedMin);
+        float riseSpeed = (float)(_rng.NextDouble() * (SmokeConfig.RiseSpeedMax - SmokeConfig.RiseSpeedMin) + SmokeConfig.RiseSpeedMin);
+        float maxHeight = Mathf.Max(2f, MaxRiseHeight);
+        float totalDuration = maxHeight / riseSpeed;
+        float elapsed = 0f;
 
-        float elapsed       = 0f;
-        float totalDuration = SmokeConfig.MaxRiseHeight / riseSpeed;
-
-        while (elapsed < totalDuration && _schematicObject != null)
+        while (elapsed < totalDuration && Schematic != null)
         {
-            float dt = SmokeConfig.TickInterval;
+            const float dt = SmokeConfig.TickInterval;
 
-            // ドリフト方向を定期的にランダム変化
             driftTimer -= dt;
             if (driftTimer <= 0f)
             {
-                drift      = RandomDrift();
+                drift = RandomDrift();
                 driftTimer = RandomDriftInterval();
             }
 
-            // 高度比 (0→1)
             float heightRatio = Mathf.Clamp01(elapsed / totalDuration);
-
-            // 上昇量 (高くなるほど減衰)
             float verticalDelta = riseSpeed * dt * (1f - heightRatio * 0.4f);
 
             currentPos += new Vector3(drift.x * dt, verticalDelta, drift.z * dt);
-            _schematicObject.Position = currentPos;
-
-            // スケール膨張
             float scaleMultiplier = Mathf.Lerp(1f, SmokeConfig.ScaleMultiplierAtMax, heightRatio);
-            _schematicObject.Scale = currentScale * scaleMultiplier;
+
+            Schematic.Position = currentPos;
+            Schematic.Scale = currentScale * scaleMultiplier;
 
             elapsed += dt;
             yield return Timing.WaitForSeconds(SmokeConfig.TickInterval);
@@ -182,17 +200,18 @@ public class WarheadBoomEffect : ObjectPrefab
         Destroy();
     }
 
-    // ================================================================
-    //  ヘルパー
-    // ================================================================
+    private void NotifyEnded()
+    {
+        Action<WarheadBoomEffect>? callback = OnEnded;
+        OnEnded = null;
+        callback?.Invoke(this);
+    }
+
     private Vector3 RandomDrift() => new(
         (float)(_rng.NextDouble() * (SmokeConfig.DriftMax - SmokeConfig.DriftMin) + SmokeConfig.DriftMin),
         0f,
-        (float)(_rng.NextDouble() * (SmokeConfig.DriftMax - SmokeConfig.DriftMin) + SmokeConfig.DriftMin)
-    );
+        (float)(_rng.NextDouble() * (SmokeConfig.DriftMax - SmokeConfig.DriftMin) + SmokeConfig.DriftMin));
 
     private float RandomDriftInterval() =>
-        (float)(_rng.NextDouble()
-                * (SmokeConfig.DriftChangeIntervalMax - SmokeConfig.DriftChangeIntervalMin)
-                + SmokeConfig.DriftChangeIntervalMin);
+        (float)(_rng.NextDouble() * (SmokeConfig.DriftChangeIntervalMax - SmokeConfig.DriftChangeIntervalMin) + SmokeConfig.DriftChangeIntervalMin);
 }

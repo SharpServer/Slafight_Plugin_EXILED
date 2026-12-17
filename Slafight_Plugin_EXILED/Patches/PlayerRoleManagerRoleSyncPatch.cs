@@ -10,6 +10,7 @@ using Mirror;
 using PlayerRoles;
 using PlayerRoles.FirstPersonControl.NetworkMessages;
 using PlayerRoles.SpawnData;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using UnityEngine;
 
@@ -127,7 +128,7 @@ public static class PlayerRoleManagerRoleSyncPatch
 
     private static bool TrySendToReceiver(PlayerRoleManager manager, ReferenceHub targetHub, ReferenceHub receiverHub)
     {
-        if (!IsValidReceiver(receiverHub))
+        if (!NetGuards.IsReadyClient(receiverHub))
             return false;
 
         NetworkWriterPooled writer = null;
@@ -196,28 +197,6 @@ public static class PlayerRoleManagerRoleSyncPatch
         catch (Exception ex)
         {
             Log.Warn($"[RoleSyncGuard] Invalid role sync target: {ex.Message}");
-            return false;
-        }
-    }
-
-    private static bool IsValidReceiver(ReferenceHub receiverHub)
-    {
-        try
-        {
-            if (receiverHub == null)
-                return false;
-
-            if (receiverHub.isLocalPlayer)
-                return false;
-
-            if (receiverHub.Mode == ClientInstanceMode.Unverified)
-                return false;
-
-            var connection = receiverHub.connectionToClient;
-            return connection != null && connection.isReady;
-        }
-        catch
-        {
             return false;
         }
     }
@@ -296,10 +275,10 @@ public static class PlayerRolesNetUtilsHandleSpawnedPlayerPatch
             !ReferenceEquals(hub, expectedHub))
             return;
 
-        if (hub.isLocalPlayer)
+        if (hub == null || hub.netIdentity == null || hub.isLocalPlayer)
             return;
 
-        if (!IsReadyForInitialRolePack(hub))
+        if (!NetGuards.IsReadyClient(hub))
         {
             if (Time.realtimeSinceStartup >= deadline)
             {
@@ -331,24 +310,6 @@ public static class PlayerRolesNetUtilsHandleSpawnedPlayerPatch
         catch (Exception ex)
         {
             Log.Warn($"[RoleSyncGuard] Initial role pack send failed for {DescribeHub(hub)}: {ex}");
-        }
-    }
-
-    private static bool IsReadyForInitialRolePack(ReferenceHub hub)
-    {
-        try
-        {
-            if (hub.Mode != ClientInstanceMode.ReadyClient)
-                return false;
-
-            var connection = hub.connectionToClient;
-            return hub.netId != 0 &&
-                   connection != null &&
-                   connection.isReady;
-        }
-        catch
-        {
-            return false;
         }
     }
 

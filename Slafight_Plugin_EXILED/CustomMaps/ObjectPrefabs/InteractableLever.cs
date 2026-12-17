@@ -1,6 +1,7 @@
 using System;
 using Exiled.Events.EventArgs.Interfaces;
 using LabApi.Events.Arguments.PlayerEvents;
+using Slafight_Plugin_EXILED.API.Constants;
 using Slafight_Plugin_EXILED.API.Features;
 using UnityEngine;
 using Player = Exiled.API.Features.Player;
@@ -67,6 +68,8 @@ public class InteractableLever : ObjectPrefab
     public static event EventHandler<InteractableLeverTogglingEventArgs>? Toggling;
     public static event EventHandler<InteractableLeverToggledEventArgs>? Toggled;
 
+    private InteractableHandle? _interactable;
+
     protected override string SchematicName => "InteractableLever";
 
     public bool IsOn
@@ -85,11 +88,24 @@ public class InteractableLever : ObjectPrefab
     {
         if (Schematic == null) return;
 
-        var handle = AddInteractable(duration: 0.05f, scale: Vector3.one * 0.25f);
-        handle.Interacting += OnLeverInteracting;
-        handle.Interacted += OnLeverInteracted;
+        UnsubscribeInteractable();
+        _interactable = AddInteractable(duration: 0.05f, scale: Vector3.one * 0.25f);
+        _interactable.Interacting += OnLeverInteracting;
+        _interactable.Interacted += OnLeverInteracted;
 
         AnimationLever(IsOn);
+    }
+
+    protected override void OnDestroy()
+    {
+        UnsubscribeInteractable();
+        base.OnDestroy();
+    }
+
+    protected override void OnRoundRestarting()
+    {
+        UnsubscribeInteractable();
+        base.OnRoundRestarting();
     }
 
     private void AnimationLever(bool nextIsOn)
@@ -121,8 +137,18 @@ public class InteractableLever : ObjectPrefab
             return;
 
         IsOn = togglingEventArgs.IsOn;
-        SpeakerApi.Play("LeverFlip.ogg", GetSoundId(ev), Schematic.Position, true, isSpatial: false, maxDistance: 10f, minDistance: 0.1f);
+        SpeakerApi.Play(AudioPaths.Objects.DoorLeverFlip, GetSoundId(ev), Schematic.Position, true, isSpatial: false, maxDistance: 10f, minDistance: 0.1f);
         Toggled?.Invoke(this, new InteractableLeverToggledEventArgs(this, player, ev, previousIsOn, IsOn));
+    }
+
+    private void UnsubscribeInteractable()
+    {
+        if (_interactable == null)
+            return;
+
+        _interactable.Interacting -= OnLeverInteracting;
+        _interactable.Interacted -= OnLeverInteracted;
+        _interactable = null;
     }
 
     public string GetSoundId(PlayerSearchedToyEventArgs ev)

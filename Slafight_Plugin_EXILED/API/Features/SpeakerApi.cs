@@ -1,12 +1,18 @@
+using Slafight_Plugin_EXILED.API.Structs;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using CentralAuth;
 using Exiled.API.Features;
+using HarmonyLib;
+using LabApi.Features.Audio;
 using MEC;
+using Mirror;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using UnityEngine;
 using VoiceChat;
+using VoiceChat.Codec;
+using VoiceChat.Codec.Enums;
 using VoiceChat.Networking;
 using VoiceChat.Playbacks;
 using LabSpeakerToy = LabApi.Features.Wrappers.SpeakerToy;
@@ -18,81 +24,25 @@ public static class SpeakerApi
     private const int PacketSize = VoiceChatSettings.PacketSizePerChannel;
     private const float MinimumAudibleDistance = 1f;
     private const int MaxOneShotVoices = 8;
+    private const float PlaybackEndTailSeconds = 0.75f;
+
+    /// <summary>クライアントの受信バッファ (0.5 秒) をあふれさせない上限。</summary>
+    private const float MaxLeadSeconds = 0.3f;
     private static readonly Dictionary<string, CachedClip> ClipCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, List<Playback>> PlaybacksByName = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, List<LivePlayback>> LivePlaybacksByName = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, int> OneShotCursors = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<byte, CoroutineHandle> PlaybackStreams = new();
     private static readonly HashSet<byte> AllocatedControllerIds = [];
-
-    public readonly struct Playback
-    {
-        public Playback(string audioPlayerName, string clipName, LabSpeakerToy speaker, byte controllerId, CoroutineHandle cleanupHandle = default)
-        {
-            AudioPlayerName = audioPlayerName;
-            ClipName = clipName;
-            Speaker = speaker;
-            ControllerId = controllerId;
-            CleanupHandle = cleanupHandle;
-        }
-
-        public string AudioPlayerName { get; }
-        public string ClipName { get; }
-        public LabSpeakerToy Speaker { get; }
-        public byte ControllerId { get; }
-        public CoroutineHandle CleanupHandle { get; }
-        public bool IsValid => Speaker != null && !Speaker.IsDestroyed && ControllerId != 0;
-        public float Volume => IsValid ? Speaker.Volume : 0f;
-
-        public bool Stop()
-            => SpeakerApi.Stop(this);
-
-        public bool DestroyAudioPlayer()
-            => Stop();
-
-        public void SetTransform(Vector3 position, Transform? parent = null)
-            => SpeakerApi.SetTransform(this, position, parent);
-
-        public void SetVolume(float volume)
-            => SpeakerApi.SetVolume(this, volume);
-
-        public void SetListeners(Predicate<Player>? listeners)
-            => SpeakerApi.SetListeners(this, listeners);
-    }
-
-    public readonly struct LivePlayback
-    {
-        public LivePlayback(string audioPlayerName, LabSpeakerToy speaker, byte controllerId)
-        {
-            AudioPlayerName = audioPlayerName;
-            Speaker = speaker;
-            ControllerId = controllerId;
-        }
-
-        public string AudioPlayerName { get; }
-        public LabSpeakerToy Speaker { get; }
-        public byte ControllerId { get; }
-        public bool IsValid => Speaker != null && !Speaker.IsDestroyed && ControllerId != 0;
-        public float Volume => IsValid ? Speaker.Volume : 0f;
-
-        public bool DestroyAudioPlayer()
-            => DestroyLiveSpeaker(this);
-
-        public void SetTransform(Vector3 position, Transform? parent = null)
-            => SpeakerApi.SetTransform(this, position, parent);
-
-        public void SetVolume(float volume)
-            => SpeakerApi.SetVolume(this, volume);
-
-        public void SetListeners(Predicate<Player>? listeners)
-            => SpeakerApi.SetListeners(this, listeners);
-
-        public int SendFrame(byte[] data, int dataLength, IEnumerable<ReferenceHub> targets)
-            => SendAudioFrame(this, data, dataLength, targets);
-    }
+    private static readonly HashSet<long> EndingPlaybacks = [];
+    private static readonly AccessTools.FieldRef<AudioTransmitter, double> TransmitTargetTime =
+        AccessTools.FieldRefAccess<AudioTransmitter, double>("_targetTime");
+    private static byte[]? silentFrame;
 
     private sealed class CachedClip
     {
+        private float[]? oneShotSamples;
+
         public CachedClip(string name, float[] samples)
         {
             Name = name;
@@ -103,9 +53,23 @@ public static class SpeakerApi
         public string Name { get; }
         public float[] Samples { get; }
         public float Duration { get; }
+
+        public float[] GetSamples(bool loop) => loop ? Samples : (oneShotSamples ??= PadFinalPacket(Samples));
     }
 
     public static string AudioDirectory => Plugin.Singleton.Config.AudioReferences;
+
+    /// <summary>サンプルを送る直前に起きます。<see cref="SpeakerPlaybackStartingEventArgs.IsAllowed"/> で止められます。</summary>
+    public static event Action<SpeakerPlaybackStartingEventArgs> PlaybackStarting;
+
+    /// <summary>再生が始まり、<see cref="ExtendedSpeaker.CurrentPlayback"/> が入った直後に起きます。</summary>
+    public static event Action<SpeakerPlaybackStartedEventArgs> PlaybackStarted;
+
+    /// <summary>再生を片付ける直前に起きます。<see cref="SpeakerPlaybackStoppingEventArgs.IsAllowed"/> で止められます。</summary>
+    public static event Action<SpeakerPlaybackStoppingEventArgs> PlaybackStopping;
+
+    /// <summary>再生が終了した直後に起きます。自然終了した場合はスピーカーを残す設定でも発火します。</summary>
+    public static event Action<SpeakerPlaybackStoppedEventArgs> PlaybackStopped;
 
     public static LivePlayback CreateLiveSpeaker(
         string audioPlayerName,
@@ -121,7 +85,7 @@ public static class SpeakerApi
         if (string.IsNullOrWhiteSpace(audioPlayerName))
             throw new ArgumentException("Audio player name cannot be empty.", nameof(audioPlayerName));
 
-        LabSpeakerToy? speaker = null;
+        ExtendedSpeaker? speaker = null;
         var playback = default(LivePlayback);
         try
         {
@@ -145,6 +109,10 @@ public static class SpeakerApi
         }
     }
 
+    /// <param name="lead">
+    /// 先に送っておく秒数。クライアントは届いた分をすぐ鳴らし、途切れた分だけ以後ずっと遅れるので、
+    /// 映像と合わせる長い曲では 0.2 秒ほど渡す。鳴り始める時刻は変わらない。
+    /// </param>
     public static Playback Play(
         string fileName,
         string audioPlayerName,
@@ -158,12 +126,14 @@ public static class SpeakerApi
         string? speakerName = null,
         string? clipName = null,
         float volume = 1f,
-        Predicate<Player>? listeners = null)
+        Predicate<Player>? listeners = null,
+        float startAt = 0f,
+        float lead = 0f)
     {
         if (string.IsNullOrWhiteSpace(audioPlayerName))
             throw new ArgumentException("Audio player name cannot be empty.", nameof(audioPlayerName));
 
-        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: false, destroyOnEnd);
+        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: false, destroyOnEnd, startAt, lead);
     }
 
     public static Playback PlayLoop(
@@ -179,30 +149,20 @@ public static class SpeakerApi
         string? clipName = null,
         bool restartIfAlreadyPlaying = true,
         float volume = 1f,
-        Predicate<Player>? listeners = null)
+        Predicate<Player>? listeners = null,
+        float startAt = 0f,
+        float lead = 0f)
     {
         if (restartIfAlreadyPlaying)
             TryDestroy(audioPlayerName);
 
-        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: true, destroyOnEnd: false);
+        return PlayCore(fileName, audioPlayerName, position, parent, isSpatial, maxDistance, minDistance, volume, listeners, loadClip, clipName, loop: true, destroyOnEnd: false, startAt, lead);
     }
 
     /// <summary>
-    /// 短い SFX を高頻度で鳴らすための再生。<paramref name="audioPlayerName"/> ごとに最大
-    /// <paramref name="voices"/> 個のスピーカーを確保して使い回すため、発砲音のように連続する音でも
-    /// SpeakerToy と controller ID を消費し続けない。
+    /// 短い SFX を高頻度で鳴らす再生。<paramref name="audioPlayerName"/> ごとに最大 <paramref name="voices"/> 個のスピーカーを使い回す。
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <see cref="Play"/> と違い、スピーカーは再生終了後も破棄されない。呼び出し側が
-    /// プレイヤー退出・ラウンド終了などのタイミングで <see cref="TryDestroy(string)"/> すること。
-    /// </para>
-    /// <para>
-    /// 音量・空間設定・リスナー条件は最初のスピーカー生成時にだけ適用される。途中で変えたい場合は
-    /// <see cref="SetVolume(Playback, float)"/> / <see cref="SetListeners(Playback, Predicate{Player})"/> を使う。
-    /// 1 つの <paramref name="audioPlayerName"/> には 1 種類のクリップだけを流す前提。
-    /// </para>
-    /// </remarks>
+    /// <remarks>スピーカーは自動で破棄されないので、呼び出し側が <see cref="TryDestroy(string)"/> すること。</remarks>
     public static Playback PlayOneShot(
         string fileName,
         string audioPlayerName,
@@ -249,18 +209,7 @@ public static class SpeakerApi
         OneShotCursors[audioPlayerName] = (cursor + 1) % speakers.Count;
 
         SetTransform(playback, position, parent);
-        try
-        {
-            playback.Speaker.Play(clip.Samples, queue: false, loop: false);
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"[SpeakerApi] PlayOneShot failed for {audioPlayerName}/{clipName}: {ex.Message}");
-            Stop(playback);
-            return default;
-        }
-
-        return playback;
+        return PlayClip(playback.Speaker, audioPlayerName, clipName, clip.GetSamples(loop: false), loop: false, destroyOnEnd: false, ownsNewSpeaker: false);
     }
 
     /// <summary>破棄済みスピーカーを掃除したうえで、その audioPlayerName の生存中 Playback を返す。</summary>
@@ -288,7 +237,9 @@ public static class SpeakerApi
         bool loadClip,
         string? clipName,
         bool loop,
-        bool destroyOnEnd)
+        bool destroyOnEnd,
+        float startAt = 0f,
+        float lead = 0f)
     {
         if (string.IsNullOrWhiteSpace(fileName))
             throw new ArgumentException("Audio file name cannot be empty.", nameof(fileName));
@@ -306,19 +257,12 @@ public static class SpeakerApi
             return default;
         }
 
-        LabSpeakerToy? speaker = null;
+        ExtendedSpeaker? speaker = null;
         var playback = default(Playback);
         try
         {
             speaker = CreateSpeaker(position, parent, isSpatial, maxDistance, minDistance, volume, listeners);
-            speaker.Play(clip.Samples, queue: false, loop);
-            playback = new Playback(audioPlayerName, clipName, speaker, speaker.ControllerId);
-            AddPlayback(playback);
-
-            if (destroyOnEnd && !loop)
-                Timing.CallDelayed(clip.Duration + 0.75f, () => Stop(playback));
-
-            return playback;
+            return PlayClip(speaker, audioPlayerName, clipName, clip.GetSamples(loop), loop, destroyOnEnd, ownsNewSpeaker: true, startAt, lead);
         }
         catch (Exception ex)
         {
@@ -368,22 +312,12 @@ public static class SpeakerApi
                 (existingListeners == null || existingListeners(player));
         }
 
-        LabSpeakerToy? speaker = null;
+        ExtendedSpeaker? speaker = null;
         var playback = default(Playback);
         try
         {
             speaker = CreateSpeaker(position, parent, isSpatial, maxDistance, minDistance, volume, listeners);
-            speaker.Play(samples, queue: false, loop);
-            playback = new Playback(audioPlayerName, audioPlayerName, speaker, speaker.ControllerId);
-            AddPlayback(playback);
-
-            if (destroyOnEnd && !loop)
-            {
-                float duration = samples.Length * VoiceChatSettings.SampleToDuartionRate;
-                Timing.CallDelayed(duration + 0.75f, () => Stop(playback));
-            }
-
-            return playback;
+            return PlayClip(speaker, audioPlayerName, audioPlayerName, loop ? samples : PadFinalPacket(samples), loop, destroyOnEnd, ownsNewSpeaker: true);
         }
         catch (Exception ex)
         {
@@ -407,6 +341,20 @@ public static class SpeakerApi
             return 0f;
 
         return ClipCache.TryGetValue(clipName, out var clip) ? clip.Duration : 0f;
+    }
+
+    /// <summary>ファイル名で読み込んだクリップの 48kHz モノラルサンプル。未ロードなら読み込む(波形表示用、書き換え禁止)。</summary>
+    public static bool TryGetClipSamples(string fileName, out float[] samples)
+    {
+        samples = [];
+        if (string.IsNullOrWhiteSpace(fileName) || !TryLoadClipCore(fileName, fileName))
+            return false;
+
+        if (!ClipCache.TryGetValue(fileName, out var clip))
+            return false;
+
+        samples = clip.Samples;
+        return true;
     }
 
     public static void LoadClip(string fileName, string? clipName = null)
@@ -459,9 +407,45 @@ public static class SpeakerApi
     }
 
     public static bool Stop(Playback playback)
+        => Stop(playback, SpeakerPlaybackEndReason.Stopped);
+
+    private static bool Stop(Playback playback, SpeakerPlaybackEndReason reason, bool destroySpeaker = true)
     {
         if (playback.ControllerId == 0)
             return false;
+
+        var speaker = playback.Speaker;
+        bool announce = speaker != null && speaker.IsAnnounced(playback);
+        long key = PlaybackKey(playback);
+        if (announce && !EndingPlaybacks.Add(key))
+            return false;
+
+        SpeakerPlaybackStoppedEventArgs stopped = null;
+        if (announce)
+        {
+            float duration = speaker.ClipDuration;
+            bool loop = speaker.Loop;
+            var stopping = new SpeakerPlaybackStoppingEventArgs(playback, loop, duration, reason);
+            Raise(PlaybackStopping, stopping);
+            if (!stopping.IsAllowed && reason != SpeakerPlaybackEndReason.Completed)
+            {
+                EndingPlaybacks.Remove(key);
+                return false;
+            }
+
+            destroySpeaker &= stopping.IsAllowed;
+            speaker.MarkEnded();
+            stopped = new SpeakerPlaybackStoppedEventArgs(playback, loop, duration, reason);
+        }
+
+        if (!destroySpeaker)
+        {
+            EndingPlaybacks.Remove(key);
+            Raise(PlaybackStopped, stopped);
+            return true;
+        }
+
+        playback.Speaker?.ClearCurrentPlayback(playback.ControllerId);
 
         var trackedBeforeStop = IsPlaybackTracked(playback);
         var ownsController = trackedBeforeStop || playback.IsValid;
@@ -493,6 +477,12 @@ public static class SpeakerApi
 
         var removedPlayback = RemovePlayback(playback);
         var releasedId = !IsControllerTracked(playback.ControllerId) && AllocatedControllerIds.Remove(playback.ControllerId);
+        if (announce)
+        {
+            EndingPlaybacks.Remove(key);
+            Raise(PlaybackStopped, stopped);
+        }
+
         return destroyed || releasedId || removedPlayback || removedStream;
     }
 
@@ -645,6 +635,35 @@ public static class SpeakerApi
         }
     }
 
+    /// <summary>
+    /// 途中から聴き始めた人の音を、<paramref name="lead"/> を付けて始めたときの進み具合に合わせ直します。
+    /// 受信バッファを空にし、先に送ってある分と同じ長さの無音を挟みます。
+    /// </summary>
+    public static void Resync(Playback playback, Player listener, float lead)
+    {
+        if (!playback.IsValid || !NetGuards.IsReadyClient(listener?.ReferenceHub))
+            return;
+
+        NetworkIdentity identity = playback.Speaker.Base.netIdentity;
+        NetworkConnectionToClient connection = listener.ReferenceHub.connectionToClient;
+        NetworkServer.HideForConnection(identity, connection);
+        NetworkServer.SendSpawnMessage(identity, connection);
+
+        silentFrame ??= EncodeSilence();
+        int frames = Mathf.RoundToInt(Mathf.Min(lead, MaxLeadSeconds) / AudioTransmitter.FramePeriod);
+        for (int i = 0; i < frames; i++)
+            connection.Send(new AudioMessage(playback.ControllerId, silentFrame, silentFrame.Length));
+    }
+
+    private static byte[] EncodeSilence()
+    {
+        using var encoder = new OpusEncoder(OpusApplicationType.Audio);
+        byte[] buffer = new byte[VoiceChatSettings.MaxEncodedSize];
+        int length = encoder.Encode(new float[PacketSize], buffer);
+        Array.Resize(ref buffer, length);
+        return buffer;
+    }
+
     public static void SetVolume(Playback playback, float volume)
     {
         if (playback.IsValid)
@@ -752,7 +771,7 @@ public static class SpeakerApi
         {
             try
             {
-                if (!IsReadyClient(target))
+                if (!NetGuards.IsReadyClient(target))
                     continue;
 
                 var validPlayers = playback.Speaker.ValidPlayers;
@@ -799,9 +818,9 @@ public static class SpeakerApi
     }
 
     public static IEnumerable<string> GetAudioPlayerNames()
-        => PlaybacksByName.Keys.Concat(LivePlaybacksByName.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        => [.. PlaybacksByName.Keys.Concat(LivePlaybacksByName.Keys).Distinct(StringComparer.OrdinalIgnoreCase)];
 
-    private static LabSpeakerToy CreateSpeaker(
+    private static ExtendedSpeaker CreateSpeaker(
         Vector3 position,
         Transform? parent,
         bool isSpatial,
@@ -817,7 +836,11 @@ public static class SpeakerApi
         var controllerId = AllocateControllerId();
         try
         {
-            speaker = LabSpeakerToy.Create(parent ? Vector3.zero : position, Quaternion.identity, Vector3.one, parent, networkSpawn: false);
+            // LabAPI 2.0 の Create は親付きでも座標をワールドとして扱う。ゼロを渡すとマップ原点に置かれ、距離カリングで聞こえなくなる。
+            speaker = LabSpeakerToy.Create(position, Quaternion.identity, Vector3.one, parent, networkSpawn: false);
+            if (parent)
+                speaker.Transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+
             speaker.ControllerId = controllerId;
             speaker.IsSpatial = isSpatial;
             speaker.MaxDistance = maxDistance;
@@ -838,8 +861,9 @@ public static class SpeakerApi
             }
 
             speaker.Spawn();
-            ApplyListeners(speaker, listeners);
-            return speaker;
+            var extended = new ExtendedSpeaker(speaker);
+            ApplyListeners(extended, listeners);
+            return extended;
         }
         catch
         {
@@ -858,7 +882,7 @@ public static class SpeakerApi
         }
     }
 
-    private static void SetTransform(LabSpeakerToy speaker, Vector3 position, Transform? parent)
+    private static void SetTransform(ExtendedSpeaker speaker, Vector3 position, Transform? parent)
     {
         if (parent)
         {
@@ -872,13 +896,13 @@ public static class SpeakerApi
         speaker.Position = position;
     }
 
-    private static void SetVolume(LabSpeakerToy speaker, float volume)
+    private static void SetVolume(ExtendedSpeaker speaker, float volume)
     {
         speaker.Volume = volume;
         speaker.Base.NetworkVolume = volume;
     }
 
-    private static void ApplyListeners(LabSpeakerToy speaker, Predicate<Player>? listeners)
+    private static void ApplyListeners(ExtendedSpeaker speaker, Predicate<Player>? listeners)
     {
         if (speaker == null)
             return;
@@ -916,22 +940,7 @@ public static class SpeakerApi
     }
 
     private static bool IsReadyAudioClient(LabApi.Features.Wrappers.Player? player)
-        => player != null && IsReadyClient(player.ReferenceHub);
-
-    private static bool IsReadyClient(ReferenceHub? hub)
-    {
-        try
-        {
-            return hub != null &&
-                   hub.Mode == ClientInstanceMode.ReadyClient &&
-                   hub.netId != 0 &&
-                   hub.connectionToClient is { isReady: true };
-        }
-        catch
-        {
-            return false;
-        }
-    }
+        => player != null && NetGuards.IsReadyClient(player.ReferenceHub);
 
     private static bool MatchesListener(Predicate<Player> listeners, Player player)
     {
@@ -967,6 +976,168 @@ public static class SpeakerApi
         }
 
         throw new InvalidOperationException("No available SpeakerToy controller IDs.");
+    }
+
+    private static float[] PadFinalPacket(float[] samples)
+    {
+        int remainder = samples.Length % PacketSize;
+        if (remainder == 0)
+            return samples;
+
+        // LabAPI は端数のある最終パケットの後、無音バッファを送り続けてしまう。
+        var padded = new float[checked(samples.Length + PacketSize - remainder)];
+        Array.Copy(samples, padded, samples.Length);
+        return padded;
+    }
+
+    private static IEnumerator<float> WatchClipEnd(Playback playback, bool destroyOnEnd)
+    {
+        // 短いクリップでも Play の戻り値が呼び出し側に渡ってから終了を通知する。
+        yield return Timing.WaitForOneFrame;
+
+        var speaker = playback.Speaker;
+        while (playback.IsValid && speaker.IsAnnounced(playback))
+        {
+            if (!speaker.IsClipActive)
+            {
+                // 破棄する場合は、最後のパケットがクライアントへ届くまで待つ。
+                if (destroyOnEnd)
+                    yield return Timing.WaitForSeconds(PlaybackEndTailSeconds);
+
+                if (playback.IsValid && speaker.IsAnnounced(playback) && !speaker.IsClipActive)
+                {
+                    Stop(playback, SpeakerPlaybackEndReason.Completed, destroyOnEnd);
+                    yield break;
+                }
+            }
+
+            yield return Timing.WaitForSeconds(0.05f);
+        }
+    }
+
+    private static Playback PlayClip(
+        ExtendedSpeaker speaker,
+        string audioPlayerName,
+        string clipName,
+        float[] samples,
+        bool loop,
+        bool destroyOnEnd,
+        bool ownsNewSpeaker,
+        float startAt = 0f,
+        float lead = 0f)
+    {
+        if (speaker == null || samples == null || samples.Length == 0)
+            return default;
+
+        var playback = new Playback(audioPlayerName, clipName, speaker, speaker.ControllerId, speaker.TakeGeneration());
+        float duration = samples.Length * VoiceChatSettings.SampleToDuartionRate;
+        var starting = new SpeakerPlaybackStartingEventArgs(playback, loop, duration, destroyOnEnd);
+        Raise(PlaybackStarting, starting);
+        if (!starting.IsAllowed)
+        {
+            if (ownsNewSpeaker)
+                Stop(playback, SpeakerPlaybackEndReason.Stopped);
+
+            return speaker.TryGetAnnounced(out var existing) ? existing : default;
+        }
+
+        Playback? replaced = null;
+        float replacedDuration = 0f;
+        bool replacedLoop = false;
+        if (speaker.TryGetAnnounced(out var current))
+        {
+            replacedDuration = speaker.ClipDuration;
+            replacedLoop = speaker.Loop;
+            long key = PlaybackKey(current);
+            if (!EndingPlaybacks.Add(key))
+            {
+                if (ownsNewSpeaker)
+                    Stop(playback, SpeakerPlaybackEndReason.Stopped);
+
+                return current;
+            }
+
+            var stopping = new SpeakerPlaybackStoppingEventArgs(current, replacedLoop, replacedDuration, SpeakerPlaybackEndReason.Replaced);
+            Raise(PlaybackStopping, stopping);
+            if (!stopping.IsAllowed)
+            {
+                EndingPlaybacks.Remove(key);
+                if (ownsNewSpeaker)
+                    Stop(playback, SpeakerPlaybackEndReason.Stopped);
+
+                return current;
+            }
+
+            speaker.MarkEnded();
+            EndingPlaybacks.Remove(key);
+            replaced = current;
+        }
+
+        try
+        {
+            speaker.Play(samples, queue: false, loop, startAt);
+
+            // 新しいスピーカーの送信時刻は Play の中で今に合わせてあるので、戻した分が次のフレームでまとめて送られる。
+            if (lead > 0f && ownsNewSpeaker)
+                TransmitTargetTime(speaker.LabSpeaker.Transmitter) -= Mathf.Min(lead, MaxLeadSeconds);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[SpeakerApi] Play failed for {audioPlayerName}/{clipName}: {ex.Message}");
+            if (replaced is { } failedPrevious)
+                Raise(PlaybackStopped, new SpeakerPlaybackStoppedEventArgs(failedPrevious, replacedLoop, replacedDuration, SpeakerPlaybackEndReason.Replaced));
+
+            Stop(playback, SpeakerPlaybackEndReason.Stopped);
+            return default;
+        }
+
+        if (replaced is { } previous)
+            Raise(PlaybackStopped, new SpeakerPlaybackStoppedEventArgs(previous, replacedLoop, replacedDuration, SpeakerPlaybackEndReason.Replaced));
+
+        PublishPlayback(playback);
+        speaker.MarkAnnounced(playback);
+        Raise(PlaybackStarted, new SpeakerPlaybackStartedEventArgs(playback, loop, duration, destroyOnEnd));
+
+        if (!loop && speaker.IsAnnounced(playback))
+            Timing.RunCoroutine(WatchClipEnd(playback, destroyOnEnd));
+
+        return playback;
+    }
+
+    private static void PublishPlayback(Playback playback)
+    {
+        if (!PlaybacksByName.TryGetValue(playback.AudioPlayerName, out var list))
+        {
+            AddPlayback(playback);
+            return;
+        }
+
+        int index = list.FindIndex(p => p.ControllerId == playback.ControllerId);
+        if (index < 0)
+            list.Add(playback);
+        else
+            list[index] = playback;
+    }
+
+    private static long PlaybackKey(Playback playback)
+        => ((long)playback.ControllerId << 32) | (uint)playback.Generation;
+
+    private static void Raise<TArgs>(Action<TArgs> handlers, TArgs args)
+    {
+        if (handlers == null)
+            return;
+
+        foreach (Action<TArgs> handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler(args);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpeakerApi] {typeof(TArgs).Name} の購読者で例外が発生しました: {ex}");
+            }
+        }
     }
 
     private static void AddPlayback(Playback playback)

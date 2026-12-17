@@ -10,63 +10,49 @@ using MEC;
 using PlayerRoles;
 using Respawning;
 using Respawning.Waves;
-using Slafight_Plugin_EXILED.API.Interface;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using Hint = HintServiceMeow.Core.Models.Hints.Hint;
-using Server = Exiled.Events.Handlers.Server;
 
 namespace Slafight_Plugin_EXILED.Hints;
 
-public sealed class RespawnTimerHints : IBootstrapHandler, IDisposable
+public sealed class RespawnTimerHints : EventHandlerBase
 {
     private const string TimerHintId = "RespawnTimer_Time";
     private const string StateHintId = "RespawnTimer_State";
     private const string FoundationColor = "#00b7eb";
     private const string ChaosColor = "#228b22";
     private const string BalanceColor = "#FFD700";
-    private static RespawnTimerHints? _instance;
 
     private readonly int _timerY = 90;
     private readonly int _stateY = 110;
     private CoroutineHandle _loop;
-    private bool _disposed;
 
-    public static void Register()
-    {
-        Unregister();
-        _instance = new RespawnTimerHints();
-    }
-
-    public static void Unregister()
-    {
-        _instance?.Dispose();
-        _instance = null;
-    }
-
-    private RespawnTimerHints()
+    /// <inheritdoc />
+    public override void RegisterEvents()
     {
         Exiled.Events.Handlers.Player.Verified += OnVerified;
         Exiled.Events.Handlers.Player.ChangingRole += OnChangingRole;
-        Server.RoundStarted += EnsureAll;
-        Server.RestartingRound += ClearAll;
+        Exiled.Events.Handlers.Server.RoundStarted += EnsureAll;
+        Exiled.Events.Handlers.Server.RestartingRound += ClearAll;
         _loop = Timing.RunCoroutine(UpdateLoop());
+
+        base.RegisterEvents();
     }
 
-    public void Dispose()
+    /// <inheritdoc />
+    public override void UnregisterEvents()
     {
-        if (_disposed)
-            return;
-
-        _disposed = true;
         Exiled.Events.Handlers.Player.Verified -= OnVerified;
         Exiled.Events.Handlers.Player.ChangingRole -= OnChangingRole;
-        Server.RoundStarted -= EnsureAll;
-        Server.RestartingRound -= ClearAll;
+        Exiled.Events.Handlers.Server.RoundStarted -= EnsureAll;
+        Exiled.Events.Handlers.Server.RestartingRound -= ClearAll;
 
         if (_loop.IsRunning)
             Timing.KillCoroutines(_loop);
 
         ClearAll();
-        GC.SuppressFinalize(this);
+
+        base.UnregisterEvents();
     }
 
     private void OnVerified(VerifiedEventArgs? ev)
@@ -150,6 +136,9 @@ public sealed class RespawnTimerHints : IBootstrapHandler, IDisposable
 
     private static bool ShouldShow(Player player)
     {
+        if (Round.IsLobby || !Round.IsStarted)
+            return false;
+
         return player.Role.Type is RoleTypeId.Spectator or RoleTypeId.Overwatch;
     }
 
@@ -187,7 +176,7 @@ public sealed class RespawnTimerHints : IBootstrapHandler, IDisposable
             Id = id,
             Text = string.Empty,
             Alignment = HintAlignment.Center,
-            // 表示は 0.5 秒周期。Fastest(即時フルパース)にする必要はない。
+            // 表示は定期更新。Fastest(即時フルパース)にする必要はない。
             SyncSpeed = HintSyncSpeed.Fast,
             FontSize = 24,
             XCoordinate = 0,
@@ -236,6 +225,9 @@ public sealed class RespawnTimerHints : IBootstrapHandler, IDisposable
         // IsForcefullyPaused のみを使用（元のコードと同じ条件）
         if (wave.Timer.IsForcefullyPaused)
             return "一時停止中";
+
+        if (IsSelectedWave(wave))
+            return Respawn.CurrentState == WaveQueueState.WaveSpawning ? "到着中" : "出撃待機中";
 
         if (timeSpan == TimeSpan.Zero)
             return "利用不可";

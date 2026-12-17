@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Exiled.API.Features;
 
 namespace Slafight_Plugin_EXILED.API.Features;
@@ -23,11 +22,12 @@ public sealed class ObjectPrefabDescriptor
         Key = key;
         DisplayName = displayName;
         PrefabType = prefabType;
-        Aliases = Array.AsReadOnly(aliases
-            .Where(alias => !string.IsNullOrWhiteSpace(alias))
-            .Select(alias => alias.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray());
+        Aliases = Array.AsReadOnly([
+            .. aliases
+                .Where(alias => !string.IsNullOrWhiteSpace(alias))
+                .Select(alias => alias.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+        ]);
         _constructor = constructor;
     }
 
@@ -67,7 +67,7 @@ public static class ObjectPrefabRegistry
         {
             EnsureInitialized();
             lock (Sync)
-                return Array.AsReadOnly(ByKey.Values.OrderBy(descriptor => descriptor.Key, StringComparer.Ordinal).ToArray());
+                return Array.AsReadOnly([.. ByKey.Values.OrderBy(descriptor => descriptor.Key, StringComparer.Ordinal)]);
         }
     }
 
@@ -285,10 +285,7 @@ public static class ObjectPrefabRegistry
                 return;
 
             _initialized = true;
-            var types = Assembly.GetExecutingAssembly().GetTypes()
-                .Where(type => !type.IsAbstract && type.IsSubclassOf(typeof(ObjectPrefab)))
-                .OrderBy(type => type.FullName, StringComparer.Ordinal)
-                .ToArray();
+            Type[] types = [.. API.Core.Features.TypeParser.FindTypes<ObjectPrefab>()];
 
             foreach (Type type in types)
             {

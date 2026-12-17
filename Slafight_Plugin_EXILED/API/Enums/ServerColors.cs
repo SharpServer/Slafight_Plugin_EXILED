@@ -3,6 +3,10 @@ using System.Collections.Generic;
 
 namespace Slafight_Plugin_EXILED.API.Enums;
 
+/// <summary>
+/// 名札 (CustomInfo) に使える色です。バニラの <c>Misc.AcceptedColours</c> と同じ 24 色です。
+/// </summary>
+/// <remarks>ここに無い色や小文字の指定は名札ごと弾かれます。HUD には制限はありません。</remarks>
 public static class ServerColors
 {
     public const string Pink = "#FF96DE";
@@ -27,6 +31,8 @@ public static class ServerColors
     public const string Mint = "#98FB98";
     public const string ArmyGreen = "#4B5320";
     public const string Pumpkin = "#EE7600";
+    public const string White = "#FFFFFF";
+    public const string Black = "#000000";
 
     public static readonly IReadOnlyDictionary<string, string> ByServerName =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -52,6 +58,8 @@ public static class ServerColors
             ["nickel"] = Nickel,
             ["mint"] = Mint,
             ["army_green"] = ArmyGreen,
-            ["pumpkin"] = Pumpkin
+            ["pumpkin"] = Pumpkin,
+            ["white"] = White,
+            ["black"] = Black
         };
 }

@@ -1,57 +1,72 @@
 using System.Collections.Generic;
 using Exiled.API.Features;
-using Slafight_Plugin_EXILED.API.Features;
-using Slafight_Plugin_EXILED.CustomItems.SlafightApiItems;
-using Slafight_Plugin_EXILED.Extensions;
+using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.CustomItems.Weapons;
 
 namespace Slafight_Plugin_EXILED.Abilities;
 
-public class GenerateWeaponAbility : OptionAbilityBase
+/// <summary>
+/// SCP-076-2 が任意の近接・投擲武器を具現化する選択式アビリティです。
+/// </summary>
+public sealed class GenerateWeaponAbility : AbilityBase
 {
-    // AbilityBase 抽象プロパティの実装（デフォルト値）
-    protected override float DefaultCooldown => 120f;
-    protected override int DefaultMaxUses => -1;
+    public override string Name => "武器生成";
+    public override string Description => "バトルアックスまたは投げナイフを具現化します。";
+    public override float Cooldown => 120f;
 
-    protected override IReadOnlyList<AbilityOption> DefineOptions() =>
+    public override IReadOnlyList<AbilityOption> Options =>
     [
-        Option("gen_battleaxe", "バトルアックス"),
-        Option("gen_throw_knife", "投げナイフ"),
+        new BattleAxeOption(),
+        new ThrowKnifeOption(),
     ];
 
-    protected override bool CanUseOption(Player player, AbilityOption option, out string failureReason)
+    protected override void OnUsed() => SelectedOption?.Use(Player);
+
+    private sealed class BattleAxeOption : AbilityOption
     {
-        if (!base.CanUseOption(player, option, out failureReason))
-            return false;
+        public override string Name => "バトルアックス";
+        public override string Description => "高威力の重戦斧を生成します。";
 
-        if (player.IsInventoryFull)
+        public override bool CanUse(Player player, out string failureReason)
         {
-            failureReason = "インベントリが満杯です";
-            return false;
+            if (player.IsInventoryFull)
+            {
+                failureReason = "インベントリに空きがありません。";
+                return false;
+            }
+
+            failureReason = null;
+            return true;
         }
 
-        if (option.Is("gen_battleaxe") && player.HasCItem<BattleAxe>())
+        public override void Use(Player player)
         {
-            failureReason = "既にこのアイテムを所持しています";
-            return false;
+            CustomItem.Give<BattleAxe>(player);
+            player.ShowHint("<size=24><color=#ff6666>バトルアックスを具現化した！</color></size>", 2.5f);
         }
-        if (option.Is("gen_throw_knife") && player.HasCItem<ThrowKnife>())
-        {
-            failureReason = "既にこのアイテムを所持しています";
-            return false;
-        }
-        
-        return true;
     }
 
-    protected override void UseOption(Player player, AbilityOption option)
+    private sealed class ThrowKnifeOption : AbilityOption
     {
-        if (option.Is("gen_battleaxe"))
+        public override string Name => "投げナイフ";
+        public override string Description => "投擲用の出血ナイフを生成します。";
+
+        public override bool CanUse(Player player, out string failureReason)
         {
-            player.GiveCItem<BattleAxe>();
+            if (player.IsInventoryFull)
+            {
+                failureReason = "インベントリに空きがありません。";
+                return false;
+            }
+
+            failureReason = null;
+            return true;
         }
-        else if (option.Is("gen_throw_knife"))
+
+        public override void Use(Player player)
         {
-            player.GiveCItem<ThrowKnife>();
+            CustomItem.Give<ThrowKnife>(player);
+            player.ShowHint("<size=24><color=#ff6666>投げナイフを具現化した！</color></size>", 2.5f);
         }
     }
 }
