@@ -80,6 +80,7 @@ public sealed class Scp3005 : CustomRole
     /// <summary>
     /// 光の強い通常モデルと、アクセシビリティ用の控えめなモデルを閲覧者の設定で出し分けます。
     /// 素体は隠し、通常モデルの Sphere を体の当たり判定にします。アクセシビリティ用も同じ形です。
+    /// master と同じく、装着者本人にもモデルとライトを見せます。
     /// </summary>
     private void WearModels()
     {
@@ -87,6 +88,7 @@ public sealed class Scp3005 : CustomRole
         {
             Slot = "scp3005-default",
             Visibility = viewer => !ServerSpecificUserSettings.IsAccessibilityModeEnabled(viewer),
+            ShowToWearer = true,
             ReplaceBody = true,
             Hitboxes = [new WearHitboxOptions()],
         });
@@ -94,6 +96,7 @@ public sealed class Scp3005 : CustomRole
         {
             Slot = "scp3005-accessibility",
             Visibility = ServerSpecificUserSettings.IsAccessibilityModeEnabled,
+            ShowToWearer = true,
             IgnoreInvisibility = true,
         });
 
@@ -104,6 +107,7 @@ public sealed class Scp3005 : CustomRole
         {
             Slot = "scp3005-light",
             Offset = new Vector3(0f, -0.08f, 0f),
+            ShowToWearer = true,
             IgnoreInvisibility = true,
         });
     }

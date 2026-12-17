@@ -64,9 +64,9 @@ public sealed class WearOptions
     public Vector3? Scale { get; init; }
 
     /// <summary>
-    /// 装着者本人に見せるかどうか。
+    /// 装着者本人に見せるかどうか。既定では、一人称の視界を塞ぐので見せません。ライトも本人には届きません。
     /// </summary>
-    public bool ShowToWearer { get; init; } = true;
+    public bool ShowToWearer { get; init; }
 
     /// <summary>
     /// 見せる相手の条件です。null なら全員です。

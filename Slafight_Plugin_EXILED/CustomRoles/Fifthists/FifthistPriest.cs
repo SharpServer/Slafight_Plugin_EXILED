@@ -55,6 +55,14 @@ public sealed class FifthistPriest : FifthistRole
 
     protected override void OnSpawned()
     {
+        // SCP-3005 のモデルを大きさ 0 で着せ、中のライトだけで体を光らせる。光に弱い人には下の控えめなライトだけを見せる。
+        Player.Wear("SCP3005", new WearOptions
+        {
+            Slot = "fifthist-priest-glow",
+            Scale = Vector3.zero,
+            Visibility = viewer => !ServerSpecificUserSettings.IsAccessibilityModeEnabled(viewer),
+        });
+
         Light light = Light.Create(position: Player.Position, color: Color.magenta, spawn: true);
         light.Range = 10f;
         light.Intensity = 1.25f;
@@ -62,7 +70,6 @@ public sealed class FifthistPriest : FifthistRole
         {
             Slot = "fifthist-priest-light",
             Offset = new Vector3(0f, -0.08f, 0f),
-            IgnoreInvisibility = true,
         });
 
         ApplyAura(Player);
