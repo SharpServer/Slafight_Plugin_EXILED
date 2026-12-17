@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Exiled.API.Features;
 using Slafight_Plugin_EXILED.API.Core.Features;
@@ -60,7 +61,8 @@ public static class CustomInfoDisplay
     // バニラ Misc.PlayerCustomInfoRegex で弾かれる文字（絵文字・装飾記号・タグ文字等）を名札用ニックネームから除去する。
     private static readonly Regex UnsupportedCustomNameChars =
         new(@"[^\p{L}\p{P}\p{Sc}\p{N} ^=+|~`\n]", RegexOptions.Compiled);
-    private static readonly Dictionary<int, DisplayState> States = new();
+    // 切断後に同じ Player.Id が再利用されても、前の人の名札を引き継がない。
+    private static readonly ConditionalWeakTable<Player, DisplayState> States = new();
 
     /// <summary>
     /// <see cref="CustomInfoDisplayOptions.ExtraInfoToken"/> の中身を返します。null ならその行は出ません。
@@ -72,10 +74,12 @@ public static class CustomInfoDisplay
     /// </summary>
     public static void EnsureTracked(Player player, CustomInfoDisplayOptions? options = null)
     {
-        if (player == null || States.ContainsKey(player.Id))
+        if (player == null || States.TryGetValue(player, out _))
             return;
 
-        Apply(player, null, options);
+        options ??= CustomInfoDisplayOptions.Default;
+        States.Add(player, new DisplayState(null, options.Clone(), true));
+        Render(player, null, options);
     }
 
     public static void Apply(Player player, string? customInfo, CustomInfoDisplayOptions? options = null)
@@ -84,7 +88,8 @@ public static class CustomInfoDisplay
             return;
 
         options ??= CustomInfoDisplayOptions.Default;
-        States[player.Id] = new DisplayState(customInfo, options.Clone());
+        States.Remove(player);
+        States.Add(player, new DisplayState(customInfo, options.Clone(), false));
         Render(player, customInfo, options);
     }
 
@@ -93,12 +98,22 @@ public static class CustomInfoDisplay
         if (player == null)
             return;
 
-        if (States.TryGetValue(player.Id, out var state))
+        if (States.TryGetValue(player, out var state))
+            Render(player, state.CustomInfo, state.Options);
+    }
+
+    /// <summary>部隊表示のためだけに追加した名札を外し、既存の役職の名札は残す。</summary>
+    internal static void ReleaseTracking(Player player)
+    {
+        if (player == null || !States.TryGetValue(player, out var state)) return;
+        if (state.IsFallback)
+            Clear(player);
+        else
             Render(player, state.CustomInfo, state.Options);
     }
 
     public static string? GetAssignedCustomInfo(Player player)
-        => player != null && States.TryGetValue(player.Id, out var state)
+        => player != null && States.TryGetValue(player, out var state)
             ? state.CustomInfo
             : player?.CustomInfo;
 
@@ -108,6 +123,9 @@ public static class CustomInfoDisplay
             CustomSeason.Current.LocalizeScpText(ResolveRoleName(player, customInfo, options)));
         string customName = ProcessCustomNameText(GetCustomName(player));
         string unitName = ProcessText(Scp953DisguiseHelper.GetApparentUnitName(player));
+        string extraInfo = ProcessText(ResolveExtraInfo(player));
+        bool hasForceLine = !string.IsNullOrWhiteSpace(extraInfo) &&
+                            options.Order.Contains(CustomInfoDisplayOptions.ExtraInfoToken);
 
         var replacements = new Dictionary<string, string>
         {
@@ -115,7 +133,7 @@ public static class CustomInfoDisplay
             [CustomInfoDisplayOptions.CustomNameToken] = options.ShowCustomName ? BuildLine(customName) : string.Empty,
             [CustomInfoDisplayOptions.RoleNameToken] = options.ShowRoleName ? BuildLine(roleReplacement) : string.Empty,
             [CustomInfoDisplayOptions.UnitNameToken] = options.UnitNameMode == CustomInfoUnitNameMode.Inline ? BuildLine(unitName) : string.Empty,
-            [CustomInfoDisplayOptions.ExtraInfoToken] = BuildLine(ProcessText(ResolveExtraInfo(player)))
+            [CustomInfoDisplayOptions.ExtraInfoToken] = BuildLine(extraInfo)
         };
 
         string rendered = replacements.Aggregate(
@@ -123,7 +141,8 @@ public static class CustomInfoDisplay
             (current, kvp) => current.Replace(kvp.Key, kvp.Value));
 
         player.CustomInfo = rendered.TrimEnd('\n', '\r');
-        ApplyInfoArea(player, options);
+        // 本体は空の部隊名にも括弧を付ける。分隊・単独の表示中は元の出撃隊名も重ねない。
+        ApplyInfoArea(player, options, !string.IsNullOrWhiteSpace(unitName), hasForceLine);
     }
 
     /// <summary>
@@ -150,27 +169,30 @@ public static class CustomInfoDisplay
             return;
 
         player.CustomInfo = null;
-        States.Remove(player.Id);
+        States.Remove(player);
         player.InfoArea |= PlayerInfoArea.Nickname;
         player.InfoArea |= PlayerInfoArea.Badge;
         player.InfoArea |= PlayerInfoArea.CustomInfo;
-        player.InfoArea |= PlayerInfoArea.UnitName;
+        if (string.IsNullOrWhiteSpace(Scp953DisguiseHelper.GetApparentUnitName(player)))
+            player.InfoArea &= ~PlayerInfoArea.UnitName;
+        else
+            player.InfoArea |= PlayerInfoArea.UnitName;
         player.InfoArea |= PlayerInfoArea.PowerStatus;
         player.InfoArea |= PlayerInfoArea.Role;
     }
 
-    private static void ApplyInfoArea(Player player, CustomInfoDisplayOptions options)
+    private static void ApplyInfoArea(Player player, CustomInfoDisplayOptions options, bool hasUnitName, bool hasForceLine)
     {
         player.InfoArea |= PlayerInfoArea.CustomInfo;
         player.InfoArea &= ~PlayerInfoArea.Nickname;
         player.InfoArea &= ~PlayerInfoArea.Role;
 
-        if (options.UnitNameMode == CustomInfoUnitNameMode.Native)
+        if (options.UnitNameMode == CustomInfoUnitNameMode.Native && hasUnitName && !hasForceLine)
             player.InfoArea |= PlayerInfoArea.UnitName;
         else
             player.InfoArea &= ~PlayerInfoArea.UnitName;
 
-        if (options.ShowPowerStatus)
+        if (options.ShowPowerStatus && !hasForceLine)
             player.InfoArea |= PlayerInfoArea.PowerStatus;
         else
             player.InfoArea &= ~PlayerInfoArea.PowerStatus;
@@ -211,12 +233,14 @@ public static class CustomInfoDisplay
 
     private sealed class DisplayState
     {
-        public DisplayState(string? customInfo, CustomInfoDisplayOptions options)
+        public DisplayState(string? customInfo, CustomInfoDisplayOptions options, bool isFallback)
         {
             CustomInfo = customInfo;
             Options = options;
+            IsFallback = isFallback;
         }
 
+        public bool IsFallback { get; }
         public string? CustomInfo { get; }
         public CustomInfoDisplayOptions Options { get; }
     }

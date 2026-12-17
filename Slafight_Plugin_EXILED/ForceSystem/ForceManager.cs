@@ -2,6 +2,7 @@ using Exiled.API.Features;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.Extensions;
 using Slafight_Plugin_EXILED.ForceSystem.Forces;
 
 using ExiledChangingRoleEventArgs = Exiled.Events.EventArgs.Player.ChangingRoleEventArgs;
@@ -71,6 +72,10 @@ public sealed class ForceManager : EventHandlerBase
         if (ev?.Player is not { } player) return;
 
         ForceRegistry.Refresh(player);
+        if (player.IsSafePlayer() && player.IsAlive && ForceKinds.For(player) != null &&
+            !RoleHold.IsHeld(player) && ForceRegistry.MemberOf(player) != null)
+            ForceNameplate.Refresh(player);
+
         ForceDisguiseTracker.SyncPlayer(player);
     }
 
@@ -86,6 +91,7 @@ public sealed class ForceManager : EventHandlerBase
     {
         if (ev?.Player is not { } player) return;
 
+        ForceRegistry.RemovePlayer(player, refresh: true);
         ForceDisguiseTracker.Remove(player, clearNameplate: true);
     }
 
@@ -93,6 +99,7 @@ public sealed class ForceManager : EventHandlerBase
     {
         if (ev?.Player is not { } player) return;
 
+        ForceRegistry.RemovePlayer(player, refresh: false);
         ForceDisguiseTracker.Remove(player, clearNameplate: false);
     }
 
@@ -109,16 +116,20 @@ public sealed class ForceManager : EventHandlerBase
 
         if (force is null) return;
 
-        ForceRegistry.Register(force);
-
         foreach (Player player in ev.Players)
         {
+            if (!player.IsSafePlayer() || !player.IsAlive || !force.Accepts(player)) continue;
             if (ForceRegistry.MemberOf(player) is not { } member) continue;
 
             force.Add(member);
         }
 
+        if (force.Members.Count == 0) return;
+
+        ForceRegistry.Register(force);
         ForceEvaluator.AssignTopLead(force);
+        foreach (ForceMember member in force.Members)
+            ForceNameplate.Refresh(member.Player);
     }
 
     /// <summary>

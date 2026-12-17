@@ -71,6 +71,9 @@ public abstract class ForceBase
     /// </summary>
     public ForceBase Parent { get; internal set; }
 
+    /// <summary>同じ本隊と同行し続けている間だけ有効な合流先と開始時刻。</summary>
+    internal (ForceBase Main, float Since)? PendingMerge { get; set; }
+
     /// <summary>
     /// この隊の隊員です。
     /// </summary>
@@ -259,9 +262,9 @@ public abstract class ForceBase
     /// <summary>
     /// 隊員を加えます。既に別の隊に属していれば、そちらから外します。
     /// </summary>
-    internal void Add(ForceMember member)
+    internal bool Add(ForceMember member)
     {
-        if (member is null || members.Contains(member)) return;
+        if (member is null || members.Contains(member) || !Accepts(member.Player)) return false;
 
         member.Force?.Remove(member);
 
@@ -269,6 +272,7 @@ public abstract class ForceBase
         member.Force = this;
         member.JoinedAt = Time.time;
         member.AloneSince = null;
+        return true;
     }
 
     /// <summary>
@@ -282,6 +286,7 @@ public abstract class ForceBase
         {
             member.Force = null;
             member.AloneSince = Time.time;
+            member.SubLeadHoldSince = null;
         }
     }
 
@@ -294,15 +299,9 @@ public abstract class ForceBase
         {
             ForceMember member = members[index];
 
-            if (member.IsAlive && member.Player.IsAlive) continue;
+            if (member.IsAlive && (member.Player.IsAlive || RoleHold.IsHeld(member.Player))) continue;
 
-            members.RemoveAt(index);
-
-            if (ReferenceEquals(member.Force, this))
-            {
-                member.Force = null;
-                member.AloneSince = Time.time;
-            }
+            Remove(member);
         }
     }
 

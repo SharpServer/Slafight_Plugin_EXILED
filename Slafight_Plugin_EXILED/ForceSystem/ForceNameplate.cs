@@ -10,15 +10,6 @@ namespace Slafight_Plugin_EXILED.ForceSystem;
 public static class ForceNameplate
 {
     /// <summary>
-    /// 部隊システムに乗っている人の名札設定です。
-    /// </summary>
-    private static readonly CustomInfoDisplayOptions Options = new()
-    {
-        // バニラの階級表示をやめて、こちらの TopLead / SubLead 表記に一本化する。
-        ShowPowerStatus = false,
-    };
-
-    /// <summary>
     /// 名札に差し込む行を返します。部隊システムの対象外なら null。
     /// </summary>
     /// <remarks>色は <see cref="ServerColors"/> だけを使ってください。それ以外は名札ごと弾かれます。</remarks>
@@ -48,7 +39,11 @@ public static class ForceNameplate
         string rank = member.Level.NameOf(force);
 
         if (force is null)
-            return $"<size=20><color={ServerColors.Nickel}>{rank}</color></size>";
+        {
+            string alone = ForceDisguiseTracker.AloneNameFor(member.Kind);
+            string label = member.Level == ForceClassLevel.Alone ? alone : $"{alone}・{rank}";
+            return $"<size=20><color={ServerColors.Nickel}>{label}</color></size>";
+        }
 
         string color = force.IsMainForce ? ServerColors.Yellow : ServerColors.Cyan;
 
@@ -63,7 +58,7 @@ public static class ForceNameplate
     {
         if (player is null) return;
 
-        CustomInfoDisplay.EnsureTracked(player, Options);
+        CustomInfoDisplay.EnsureTracked(player);
         CustomInfoDisplay.Refresh(player);
     }
 }

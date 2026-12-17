@@ -135,12 +135,9 @@ public static class ForceHud
         yield return $"<color={MutedColor}>単独行動中</color>";
 
         // 近くに隊があるならそちらへ合流できる。単独どうしなら分隊を組む。
-        ForceBase joinable = ForceVisibility.VisibleTo(viewer)
-            .FirstOrDefault(force => force.AliveCount > 0 && force.Members.Any(other =>
-                other.IsAlive && other.Player.IsAlive &&
-                Vector3.Distance(other.Player.Position, viewer.Position) <= 15f));
+        ForceBase? joinable = ForceEvaluator.NearestJoinable(viewer);
 
-        if (joinable is not null)
+        if (joinable is not null && ForceVisibility.IsVisible(viewer, joinable))
         {
             yield return $"<size=18><color={BuffColor}>{joinable.Name} に合流できます</color></size>";
 

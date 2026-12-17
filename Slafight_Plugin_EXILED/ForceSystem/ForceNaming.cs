@@ -30,7 +30,7 @@ public static class ForceNaming
     /// </summary>
     public static string Adopt(string vanillaName)
     {
-        if (string.IsNullOrEmpty(vanillaName))
+        if (string.IsNullOrWhiteSpace(vanillaName))
             return IssueLocalName();
 
         Issued.Add(vanillaName);

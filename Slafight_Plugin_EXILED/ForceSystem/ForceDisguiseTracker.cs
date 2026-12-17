@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Exiled.API.Features;
-using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.Extensions;
 using Slafight_Plugin_EXILED.ForceSystem.Forces;
@@ -158,8 +157,10 @@ public static class ForceDisguiseTracker
         uint netId = player.GetNetId();
         bool removed = false;
 
-        if (netId != 0 && EntriesByNetId.Remove(netId))
+        if (netId != 0 && EntriesByNetId.TryGetValue(netId, out ShadowEntry entry) &&
+            ReferenceEquals(entry.Hub, player.ReferenceHub))
         {
+            EntriesByNetId.Remove(netId);
             removed = true;
         }
         else if (player.ReferenceHub != null)
@@ -248,7 +249,16 @@ public static class ForceDisguiseTracker
     /// <summary>
     /// ラウンド切り替え時に全状態を破棄します。
     /// </summary>
-    internal static void Reset() => EntriesByNetId.Clear();
+    internal static void Reset()
+    {
+        ShadowEntry[] entries = EntriesByNetId.Values.ToArray();
+        EntriesByNetId.Clear();
+        foreach (ShadowEntry entry in entries)
+        {
+            if (entry.Player.IsSafePlayer() && ReferenceEquals(entry.Player.ReferenceHub, entry.Hub))
+                CustomInfoDisplay.ReleaseTracking(entry.Player);
+        }
+    }
 
     /// <summary>
     /// 単一プレイヤーの変装状態を即座に反映します。
@@ -329,7 +339,7 @@ public static class ForceDisguiseTracker
 
         foreach (ForceBase force in ForceRegistry.All)
         {
-            if (!IsValidForceFor(force, kind))
+            if (!IsValidForceFor(force, kind) || !IsWithinDetachRange(origin, force))
                 continue;
 
             foreach (ForceMember other in force.Members)
@@ -384,10 +394,6 @@ public static class ForceDisguiseTracker
             return;
         }
 
-        // カスタム役職自身の名札がある場合は再描画、無ければバニラの名札表示へ戻す。
-        if (CustomRole.Of(player) is not null)
-            CustomInfoDisplay.Refresh(player);
-        else
-            CustomInfoDisplay.Clear(player);
+        CustomInfoDisplay.ReleaseTracking(player);
     }
 }

@@ -49,8 +49,8 @@ public static class ForceEvaluator
     {
         if (squad is null || squad.IsMainForce) return null;
 
-        return MergeSince.TryGetValue(squad, out float since)
-            ? Mathf.Max(0f, MergeSeconds - (Time.time - since))
+        return squad.PendingMerge is { } merge
+            ? Mathf.Max(0f, MergeSeconds - (Time.time - merge.Since))
             : null;
     }
 
@@ -71,22 +71,12 @@ public static class ForceEvaluator
     /// <summary>バフの持続時間 (秒)。tick より長くして、掛け直しの隙間を作らない。</summary>
     private const float BuffDuration = StructureInterval * 2.5f;
 
-
-
     /// <summary>
-    /// 分隊が本隊に寄り添い始めた時刻です。離れたら消えます。
-    /// </summary>
-    private static readonly Dictionary<ForceBase, float> MergeSince = new();
-
-    /// <summary>
-    /// 評価ループを起こします。二重に呼んでも <see cref="RoundScope"/> 側で片付きます。
+    /// 評価ループをラウンドの開始時に起こします。
     /// </summary>
     public static void Start()
     {
-        MergeSince.Clear();
-
         RoundScope.Current.RunLoop(StructureInterval, Tick);
-        RoundScope.Current.OnEnd(MergeSince.Clear);
     }
 
     /// <summary>
@@ -187,13 +177,13 @@ public static class ForceEvaluator
     /// </summary>
     private static void UpdateDetachment(ForceBase force)
     {
-        if (force.TopLead is not { IsAlive: true } lead) return;
+        if (force.TopLead is not { IsAlive: true } lead || RoleHold.IsHeld(lead.Player)) return;
 
         Vector3 anchor = lead.Player.Position;
 
         foreach (ForceMember member in force.Members.ToArray())
         {
-            if (!member.IsAlive || ReferenceEquals(member, lead)) continue;
+            if (!member.IsAlive || ReferenceEquals(member, lead) || RoleHold.IsHeld(member.Player)) continue;
 
             if ((member.Player.Position - anchor).sqrMagnitude <= DetachDistanceSqr) continue;
 
@@ -210,17 +200,16 @@ public static class ForceEvaluator
         {
             if (!player.IsSafePlayer() || !player.IsAlive) continue;
 
-            if (player.Role is null || !ForceKinds.IsForceTeam(player.Role.Team)) continue;
+            if (ForceKinds.For(player) is null || RoleHold.IsHeld(player)) continue;
 
             if (ForceRegistry.MemberOf(player) is not { Force: null } member) continue;
 
-            if (NearestJoinable(member) is not { } target) continue;
+            if (NearestJoinable(player) is not { } target || !target.Add(member)) continue;
 
             // 隊長が既に居るところへ入るので、率いていた人は補佐に下がる。
             if (member.Rank is ForceClassLevel.TopLead)
                 member.Rank = ForceClassLevel.SubLead;
 
-            target.Add(member);
             Notify(member, $"{target.Name} に合流しました");
         }
     }
@@ -228,19 +217,17 @@ public static class ForceEvaluator
     /// <summary>
     /// この人が合流できる、いちばん近い隊です。無ければ null。
     /// </summary>
-    private static ForceBase NearestJoinable(ForceMember member)
+    internal static ForceBase NearestJoinable(Player player)
     {
-        Type kind = ForceKinds.For(member.Player);
-
-        if (kind is null) return null;
-
-        Vector3 origin = member.Player.Position;
+        Vector3 origin = player.Position;
         ForceBase best = null;
         float bestSqr = JoinDistanceSqr;
 
         foreach (ForceBase force in ForceRegistry.All)
         {
-            if (force.GetType() != kind || force.AliveCount == 0) continue;
+            // 隊の端にいる人に近くても隊長から離れすぎていると、毎回離脱・再加入を繰り返す。
+            if (!force.Accepts(player) || force.TopLead is not { IsAlive: true } lead ||
+                (lead.Player.Position - origin).sqrMagnitude > DetachDistanceSqr) continue;
 
             foreach (ForceMember other in force.Members)
             {
@@ -271,7 +258,8 @@ public static class ForceEvaluator
         List<ForceMember> loose =
         [
             .. Player.List
-                .Where(player => player.IsSafePlayer() && player.IsAlive && ForceKinds.IsForceTeam(player.Role.Team))
+                .Where(player => player.IsSafePlayer() && player.IsAlive && ForceKinds.For(player) != null &&
+                                 !RoleHold.IsHeld(player))
                 .Select(ForceRegistry.MemberOf)
                 .Where(member => member is { Force: null, IsAlive: true })
                 // 先に単独だった人から順に。Player.List の並び順で隊長が決まらないようにする。
@@ -287,6 +275,7 @@ public static class ForceEvaluator
             [
                 .. loose
                     .Where(member =>
+                        member.Kind == seed.Kind &&
                         (member.Player.Position - seed.Player.Position).sqrMagnitude <= SquadFormDistanceSqr)
             ];
 
@@ -300,12 +289,12 @@ public static class ForceEvaluator
             // 親が決まっていないと HUD でぶら下がらず、番号も本隊ごとに振れない。
             squad.Parent = NearestParentFor(seed);
 
-            squad.Add(seed);
+            if (!squad.Add(seed)) continue;
 
             foreach (ForceMember member in nearby)
             {
-                squad.Add(member);
-                loose.Remove(member);
+                if (squad.Add(member))
+                    loose.Remove(member);
             }
 
             ForceRegistry.Register(squad);
@@ -392,22 +381,22 @@ public static class ForceEvaluator
 
             if (main is null)
             {
-                MergeSince.Remove(squad);
+                squad.PendingMerge = null;
 
                 continue;
             }
 
-            if (!MergeSince.TryGetValue(squad, out float since))
+            if (squad.PendingMerge is not { } merge || !ReferenceEquals(merge.Main, main))
             {
-                MergeSince[squad] = Time.time;
+                squad.PendingMerge = (main, Time.time);
 
                 continue;
             }
 
-            if (Time.time - since < MergeSeconds) continue;
+            if (Time.time - merge.Since < MergeSeconds) continue;
 
             Merge(squad, main);
-            MergeSince.Remove(squad);
+            squad.PendingMerge = null;
         }
     }
 
@@ -418,17 +407,23 @@ public static class ForceEvaluator
     {
         if (squad.TopLead is not { IsAlive: true } squadLead) return null;
 
+        ForceBase best = null;
+        float bestSqr = MergeDistanceSqr;
         foreach (ForceBase main in ForceRegistry.OfFaction(squad.Faction))
         {
-            if (!main.IsMainForce || ReferenceEquals(main, squad)) continue;
+            if (!main.IsMainForce || main.GetType() != squad.GetType() ||
+                !Equals(SideKeyOf(main), SideKeyOf(squad))) continue;
 
             if (main.TopLead is not { IsAlive: true } mainLead) continue;
 
-            if ((mainLead.Player.Position - squadLead.Player.Position).sqrMagnitude <= MergeDistanceSqr)
-                return main;
+            float sqr = (mainLead.Player.Position - squadLead.Player.Position).sqrMagnitude;
+            if (sqr > bestSqr || !squad.Members.All(member => main.Accepts(member.Player))) continue;
+
+            best = main;
+            bestSqr = sqr;
         }
 
-        return null;
+        return best;
     }
 
     /// <summary>
@@ -438,14 +433,16 @@ public static class ForceEvaluator
     {
         foreach (ForceMember member in squad.Members.ToArray())
         {
+            if (!main.Add(member)) continue;
+
             if (member.Rank is ForceClassLevel.TopLead)
                 member.Rank = ForceClassLevel.SubLead;
 
-            main.Add(member);
             Notify(member, squad.SquadMergedText());
         }
 
-        ForceRegistry.Dissolve(squad);
+        if (squad.Members.Count == 0)
+            ForceRegistry.Dissolve(squad);
     }
 
     // ───────────────────────────────
@@ -458,13 +455,12 @@ public static class ForceEvaluator
     private static void UpdatePromotions(ForceBase force)
     {
         // 小規模な隊では下限を満たさないので昇進させない。
-        if (force.AliveCount < MinMembersForPromotion) return;
+        bool enoughMembers = force.AliveCount >= MinMembersForPromotion;
 
         foreach (ForceMember member in force.Members.ToArray())
         {
-            if (!member.IsAlive || member.Rank is not ForceClassLevel.Member) continue;
-
-            if (member.Contribution < MinContributionForPromotion)
+            if (!enoughMembers || !member.IsAlive || member.Rank is not ForceClassLevel.Member ||
+                member.Contribution < MinContributionForPromotion)
             {
                 member.SubLeadHoldSince = null;
 
@@ -537,6 +533,9 @@ public static class ForceEvaluator
 
             promoted.IsMainForce = true;
             promoted.Parent = null;
+            promoted.PendingMerge = null;
+            if (promoted.TopLead is { } previous && !ReferenceEquals(lead, previous))
+                previous.Rank = ForceClassLevel.SubLead;
             lead.Rank = ForceClassLevel.TopLead;
 
             // 昇格した者の次点には、以後の昇進条件を緩和する。
@@ -554,7 +553,7 @@ public static class ForceEvaluator
                 squad.Parent = promoted;
 
             foreach (ForceMember member in promoted.Members)
-                Notify(member, promoted.SquadFormedText());
+                Notify(member, $"{promoted.Name} が{promoted.MainForceName}に昇格しました");
 
             Notify(lead, promoted.PromotedToTopLeadText());
         }

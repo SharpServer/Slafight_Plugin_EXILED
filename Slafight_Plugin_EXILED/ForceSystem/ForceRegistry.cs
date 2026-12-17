@@ -3,6 +3,7 @@ using System.Linq;
 using Exiled.API.Features;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.Extensions;
 
 namespace Slafight_Plugin_EXILED.ForceSystem;
@@ -33,9 +34,11 @@ public static class ForceRegistry
         if (netId == 0) return null;
 
         // 同じ枠に別人が入っている場合は作り直す。netId まで見ないと取り違える。
-        if (MembersByNetId.TryGetValue(netId, out ForceMember existing) &&
-            ReferenceEquals(existing.Player, player))
-            return existing;
+        if (MembersByNetId.TryGetValue(netId, out ForceMember existing))
+        {
+            if (ReferenceEquals(existing.Player, player)) return existing;
+            Discard(existing, refresh: false);
+        }
 
         ForceMember member = new ForceMember(player);
         MembersByNetId[netId] = member;
@@ -60,6 +63,12 @@ public static class ForceRegistry
     /// このプレイヤーが属している隊です。無ければ null。
     /// </summary>
     public static ForceBase ForceOf(Player player) => FindMember(player)?.Force;
+
+    internal static void RemovePlayer(Player player, bool refresh)
+    {
+        if (FindMember(player) is { } member)
+            Discard(member, refresh);
+    }
 
     /// <summary>
     /// 隊を登録します。
@@ -129,7 +138,7 @@ public static class ForceRegistry
         // 同じ枠に別人が入っているなら、それは前の人の残骸。
         if (!ReferenceEquals(member.Player, player))
         {
-            MembersByNetId.Remove(netId);
+            Discard(member, refresh: false);
 
             return;
         }
@@ -147,6 +156,7 @@ public static class ForceRegistry
 
         // 演出で役職を一時的に差し替えているだけなら、所属はそのまま。
         if (RoleHold.IsHeld(member.Player)) return false;
+        if (!member.Player.IsAlive) return true;
 
         if (member.Force is { } force) return !force.Accepts(member.Player);
 
@@ -156,14 +166,14 @@ public static class ForceRegistry
     /// <summary>
     /// 隊員状態を捨て、所属していた隊から外し、名札を描き直します。
     /// </summary>
-    private static void Discard(ForceMember member)
+    private static void Discard(ForceMember member, bool refresh = true)
     {
         member.Force?.Remove(member);
         MembersByNetId.Remove(member.NetId);
 
         // 退出済みなら描き直す名札も無い。破棄済みのハブに触らない。
-        if (member.IsAlive)
-            ForceNameplate.Refresh(member.Player);
+        if (refresh && member.IsAlive)
+            CustomInfoDisplay.ReleaseTracking(member.Player);
     }
 
     /// <summary>
@@ -198,9 +208,16 @@ public static class ForceRegistry
         }
 
         Forces.Clear();
+        ForceMember[] members = MembersByNetId.Values.ToArray();
         MembersByNetId.Clear();
         Ordinals.Clear();
         ForceNaming.Reset();
         ForceDisguiseTracker.Reset();
+
+        foreach (ForceMember member in members)
+        {
+            if (member.IsAlive)
+                CustomInfoDisplay.ReleaseTracking(member.Player);
+        }
     }
 }
