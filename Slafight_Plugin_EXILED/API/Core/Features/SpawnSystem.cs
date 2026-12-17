@@ -243,7 +243,8 @@ public sealed class SpawnSystem : EventHandlerBase
         return false;
     }
 
-    private static IEnumerable<Player> Candidates() => Player.List.Where(IsCandidate);
+    /// <summary>いま増援として出せる観戦者です。</summary>
+    internal static IEnumerable<Player> Candidates() => Player.List.Where(IsCandidate);
 
     private static bool IsCandidate(Player player) =>
         player.IsSafePlayer() && !player.IsOverwatchEnabled &&
