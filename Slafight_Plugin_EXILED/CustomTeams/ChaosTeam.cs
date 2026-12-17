@@ -4,6 +4,7 @@ using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.CustomRoles.Fifthists;
+using Slafight_Plugin_EXILED.CustomRoles.FoundationForces.MTFs.Epsilon11;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 
 namespace Slafight_Plugin_EXILED.CustomTeams;
@@ -24,7 +25,13 @@ public sealed class ChaosTeam : CustomTeam
     protected override bool IncludesVanilla(Player player) => player.Role.Type is
         RoleTypeId.ChaosConscript or RoleTypeId.ChaosRifleman or RoleTypeId.ChaosRepressor or RoleTypeId.ChaosMarauder;
 
-    public override SpawnSetRoleDefinition? Escape(EscapeContext escape) => escape.IsEscortedBy<FifthistTeam>()
-        ? SpawnSetRoleDefinition.Custom<FifthistConvert>()
-        : null;
+    public override SpawnSetRoleDefinition? Escape(EscapeContext escape)
+    {
+        if (escape.IsEscortedBy<FifthistTeam>())
+            return SpawnSetRoleDefinition.Custom<FifthistConvert>();
+
+        return escape.IsEscortedByAllyOf<FoundationTeam>()
+            ? SpawnSetRoleDefinition.Custom<NtfPrivate>()
+            : null;
+    }
 }

@@ -23,7 +23,13 @@ public sealed class GuardTeam : CustomTeam
 
     protected override bool IncludesVanilla(Player player) => player.Role.Type == RoleTypeId.FacilityGuard;
 
-    public override SpawnSetRoleDefinition? Escape(EscapeContext escape) => escape.IsEscortedBy<FifthistTeam>()
-        ? SpawnSetRoleDefinition.Custom<FifthistConvert>()
-        : null;
+    public override SpawnSetRoleDefinition? Escape(EscapeContext escape)
+    {
+        if (escape.IsEscortedBy<FifthistTeam>())
+            return SpawnSetRoleDefinition.Custom<FifthistConvert>();
+
+        return escape.IsEscortedByAllyOf<ChaosTeam>()
+            ? SpawnSetRoleDefinition.Vanilla(RoleTypeId.ChaosConscript)
+            : null;
+    }
 }

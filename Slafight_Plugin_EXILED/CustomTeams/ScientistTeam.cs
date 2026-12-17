@@ -24,7 +24,13 @@ public sealed class ScientistTeam : CustomTeam
 
     protected override bool IncludesVanilla(Player player) => player.Role.Type == RoleTypeId.Scientist;
 
-    public override SpawnSetRoleDefinition? Escape(EscapeContext escape) => escape.IsEscortedBy<FifthistTeam>()
-        ? SpawnSetRoleDefinition.Custom<FifthistConvert>()
-        : SpawnSetRoleDefinition.Custom<NtfContainmentSpecialist>();
+    public override SpawnSetRoleDefinition? Escape(EscapeContext escape)
+    {
+        if (escape.IsEscortedBy<FifthistTeam>())
+            return SpawnSetRoleDefinition.Custom<FifthistConvert>();
+
+        return escape.IsEscortedByAllyOf<ChaosTeam>()
+            ? SpawnSetRoleDefinition.Vanilla(RoleTypeId.ChaosConscript)
+            : SpawnSetRoleDefinition.Custom<NtfContainmentSpecialist>();
+    }
 }

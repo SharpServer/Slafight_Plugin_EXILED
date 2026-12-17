@@ -28,7 +28,13 @@ public sealed class FoundationTeam : CustomTeam
     protected override bool IncludesVanilla(Player player) => player.Role.Type is
         RoleTypeId.NtfPrivate or RoleTypeId.NtfSergeant or RoleTypeId.NtfSpecialist or RoleTypeId.NtfCaptain;
 
-    public override SpawnSetRoleDefinition? Escape(EscapeContext escape) => escape.IsEscortedBy<FifthistTeam>()
-        ? SpawnSetRoleDefinition.Custom<FifthistConvert>()
-        : null;
+    public override SpawnSetRoleDefinition? Escape(EscapeContext escape)
+    {
+        if (escape.IsEscortedBy<FifthistTeam>())
+            return SpawnSetRoleDefinition.Custom<FifthistConvert>();
+
+        return escape.IsEscortedByAllyOf<ChaosTeam>()
+            ? SpawnSetRoleDefinition.Vanilla(RoleTypeId.ChaosConscript)
+            : null;
+    }
 }
