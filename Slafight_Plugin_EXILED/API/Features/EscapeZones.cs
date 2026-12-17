@@ -8,7 +8,8 @@ namespace Slafight_Plugin_EXILED.API.Features;
 /// 脱出できる場所です。バニラの <c>Escape.EscapeZones</c> へはここからだけ触ってください。
 /// </summary>
 /// <remarks>
-/// バニラの既定ゾーンは使わず、<see cref="MapTag"/> を付けた ProjectMER のトリガーポイントを脱出点にします。
+/// <see cref="MapTag"/> を付けた ProjectMER のトリガーポイントを脱出点にします。
+/// マップに 1 つも置かれていなければ、バニラの既定ゾーンをそのまま使います。
 /// イベントや役職が足した脱出点は <see cref="Rebuild"/> で消えません。
 /// </remarks>
 public static class EscapeZones
@@ -27,7 +28,6 @@ public static class EscapeZones
     /// マップ由来ではない、手で足したぶんです。読み直しのたびに積み直します。
     /// </summary>
     private static readonly List<Bounds> Added = [];
-    private static bool missingWarningLogged;
 
     /// <summary>
     /// いま脱出できる場所です。
@@ -74,25 +74,15 @@ public static class EscapeZones
             fromMap++;
         }
 
+        // マップが脱出点を置いていないのに既定ゾーンまで外すと、誰も脱出できなくなる。
+        if (fromMap == 0)
+            Escape.EscapeZones.Add(Escape.DefaultEscapeZone);
+
         foreach (Bounds zone in Added)
         {
             Escape.EscapeZones.Add(zone);
         }
 
-        if (Escape.EscapeZones.Count == 0)
-        {
-            // バニラの既定ゾーンを外している以上、0 個は「誰も脱出できない」と同義。
-            // 煙演出等のスキマティック増減ごとに毎度連発されないよう 1 ラウンド 1 回に抑える。
-            if (!missingWarningLogged)
-            {
-                missingWarningLogged = true;
-                Log.Warn($"[Slafight] 脱出点が 1 つもありません。マップに \"{MapTag}\" のトリガーポイントを置いてください。");
-            }
-
-            return;
-        }
-
-        missingWarningLogged = false;
         Log.Debug($"[Slafight] 脱出点を {Escape.EscapeZones.Count} 個登録しました (マップ {fromMap} / 追加 {Added.Count})。");
     }
 
@@ -101,7 +91,6 @@ public static class EscapeZones
     /// </summary>
     public static void Reset()
     {
-        missingWarningLogged = false;
         Added.Clear();
         Escape.EscapeZones.Clear();
         Escape.EscapeZones.Add(Escape.DefaultEscapeZone);
