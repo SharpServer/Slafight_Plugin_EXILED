@@ -11,6 +11,31 @@
     - SCP-079、SCP-3005、SCP-999は、ほかのSCPが1人決まったあとでだけ選ばれる。
   tags: [round-start, role]
 
+- id: breach-start
+  name: ラウンド開始直後の施設
+  category: ラウンドと施設
+  source: Handlers/BreachIntroHandler.cs
+  summary: 開始と同時に収容違反の放送が流れ、施設中の照明が3秒ほど落ちる。ゲートAとBは、2分間ロックされて通れない。
+  tags: [round-start, gate, blackout, cassie]
+
+- id: starting-flashlight
+  name: 全員に懐中電灯
+  category: ラウンドと施設
+  source: Handlers/Changes/FlashlightChanges.cs
+  summary: 人間の役職になると、懐中電灯が1本配られる。
+  details:
+    - 役職の装備にもう灯りがあるときと、持ち物が満杯のときは配られない。
+  tags: [flashlight, item]
+
+- id: scp-replacement
+  name: SCPが切断したとき
+  category: ラウンドと施設
+  source: Handlers/ScpReplacementHandler.cs
+  summary: 開始から3分以内に最後の1体のSCPが切断すると、観戦者の1人が同じSCPとして代わりに出現する。
+  details:
+    - ほかのSCPが残っているときと、SCP-049-2やZombifiedが切断したときは補充されない。
+  tags: [scp, disconnect]
+
 - id: scp173-gaze
   name: SCP-173と目の乾き
   category: ラウンドと施設
@@ -36,6 +61,27 @@
   source: Handlers/Changes/ScpPermissions.cs
   summary: SCP陣営は、カードが無くてもチェックポイントとゲートA武器庫の扉を開けられる。人間の体を持つSCPも同じ。
   tags: [scp, door]
+
+- id: tesla-shutdown
+  name: テスラゲートの停止
+  category: ラウンドと施設
+  source: Handlers/Changes/TeslaGateChanges.cs
+  summary: SCP-079の再収容を始めると、その25秒後に全てのテスラゲートが止まる。そのラウンドの間は、もう動かない。
+  tags: [tesla, scp079, generator]
+
+- id: scp330-candy
+  name: SCP-330の飴
+  category: ラウンドと施設
+  source: Handlers/Changes/CandyChanges.cs
+  summary: ピンクの飴が25%、珍しい飴が10%、普通の飴が65%の確率で出る。珍しい飴は、どれもハロウィン以外でも食べられる。
+  details:
+    - '黒: 何が起こるか分からない。'
+    - '茶: SCP-173の汚物をその場に残す。'
+    - '灰: 60秒間、動きが鈍くなる代わりに10000のシールドが付く。'
+    - '橙: 20秒間、体がまぶしく光る。近くでこちらを見た敵は目がくらむ。'
+    - '白: 40秒間、扉をすり抜けられて、移動速度が20%上がる。'
+    - '邪悪: 持ち物を全部落として、その場でZombifiedになる。'
+  tags: [scp330, candy]
 
 - id: scp1509-resurrect
   name: SCP-1509での蘇生
@@ -68,9 +114,11 @@
 - id: opening-wave
   name: 最初の増援
   category: 増援
-  source: SpawnSets/FoundationForces/SecurityTeamWaveSet.cs, SpawnSets/ChaosInsurgents/ChaosIntruderWaveSet.cs
-  summary: ラウンドで最初に来る増援は、ほぼ必ず専用の部隊になる。財団側なら保安部隊、カオス側なら先遣侵入班。
+  source: Handlers/OpeningWaveHandler.cs, SpawnSets/FoundationForces/SecurityTeamWaveSet.cs, SpawnSets/ChaosInsurgents/ChaosIntruderWaveSet.cs
+  summary: 開始から4分たつと、生き残りが多い側に最初の増援が向かう。財団側なら必ず保安部隊、カオス側なら必ず先遣侵入班が来る。
   details:
+    - 財団側は機動部隊、警備員、研究員、カオス側はカオスとDクラスの人数で比べる。同じ人数ならカオス側に来る。
+    - 部隊の活躍で増援が早まったときは、4分を待たずに来る。
     - 先遣侵入班は、到着しても放送が流れない。
   tags: [wave, security-team, chaos]
 
