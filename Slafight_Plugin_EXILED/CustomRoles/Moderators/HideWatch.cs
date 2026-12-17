@@ -1,10 +1,12 @@
 using Exiled.Events.EventArgs.Player;
+using LabApi.Events.Arguments.PlayerEvents;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Enums;
 using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
 
+using LabPlayerEvents = LabApi.Events.Handlers.PlayerEvents;
 using PlayerHandlers = Exiled.Events.Handlers.Player;
 
 namespace Slafight_Plugin_EXILED.CustomRoles.Moderators;
@@ -23,11 +25,15 @@ public sealed class HideWatch : CustomRole
     protected override void RegisterEvents()
     {
         PlayerHandlers.Verified += OnVerified;
+        LabPlayerEvents.RaPlayerListAddingPlayer += OnListedInRemoteAdmin;
+        LabPlayerEvents.RequestedRaPlayerInfo += OnInspectedInRemoteAdmin;
         base.RegisterEvents();
     }
 
     protected override void UnregisterEvents()
     {
+        LabPlayerEvents.RequestedRaPlayerInfo -= OnInspectedInRemoteAdmin;
+        LabPlayerEvents.RaPlayerListAddingPlayer -= OnListedInRemoteAdmin;
         PlayerHandlers.Verified -= OnVerified;
         base.UnregisterEvents();
     }
@@ -39,6 +45,20 @@ public sealed class HideWatch : CustomRole
             if (Check(p))
                 p.SetAppearance(RoleTypeId.Spectator, showIntroScreen: false, skipJump: true);
         });
+    }
+
+    /// <summary>RA のプレイヤー一覧に付く Overwatch の目印を消します。</summary>
+    private void OnListedInRemoteAdmin(PlayerRaPlayerListAddingPlayerEventArgs ev)
+    {
+        if (Check(ev.Target))
+            ev.InOverwatch = false;
+    }
+
+    /// <summary>RA のプレイヤー詳細に付く Overwatch の表示を消します。</summary>
+    private void OnInspectedInRemoteAdmin(PlayerRequestedRaPlayerInfoEventArgs ev)
+    {
+        if (Check(ev.Target))
+            ev.InfoBuilder.Replace(" <color=#008080>[OVERWATCH MODE]</color>", string.Empty);
     }
 
     private void OnVerified(VerifiedEventArgs ev)
