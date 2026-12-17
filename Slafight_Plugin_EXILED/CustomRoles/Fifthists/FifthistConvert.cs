@@ -18,6 +18,6 @@ public sealed class FifthistConvert : FifthistRole
     public override IReadOnlyList<Type> CustomItems => [typeof(FifthistKeycard), typeof(Scp1425)];
     public override IReadOnlyDictionary<ItemType, ushort> Ammo => new Dictionary<ItemType, ushort>
     {
-        [ItemType.Ammo762x39] = 170,
+        [ItemType.Ammo9x19] = 70,
     };
 }

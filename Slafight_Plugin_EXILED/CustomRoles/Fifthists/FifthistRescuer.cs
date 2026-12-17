@@ -26,6 +26,6 @@ public sealed class FifthistRescuer : FifthistRole
     public override IReadOnlyList<Type> CustomItems => [typeof(FifthistKeycard)];
     public override IReadOnlyDictionary<ItemType, ushort> Ammo => new Dictionary<ItemType, ushort>
     {
-        [ItemType.Ammo762x39] = 180,
+        [ItemType.Ammo9x19] = 170,
     };
 }

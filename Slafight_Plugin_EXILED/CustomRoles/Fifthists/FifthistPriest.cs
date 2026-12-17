@@ -38,6 +38,10 @@ public sealed class FifthistPriest : FifthistRole
         ItemType.GrenadeHE,
     ];
     public override IReadOnlyList<Type> CustomItems => [typeof(FifthistPriestKeycard), typeof(LsdPillSafe)];
+    public override IReadOnlyDictionary<ItemType, ushort> Ammo => new Dictionary<ItemType, ushort>
+    {
+        [ItemType.Ammo9x19] = 180,
+    };
 
     protected override void RegisterEvents()
     {

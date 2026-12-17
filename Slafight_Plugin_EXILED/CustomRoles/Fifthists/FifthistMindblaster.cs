@@ -25,6 +25,6 @@ public sealed class FifthistMindblaster : FifthistRole
     public override IReadOnlyList<Type> CustomItems => [typeof(FifthistKeycard), typeof(Mindblaster)];
     public override IReadOnlyDictionary<ItemType, ushort> Ammo => new Dictionary<ItemType, ushort>
     {
-        [ItemType.Ammo762x39] = 80,
+        [ItemType.Ammo9x19] = 70,
     };
 }
