@@ -18,7 +18,7 @@ namespace Slafight_Plugin_EXILED.CustomRoles.Neutrals.ClassD;
 public sealed class Janitor : CustomRole
 {
     public override string Name => "用務員";
-    public override string Description => "収容室の清掃を命じられていた作業員。\n用務員カードと工具箱を駆使して脱出を目指せ。";
+    public override string Description => "SCP-173 収容室の清掃を命じられていた作業員。\n訓練用グレネードの爆風は汚物の掃除にも使える。用務員カードを手に脱出を目指せ。";
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<ClassDTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.ClassD;
