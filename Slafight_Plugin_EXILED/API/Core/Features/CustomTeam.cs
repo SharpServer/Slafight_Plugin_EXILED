@@ -66,8 +66,8 @@ public abstract class CustomTeam
     public virtual CommunicationPolicy Communication => CommunicationPolicy.Inherit(Name);
 
     /// <summary>
-    /// バニラのラウンド終了処理に任せるか。
-    /// false のときは <see cref="VictoryText"/> を全員に出して手動で終わらせます。
+    /// バニラに終了条件と勝利画面がある陣営か。
+    /// false の陣営は、生存者が居るあいだバニラの判定でラウンドを終わらせません。
     /// </summary>
     public virtual bool UsesVanillaEnding => true;
 
@@ -86,9 +86,18 @@ public abstract class CustomTeam
         Victory is not null || All.Any(other => other.Victory is not null && IsSameSide(other));
 
     /// <summary>
-    /// 独自終了のときに全員へ出す文言です。
+    /// 勝利画面に大きく出す見出しです。
     /// </summary>
-    public virtual string VictoryText => $"<b><size=80><color={Color}>{Name}</color>の勝利</size></b>";
+    public virtual string VictoryTitle => $"{Name}の勝利";
+
+    /// <summary>
+    /// この陣営が勝ったときに全員へ出す勝利画面です。null ならバニラの画面を出します。
+    /// </summary>
+    /// <remarks>
+    /// 既定では <see cref="UsesVanillaEnding"/> が false の陣営だけ置き換えます。
+    /// 見た目や項目を変えるときは <see cref="VictoryScreen.Create"/> の結果を書き換えて返してください。
+    /// </remarks>
+    public virtual VictoryScreen CreateVictoryScreen() => UsesVanillaEnding ? null : VictoryScreen.Create(this);
 
     /// <summary>
     /// 蘇生させたとき、この陣営が仲間として何を立てるかです。

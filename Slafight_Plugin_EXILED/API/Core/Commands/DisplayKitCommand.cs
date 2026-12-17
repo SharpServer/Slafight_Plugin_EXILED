@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
+using Exiled.API.Features;
 using ProjectMER.Features.DisplayKit;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features.DisplayKit;
+using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
 using Slafight_Plugin_EXILED.Hints;
 
@@ -20,7 +23,7 @@ public sealed class DisplayKitCommand : CommandBase
     public override string[] Aliases => ["displaykit", "hud", "hudpreview"];
     public override string Permission => DebugCommand.PermissionNode;
     public override string Description => "DisplayKit HUD のライブテーマ切替・アニメーション確認・ProjectMER テンプレート差し替えを行います。";
-    public override string Usage => "dk <theme|anim|bind|backend|preset|zone|toast|load|reload|list|diag|status|clear> ...";
+    public override string Usage => "dk <theme|anim|bind|backend|preset|zone|toast|intro|victory|load|reload|list|diag|status|clear> ...";
 
     private const string HelpText =
         "=== Slafight 統合 DisplayKit HUD バックエンド (slc dk) ===\n" +
@@ -31,6 +34,8 @@ public sealed class DisplayKitCommand : CommandBase
         "  slc dk bind <zone> <name|reset>    : 指定ライブゾーンを Unity/ProjectMER の .dkui.json へ差し替え\n" +
         "  slc dk backend <displaykit|hsm>    : ライブ HUD バックエンドを DisplayKit ↔ 旧 HSM で切替\n" +
         "  slc dk toast [theme] [秒数|vanilla]: アニメ付きトースト通知テスト（vanilla で ShowHint 同時発火）\n" +
+        "  slc dk intro <役職>                : 役職紹介画面のプレビュー（役職は変えない。off で消す）\n" +
+        "  slc dk victory [見た目] [陣営] [all]: 勝利画面のプレビュー（ラウンドは終わらない。off で消す）\n" +
         "  slc dk list / load <name> / reload : ProjectMER DisplayKits の .dkui.json 一覧・読込・ホットリロード\n" +
         "  slc dk preset <hybrid|native|diegetic|terminal> : ショーケース一括表示\n" +
         "  slc dk zone <zone> <style|off>     : ショーケース部位別比較\n" +
@@ -105,6 +110,13 @@ public sealed class DisplayKitCommand : CommandBase
 
             case "toast":
                 return HandleToast(out response);
+
+            case "intro":
+                return HandleIntro(out response);
+
+            case "victory":
+            case "win":
+                return HandleVictory(out response);
 
             default:
                 response = HelpText;
@@ -393,6 +405,83 @@ public sealed class DisplayKitCommand : CommandBase
             Sender.ShowHint("<size=22>[Vanilla ShowHint] 同時表示テスト（非競合確認）</size>", duration);
 
         response = $"テーマ '{activeTheme.Id}' のアニメ付きトーストを {duration:0.#} 秒表示しました{(alsoVanillaHint ? "（バニラ ShowHint 同時発火）" : string.Empty)}。";
+        return true;
+    }
+
+    private bool HandleIntro(out string response)
+    {
+        if (!TryGetArgument(1, out string name))
+        {
+            response = "使い方: slc dk intro <役職|off>\n" + CoreCatalog.Names<CustomRole>();
+            return false;
+        }
+
+        if (name.Equals("off", StringComparison.OrdinalIgnoreCase))
+        {
+            RoleIntroScreen.Hide(Sender);
+            response = "役職紹介画面を消しました。";
+            return true;
+        }
+
+        if (!CoreCatalog.TryResolve<CustomRole>(name, out Type type, out response))
+            return false;
+
+        if (CoreCatalog.Probe<CustomRole>(type)?.Intro is not { } intro)
+        {
+            response = $"{type.Name} はバニラの紹介画面をそのまま使う役職です。";
+            return false;
+        }
+
+        bool shown = RoleIntroScreen.Show(Sender, intro);
+        response = shown ? $"{type.Name} の役職紹介画面を表示しました。" : "画面を表示できませんでした。";
+        return shown;
+    }
+
+    private bool HandleVictory(out string response)
+    {
+        const float previewSeconds = 12f;
+
+        VictoryTheme theme = null;
+        CustomTeam team = null;
+        bool forAll = false;
+
+        for (int i = 1; TryGetArgument(i, out string argument); i++)
+        {
+            if (argument.Equals("off", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (Player player in Player.List)
+                    VictoryScreen.Hide(player);
+
+                response = "勝利画面を消しました。";
+                return true;
+            }
+
+            if (argument.Equals("all", StringComparison.OrdinalIgnoreCase))
+                forAll = true;
+            else if (VictoryThemes.Find(argument) is { } found)
+                theme = found;
+            else if (CoreCatalog.TryResolve<CustomTeam>(argument, out Type type, out _))
+                team = CustomTeam.Get(type);
+            else
+            {
+                response = $"'{argument}' は見た目でも陣営でもありません。\n" +
+                           string.Join("\n", VictoryThemes.All.Select(entry => $"  {entry.Id,-10} : {entry.Description}")) +
+                           $"\n陣営:\n{CoreCatalog.Names<CustomTeam>()}";
+                return false;
+            }
+        }
+
+        team ??= CustomTeam.Get<FifthistTeam>();
+        VictoryScreen screen = team.CreateVictoryScreen() ?? VictoryScreen.Create(team);
+        if (theme is not null)
+            screen.Theme = theme;
+
+        if (forAll)
+            screen.ShowAll(previewSeconds);
+        else
+            screen.Show(Sender, previewSeconds);
+
+        response = $"{team.Name} の勝利画面を '{screen.Theme.Id}' で表示しました。{previewSeconds + VictoryScreen.HoldSeconds:0} 秒後か 'slc dk victory off' で消えます。";
         return true;
     }
 

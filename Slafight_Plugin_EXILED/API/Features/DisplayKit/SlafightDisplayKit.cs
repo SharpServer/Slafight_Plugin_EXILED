@@ -26,6 +26,9 @@ public enum DisplayLayer
     Hud = 20,
     Interactive = 30,
     Toast = 40,
+
+    /// <summary>役職紹介・勝利画面など、HUD ごと覆う全画面。</summary>
+    Screen = 50,
 }
 
 /// <summary>

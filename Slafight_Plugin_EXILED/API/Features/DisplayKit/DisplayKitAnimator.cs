@@ -243,6 +243,13 @@ public sealed class DisplayKitAnimator : EventHandlerBase
         });
     }
 
+    /// <summary>経過秒を渡しながら <paramref name="duration"/> 秒のあいだ更新し、最後に <paramref name="onComplete"/> を呼びます。</summary>
+    public static void Play(string key, float duration, Action<float> onTime, Action onComplete)
+    {
+        onTime(0f);
+        StartTween(key, duration, loop: false, t => onTime(t * duration), onComplete);
+    }
+
     /// <summary>指定キーのアニメーションを停止します。</summary>
     public static void Cancel(string key)
     {

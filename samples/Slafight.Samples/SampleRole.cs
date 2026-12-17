@@ -47,6 +47,12 @@ public sealed class SampleRole : CustomRole
     public override string CustomInfo => "Sample";
 
     /// <summary>
+    /// スポーン時に中央へ出る「YOU ARE / 役職名 / 説明」です。既定で Name・陣営色・Description が入るので、
+    /// 変えたい所があるときだけ書きます。
+    /// </summary>
+    public override RoleIntro Intro => base.Intro with { Header = "動作確認" };
+
+    /// <summary>
     /// 声の設定です。人間ベースなので、無線の声を周囲にも漏らします。
     /// </summary>
     public override RoleVoiceSettings Voice =>

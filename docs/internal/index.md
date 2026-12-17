@@ -16,6 +16,10 @@ permalink: /internal/
 
 - [エレベーター作成ガイド]({{ '/internal/elevator-guide/' | relative_url }}) — 本家のエレベーターを好きな場所で動かす API・MER マーカー・コマンド。
 
+## 画面演出
+
+- [役職紹介と勝利画面のガイド]({{ '/internal/screen-guide/' | relative_url }}) — スポーン時の「YOU ARE」とラウンド終了画面を置き換える書き方と、5 種類の見た目。
+
 ## GitHub Pages設定
 
 1. GitHubのリポジトリ設定を開く。

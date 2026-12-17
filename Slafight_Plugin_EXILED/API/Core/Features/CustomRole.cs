@@ -8,6 +8,7 @@ using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
 using LabApi.Events.Arguments.PlayerEvents;
 using PlayerRoles;
+using PlayerRoles.FirstPersonControl;
 using PlayerRoles.FirstPersonControl.Spawnpoints.SpawnSequences.NtfHelicopter;
 using PlayerRoles.PlayableScps.HumeShield;
 using ProjectMER.Features;
@@ -16,6 +17,7 @@ using Slafight_Plugin_EXILED.API.Core.Interfaces;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Features;
+using Slafight_Plugin_EXILED.API.Features.DisplayKit;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 
@@ -173,12 +175,18 @@ public abstract class CustomRole : IPlayerOwn
     public virtual bool CanDropItems => true;
 
     /// <summary>
-    /// スポーン時にバニラのロール紹介画面（<see cref="RoleSpawnFlags.ShowIntroScreen"/>）を表示するか。
-    /// 既定は <c>true</c> とし、バニラ同様にロール紹介画面を表示します。
+    /// スポーン時にロール紹介画面を表示するか。既定は <c>true</c> で、中身は <see cref="Intro"/> が決めます。
     /// 独自の演出・乗っ取りなどで紹介画面を出したくない役職だけ <c>false</c> に override してください。
     /// 増援車両演出に乗る場合は <see cref="WaveSpawnContext.IntroScreenFlag"/> が優先されます。
     /// </summary>
-    protected virtual bool ShowVanillaIntro => true;
+    protected virtual bool ShowIntro => true;
+
+    /// <summary>
+    /// ロール紹介画面の中身です。バニラの「YOU ARE / 土台役職の名前」の代わりに出ます。
+    /// null にすると、バニラの紹介画面をそのまま出します。
+    /// </summary>
+    /// <remarks>一部だけ変えるときは <c>base.Intro with { Header = "..." }</c> と書けます。</remarks>
+    public virtual RoleIntro Intro => RoleIntro.Create(Name, Team?.Color, Description);
 
     /// <summary>
     /// プレイヤーが設定した RP 名をネームプレートへ反映してよいか。運営役職などで名乗りを固定するときは false にします。
@@ -417,20 +425,28 @@ public abstract class CustomRole : IPlayerOwn
         if (useSpawnpoint && (ridingVanillaIntro || !SpawnPosition.HasValue))
             flags |= RoleSpawnFlags.UseSpawnpoint;
 
-        bool showIntro = spawnFlags is { } explicitFlags
-            ? (explicitFlags & RoleSpawnFlags.ShowIntroScreen) != 0
-            : ShowVanillaIntro;
+        bool showIntro = ridingVanillaIntro
+            ? waveCtx.IntroScreenFlag != 0
+            : spawnFlags is { } explicitFlags
+                ? (explicitFlags & RoleSpawnFlags.ShowIntroScreen) != 0
+                : ShowIntro;
+
+        // バニラが紹介画面を出すのは、歩ける役職だけ (SCP-079 は専用の起動演出に組み込まれている)。
+        RoleIntro intro = BaseRole.TryGetRoleTemplate(out FpcStandardRoleBase _) ? Intro : null;
+
+        if (showIntro && intro is null)
+            flags |= RoleSpawnFlags.ShowIntroScreen;
 
         bool positionedByVehicle = false;
 
         if (ridingVanillaIntro)
-            positionedByVehicle = waveCtx.SetRole(player, BaseRole, flags | waveCtx.IntroScreenFlag);
+            positionedByVehicle = waveCtx.SetRole(player, BaseRole, flags);
         else
         {
             SpawnReason reason = Handlers.FirstRolesHandler.IsAssigningFirstRoles
                 ? SpawnReason.RoundStart
                 : SpawnReason.ForceClass;
-            player.Role.Set(BaseRole, reason, showIntro ? flags | RoleSpawnFlags.ShowIntroScreen : flags);
+            player.Role.Set(BaseRole, reason, flags);
         }
 
         if (player.Role.Type != BaseRole)
@@ -471,9 +487,15 @@ public abstract class CustomRole : IPlayerOwn
             OnSpawned();
 
             if (player.TryGetEffect(out Rappelling rappelling) && rappelling.IsEnabled)
-                Scope.Track(MEC.Timing.RunCoroutine(ShowHintAfterRappelling(rappelling)));
-            else
+            {
+                Scope.Track(MEC.Timing.RunCoroutine(intro is null
+                    ? ShowHintAfterRappelling(rappelling)
+                    : RoleIntroScreen.ShowAfterRappelling(player, rappelling, intro)));
+            }
+            else if (!showIntro || intro is null || !RoleIntroScreen.Show(player, intro))
+            {
                 ShowHint();
+            }
         }
         catch (Exception exception)
         {
@@ -712,7 +734,10 @@ public abstract class CustomRole : IPlayerOwn
         }
 
         if (player is not null)
+        {
             PlayerScope.Close(player);
+            RoleIntroScreen.Hide(player);
+        }
 
         // 基底が書き換えたバニラ状態は基底が戻す。
         // ここに書いていないもの (体力・所持品・効果) は役職変更時にゲーム側が作り直す。

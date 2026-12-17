@@ -256,6 +256,16 @@ to object lifetime and authentication state.
 - Doors owned by `ElevatorDoorPool` must be returned, not destroyed, during a round, and
   rail doors must keep `RailLock`. Both protect client-side floor indices and vanilla doors.
 
+## Role intros and victory screens
+
+- `CustomRole.Intro` and `CustomTeam.CreateVictoryScreen()` replace the vanilla "YOU ARE"
+  and round summary screens. Usage, themes, and mechanism:
+  [screen guide](docs/internal/screen-guide.md).
+- End a round for a custom team by letting `RoundEndHandler` allow the vanilla end check.
+  Do not end it separately with `Round.EndRound`; the same check then vetoes it.
+- DisplayKit drops element changes sent before the client has constructed the canvas. Show
+  animated full-screen canvases through `TimedScreen.Show`.
+
 ## Logs and diagnosis
 
 Local paths:

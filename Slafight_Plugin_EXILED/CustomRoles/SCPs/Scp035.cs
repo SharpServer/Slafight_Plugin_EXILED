@@ -584,7 +584,7 @@ public class Scp035 : CustomRole
 public sealed class Scp035Awakened : Scp035
 {
     public override bool IsAwakened => true;
-    protected override bool ShowVanillaIntro => false;
+    protected override bool ShowIntro => false;
     public override string Name => "SCP-035 (覚醒)";
     public override string CustomInfo => "<color=#C50000>SCP-035 (覚醒)</color>";
     public override RoleTypeId BaseRole => RoleTypeId.Tutorial;

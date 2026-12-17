@@ -57,6 +57,26 @@ public static class UiColors
     public static readonly Color ShadowSoft = new(0.00f, 0.00f, 0.00f, 0.68f);
 
     public static Color WithAlpha(this Color c, float alpha) => new(c.r, c.g, c.b, alpha);
+
+    /// <summary>見た目の明るさ (相対輝度、0〜1) です。</summary>
+    public static float Luminance(this Color c)
+    {
+        Color linear = c.linear;
+        return 0.2126f * linear.r + 0.7152f * linear.g + 0.0722f * linear.b;
+    }
+
+    /// <summary>紺や黒など、暗い背景に沈む色を読める明るさまで白へ寄せます。足りている色はそのまま返します。</summary>
+    public static Color ReadableOnDark(this Color c)
+    {
+        // 黒に対するコントラスト比で約 3:1。陣営色の赤 (#C50000) がちょうど足りる。
+        const float minimum = 0.11f;
+
+        Color result = c;
+        for (float mix = 0.05f; result.Luminance() < minimum; mix += 0.05f)
+            result = Color.Lerp(c, Color.white, mix).WithAlpha(c.a);
+
+        return result;
+    }
 }
 
 /// <summary>
@@ -378,6 +398,22 @@ public static class UiBuilder
         if (right != 0f) label.Spacing.MarginRight = Length.Pixels(right);
         if (bottom != 0f) label.Spacing.MarginBottom = Length.Pixels(bottom);
         if (left != 0f) label.Spacing.MarginLeft = Length.Pixels(left);
+        return label;
+    }
+
+    /// <summary>
+    /// 幅を決めて折り返させます。幅を決めない和文は、実測との端数の差で最後の句点だけが次の行へ落ちることがあります。
+    /// </summary>
+    public static DisplayText WithWidth(this DisplayText label, float px)
+    {
+        label.Size.Width = Length.Pixels(px);
+        return label;
+    }
+
+    /// <summary>高さを決めます。欧文だけの文字と和文混じりの文字を、同じ行の高さで並べるときに使います。</summary>
+    public static DisplayText WithHeight(this DisplayText label, float px)
+    {
+        label.Size.Height = Length.Pixels(px);
         return label;
     }
 

@@ -95,9 +95,9 @@ public abstract class GameMode
     // 導入演出を作るときに、その実装と一緒に足してください。
 
     /// <summary>
-    /// このモード中に勝利表示を差し替える文言です。null なら陣営のものを使います。
+    /// このモード中に差し替える勝利画面です。null なら陣営のものを使います。
     /// </summary>
-    public virtual string VictoryText(CustomTeam winner) => null;
+    public virtual VictoryScreen CreateVictoryScreen(CustomTeam winner) => null;
 
     /// <summary>
     /// 起動済みで、まだ打ち切られていないかどうか。

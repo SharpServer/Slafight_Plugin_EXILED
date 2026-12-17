@@ -5,6 +5,7 @@ using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.API.Enums;
+using Slafight_Plugin_EXILED.API.Features.DisplayKit;
 using Slafight_Plugin_EXILED.CustomRoles.Fifthists;
 using Slafight_Plugin_EXILED.CustomRoles.FoundationForces.MTFs.Epsilon11;
 using Slafight_Plugin_EXILED.CustomRoles.SCPs;
@@ -35,6 +36,15 @@ public sealed class FifthistTeam : CustomTeam
         priority: Get<ScpTeam>().Victory.Priority + 1);
 
     public override string Objective => "第五を探し出し、救出し、従い、施設を占領せよ。";
+
+    public override VictoryScreen CreateVictoryScreen()
+    {
+        VictoryScreen screen = VictoryScreen.Create(this);
+        screen.Theme = VictoryThemes.Takeover;
+        screen.Message = "施設は第五に満たされた。もはや、それ以外の数を数える者は居ない。";
+
+        return screen;
+    }
 
     /// <summary>SCP-3005 か第五教会 司祭が場に居るか。第五教会の波はこの間だけ出ます。</summary>
     public static bool IsBlessed =>
