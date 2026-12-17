@@ -8,6 +8,7 @@ using InventorySystem.Items;
 using LabApi.Events.Arguments.PlayerEvents;
 using MEC;
 using PlayerRoles.FirstPersonControl;
+using PlayerRoles.PlayableScps.HumeShield;
 using ProjectMER.Features;
 using ProjectMER.Features.Objects;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
@@ -36,6 +37,13 @@ public sealed class PortableSra : CustomUsableItem
     private const float PreviewOpacity = 0.35f;
     private const float PreviewUpdateInterval = 0.05f;
     private const float PlacementDistance = 1.6f;
+    private const float MinPlacementDistance = 0.9f;
+    private const float PlacementStep = 0.1f;
+
+    // Deploy_PortableSra の BaseCollision に合わせた占有範囲。床の小さな段差に触れないよう下端だけ浮かせる。
+    private static readonly Vector3 BodyCenter = new(0f, 0.55f, -0.126f);
+    private static readonly Vector3 BodyHalfExtents = new(0.51f, 0.43f, 0.45f);
+    private static readonly Vector3 PlayerHalfExtents = new(0.4f, 0.96f, 0.4f);
 
     private SchematicObject? preview;
     private CoroutineHandle previewCoroutine;
@@ -99,21 +107,25 @@ public sealed class PortableSra : CustomUsableItem
             Vector3.one,
             PreviewOpacity);
 
-        if (preview != null)
+        // Schematic が未配置のサーバーではプレビューを出せないので、そのまま設置する。
+        if (preview == null)
         {
-            preview.SetCollidable(false);
-            foreach (Collider col in preview.GetComponentsInChildren<Collider>(true))
-                col.enabled = false;
-
-            var visibility = new NetworkShowState
-            {
-                OwnerId = owner.Id,
-                ShowToOwner = true,
-                SpectatorVisibility = SpectatorVisibility.Hide,
-            };
-            preview.NetworkIdentities.InitShowState(visibility);
-            previewCoroutine = RoundScope.Current.Track(Timing.RunCoroutine(UpdatePreviewLoop()));
+            ConfirmPlacement(owner);
+            return;
         }
+
+        preview.SetCollidable(false);
+        foreach (Collider col in preview.GetComponentsInChildren<Collider>(true))
+            col.enabled = false;
+
+        var visibility = new NetworkShowState
+        {
+            OwnerId = owner.Id,
+            ShowToOwner = true,
+            SpectatorVisibility = SpectatorVisibility.Hide,
+        };
+        preview.NetworkIdentities.InitShowState(visibility);
+        previewCoroutine = RoundScope.Current.Track(Timing.RunCoroutine(UpdatePreviewLoop()));
 
         owner.ShowHint("<color=#70C3FF>携帯型SRAの設置位置を確認中...\nもう一度使用で設置確定（アイテム切替でキャンセル）</color>", 4f);
     }
@@ -169,6 +181,7 @@ public sealed class PortableSra : CustomUsableItem
 
         if (preview != null)
         {
+            preview.NetworkIdentities.RemoveShowState();
             preview.Destroy();
             preview = null;
         }
@@ -192,30 +205,65 @@ public sealed class PortableSra : CustomUsableItem
 
         // 壁貫通を防ぐため、プレイヤー胸元から前方へレイキャストして障害物の手前で止める。
         Vector3 chestOrigin = owner.Position + Vector3.up * 0.35f;
-        float dist = PlacementDistance;
+        float maxDistance = PlacementDistance;
         if (Physics.Raycast(chestOrigin, horizontalForward, out RaycastHit wallHit, PlacementDistance,
                 FpcStateProcessor.Mask, QueryTriggerInteraction.Ignore))
         {
-            dist = Mathf.Max(0.45f, wallHit.distance - 0.35f);
+            maxDistance = wallHit.distance - 0.35f;
         }
 
-        Vector3 probeTop = chestOrigin + horizontalForward * dist;
-        if (!Physics.Raycast(probeTop, Vector3.down, out RaycastHit floorHit, 3.2f,
-                FpcStateProcessor.Mask, QueryTriggerInteraction.Ignore) ||
-            floorHit.normal.y < 0.65f)
+        // 斜めの壁や床の端では、本体が収まる位置まで手前へ寄せる。
+        for (float distance = maxDistance; distance >= MinPlacementDistance; distance -= PlacementStep)
         {
-            reason = "平坦な床に向けて設置してください。";
-            return false;
+            if (!Physics.Raycast(chestOrigin + horizontalForward * distance, Vector3.down, out RaycastHit floorHit, 3.2f,
+                    FpcStateProcessor.Mask, QueryTriggerInteraction.Ignore) ||
+                floorHit.normal.y < 0.65f)
+            {
+                reason ??= "平坦な床に向けて設置してください。";
+                continue;
+            }
+
+            // 本体には当たり判定があるため、壁や人（設置者を含む）に重ねると挟まって動けなくなる。
+            Vector3 bodyCenter = floorHit.point + rotation * BodyCenter;
+            if (Physics.CheckBox(bodyCenter, BodyHalfExtents, rotation,
+                    FpcStateProcessor.Mask, QueryTriggerInteraction.Ignore) ||
+                OverlapsPlayer(bodyCenter, rotation))
+            {
+                reason ??= "設置する場所が狭すぎます。壁や人から離れてください。";
+                continue;
+            }
+
+            if (PortableSraManager.HasNearbyAnchor(floorHit.point, 3.5f))
+            {
+                reason ??= "近くに稼働中の携帯型SRAがあるため重ねて設置できません。";
+                continue;
+            }
+
+            position = floorHit.point;
+            reason = null;
+            return true;
         }
 
-        if (PortableSraManager.HasNearbyAnchor(floorHit.point, 3.5f))
+        reason ??= "設置する場所が狭すぎます。壁や人から離れてください。";
+        return false;
+    }
+
+    // プレイヤーのコライダーは Ignore Raycast レイヤーにいて移動用マスクでは拾えないため、位置で判定する。
+    private static bool OverlapsPlayer(Vector3 bodyCenter, Quaternion rotation)
+    {
+        Quaternion toLocal = Quaternion.Inverse(rotation);
+        Vector3 limit = BodyHalfExtents + PlayerHalfExtents;
+        foreach (Player player in Player.List)
         {
-            reason = "近くに稼働中の携帯型SRAがあるため重ねて設置できません。";
-            return false;
+            if (!player.IsSafePlayer() || !player.IsAlive)
+                continue;
+
+            Vector3 offset = toLocal * (player.Position - bodyCenter);
+            if (Mathf.Abs(offset.x) < limit.x && Mathf.Abs(offset.y) < limit.y && Mathf.Abs(offset.z) < limit.z)
+                return true;
         }
 
-        position = floorHit.point;
-        return true;
+        return false;
     }
 }
 
@@ -224,6 +272,7 @@ public sealed class PortableSraManager : EventHandlerBase
     private const float Radius = 8f;
     private const float AnchorLifetime = 30f;
     private const float TickInterval = 0.5f;
+    private const float VisualInterval = 0.05f;
     private const float ShieldDrainPerSecond = 40f;
     private const float RealityBenderDamagePerSecond = 25f;
     private const float RingRotationPerSecond = 45f;
@@ -235,9 +284,13 @@ public sealed class PortableSraManager : EventHandlerBase
         public float ExpiresAt;
         public SchematicObject Schematic;
         public Transform Ring;
-        public AdminToyBase[] RingToys = [];
         public PrimitiveObjectToy[] StatusLights = [];
         public readonly HashSet<uint> InitiallyCaught = new();
+    }
+
+    private sealed class RegenerationBlocker(float expiresAt) : IHumeShieldBlocker
+    {
+        public bool HumeShieldBlocked => Time.time < expiresAt;
     }
 
     private static readonly List<Anchor> Anchors = new();
@@ -276,8 +329,7 @@ public sealed class PortableSraManager : EventHandlerBase
             anchor.Ring = schematic.FindBlock("Ring", allowPartial: false)?.transform;
             if (anchor.Ring != null)
             {
-                anchor.RingToys = anchor.Ring.GetComponentsInChildren<AdminToyBase>(true);
-                foreach (AdminToyBase toy in anchor.RingToys)
+                foreach (AdminToyBase toy in anchor.Ring.GetComponentsInChildren<AdminToyBase>(true))
                 {
                     toy.NetworkIsStatic = false;
                     toy.NetworkMovementSmoothing = 60;
@@ -289,7 +341,8 @@ public sealed class PortableSraManager : EventHandlerBase
         }
 
         Anchors.Add(anchor);
-        if (loop.IsValid)
+        // IsValid は止まったコルーチンでも true のままなので、生死は IsRunning で見る。
+        if (loop.IsRunning)
             return;
 
         loop = RoundScope.Current.Track(Timing.RunCoroutine(ApplyField()));
@@ -309,9 +362,14 @@ public sealed class PortableSraManager : EventHandlerBase
 
     private static System.Collections.Generic.IEnumerator<float> ApplyField()
     {
+        float nextTick = Time.time;
         while (Anchors.Count > 0)
         {
             float now = Time.time;
+            bool isFieldTick = now >= nextTick;
+            if (isFieldTick)
+                nextTick += TickInterval;
+
             foreach (Anchor anchor in Anchors.ToArray())
             {
                 if (now >= anchor.ExpiresAt)
@@ -321,11 +379,16 @@ public sealed class PortableSraManager : EventHandlerBase
                 }
 
                 UpdateVisual(anchor, now);
+                if (!isFieldTick)
+                    continue;
+
                 foreach (Player player in Player.List.ToArray())
                 {
                     if (!player.IsSafePlayer() || !player.IsAlive || !player.IsInTeam<ScpTeam>() ||
                         (player.Position - anchor.Position).sqrMagnitude > Radius * Radius)
                         continue;
+
+                    BlockShieldRegeneration(player, now);
 
                     uint netId = player.GetNetId();
                     if (anchor.InitiallyCaught.Add(netId))
@@ -342,10 +405,17 @@ public sealed class PortableSraManager : EventHandlerBase
                 }
             }
 
-            yield return Timing.WaitForSeconds(TickInterval);
+            yield return Timing.WaitForSeconds(VisualInterval);
         }
 
         loop = default;
+    }
+
+    // 直接の減算は被弾扱いにならず、回復が減衰を打ち消してしまう。バニラの低体温症と同じ仕組みで回復自体を止める。
+    private static void BlockShieldRegeneration(Player player, float now)
+    {
+        if (player.ReferenceHub.roleManager.CurrentRole is IHumeShieldedRole { HumeShieldModule: DynamicHumeShieldController shield })
+            shield.AddBlocker(new RegenerationBlocker(now + TickInterval + 0.25f));
     }
 
     private static float CurrentShield(Player player)
@@ -376,11 +446,7 @@ public sealed class PortableSraManager : EventHandlerBase
             return;
 
         if (anchor.Ring != null)
-        {
-            anchor.Ring.Rotate(Vector3.up, RingRotationPerSecond * TickInterval, Space.Self);
-            foreach (AdminToyBase toy in anchor.RingToys)
-                if (toy != null) toy.UpdatePositionServer();
-        }
+            anchor.Ring.Rotate(Vector3.up, RingRotationPerSecond * VisualInterval, Space.Self);
 
         Color color = anchor.ExpiresAt - now <= 5f ? Color.red : Color.blue;
         foreach (PrimitiveObjectToy light in anchor.StatusLights)
