@@ -19,6 +19,8 @@ public class OmegaWarheadMode : GameMode
 
     public override int Weight => 5;
 
+    public override bool AllowsBreachAnnouncement => false;
+
     protected override void OnStarted()
     {
         Exiled.API.Features.Cassie.MessageTranslated("ATTENTION, ALL PERSONNEL. SCP _SUFFIX_PLURAL_REGULAR ANOMALY POWER UP AND BREACH IS CONFIRMED FOR EVERY. PLEASE EVACUATE NOW FROM THIS FACILITY IMMEDIATELY. THINKING APPROACH _SUFFIX_PLURAL_SYLLABIC . . .",
