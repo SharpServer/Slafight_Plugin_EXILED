@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Exiled.API.Features;
 using PlayerRoles;
@@ -19,12 +20,19 @@ public sealed class FifthistTeam : CustomTeam
     public override bool UsesVanillaEnding => false;
     public override bool ShowsRoster => true;
 
-    /// <summary>SCP-3005 も味方として数え、それ以外の敵対陣営が全滅したら勝ち。</summary>
+    /// <summary>
+    /// SCP-3005 も味方として数え、それ以外の敵対陣営が全滅したら勝ち。教会員が居なくても SCP-3005 だけで成立します。
+    /// </summary>
+    /// <remarks>SCP-3005 は SCP 陣営でもあり、単体では SCPs の条件も同時に満たす。教会の勝ちにするため SCPs より優先する。</remarks>
     public override VictoryCondition Victory => VictoryCondition.Custom(
-        team => team.Members.Any() && !Player.List.Any(player =>
-            player.IsSafePlayer() && player.IsAlive && !IsRosterMember(player) &&
-            Of(player) is { } other && !team.IsSameSide(other)),
-        priority: 10);
+        team =>
+        {
+            List<Player> alive = [.. Player.List.Where(player => player.IsSafePlayer() && player.IsAlive)];
+
+            return alive.Any(IsRosterMember) && !alive.Any(player =>
+                !IsRosterMember(player) && Of(player) is { ParticipatesInVictory: true } other && !team.IsSameSide(other));
+        },
+        priority: Get<ScpTeam>().Victory.Priority + 1);
 
     public override string Objective => "第五を探し出し、救出し、従い、施設を占領せよ。";
 
