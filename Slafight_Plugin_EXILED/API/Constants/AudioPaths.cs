@@ -42,6 +42,11 @@ public static class AudioPaths
         public const string TrashboxEgg4 = "Objects/Trashbox/5egg_4.ogg";
     }
 
+    public static class Scps
+    {
+        public const string Scp106Chase = "SCPs/Scp106/chase.ogg";
+    }
+
     public static class Items
     {
         public const string Pickup = "Items/Legacy/pickup.ogg";

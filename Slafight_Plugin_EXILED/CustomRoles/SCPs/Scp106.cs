@@ -4,6 +4,7 @@ using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.Abilities;
+using Slafight_Plugin_EXILED.API.Constants;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.CustomTeams;
@@ -103,8 +104,8 @@ public class Scp106 : CustomRole
         targetAudio = $"Scp106Hunt_{Player.GetNetId()}_target";
         uint ownerId = Player.GetNetId();
         uint victimId = targetId;
-        PlayerSpeakerManager.PlayLoop(Player, "106Chase.ogg", ownerAudio, listeners: p => p != null && p.GetNetId() == ownerId);
-        PlayerSpeakerManager.PlayLoop(victim, "106Chase.ogg", targetAudio, listeners: p => p != null && p.GetNetId() == victimId);
+        PlayerSpeakerManager.PlayLoop(Player, AudioPaths.Scps.Scp106Chase, ownerAudio, listeners: p => p != null && p.GetNetId() == ownerId);
+        PlayerSpeakerManager.PlayLoop(victim, AudioPaths.Scps.Scp106Chase, targetAudio, listeners: p => p != null && p.GetNetId() == victimId);
         Player.ShowHint($"<color=#c50000>{victim.Nickname}を追跡します。</color>", 5f);
         victim.ShowHint("<color=#c50000>SCP-106に追跡されています。100m離れると逃げられます。</color>", 5f);
     }
