@@ -227,7 +227,7 @@ public abstract class ForceBase
         members.Any(member => member.IsAlive && member.Rank is ForceClassLevel.SubLead);
 
     /// <summary>
-    /// この隊が配る自然回復の強さです。0 なら付けません。
+    /// この隊が隊員を回復させる量 (HP/秒) です。0 なら回復しません。
     /// </summary>
     public virtual byte Regeneration()
     {

@@ -585,7 +585,10 @@ public static class ForceEvaluator
 
                 Boost<MovementBoost>(member.Player, movement);
                 Boost<DamageBoost>(member.Player, damage);
-                Boost<NaturalHeal>(member.Player, regeneration);
+
+                // NaturalHeal は 0.1 秒ごとに回復するので、毎秒の回復量を渡すには強すぎる。
+                if (regeneration > 0)
+                    member.Player.Heal(regeneration * StructureInterval);
             }
         }
     }
