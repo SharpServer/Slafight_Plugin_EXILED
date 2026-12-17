@@ -63,6 +63,7 @@ public sealed class Scp035Item : CustomUsableItem
     protected override float PickupLightIntensity => 0.9f;
     protected override float PickupLightRange => 3.5f;
     protected override string PickupSchematicName => isInertSadPickup ? SadMaskSchematic : SmileMaskSchematic;
+    protected override bool UseSchematicPickupProxy => true;
     protected override Quaternion PickupSchematicRotationOffset => Quaternion.Euler(-90f, 0f, 0f);
     protected override Vector3 PickupSchematicOffset => new Vector3(0f, 0.08f, 0f);
     protected override bool ForcePickupUprightOnLanding => true;

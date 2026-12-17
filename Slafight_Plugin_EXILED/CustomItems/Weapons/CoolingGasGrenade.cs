@@ -20,6 +20,7 @@ namespace Slafight_Plugin_EXILED.CustomItems.Weapons;
 public sealed class CoolingGasGrenade : CustomItem
 {
     protected override string PickupSchematicName => "Item_CoolingGasGrenade";
+    protected override bool UseSchematicPickupProxy => true;
     protected override bool ForcePickupUprightOnLanding => true;
     private const float FogDuration = 20f;
     private static readonly HashSet<Scp244Pickup> ActiveVases = new();

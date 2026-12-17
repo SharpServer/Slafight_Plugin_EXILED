@@ -141,7 +141,7 @@ public abstract class CustomItem
     /// true のとき、地面の Pickup 親を極小の Coin へ差し替えて元のアイテムモデルを隠します。
     /// 既定では <see cref="PickupSchematicName"/> が指定されていれば有効です。
     /// </summary>
-    protected virtual bool UseSchematicPickupProxy => !string.IsNullOrEmpty(PickupSchematicName);
+    protected virtual bool UseSchematicPickupProxy => false;
 
     /// <summary>
     /// true のとき、<see cref="UseSchematicPickupProxy"/> 利用時にスキマティックの寸法に合わせた

@@ -36,6 +36,7 @@ public sealed class DecontamGasGrenade : CustomItem
 
     public override string Name => "劣化除染ガスグレネード";
     protected override string PickupSchematicName => "Item_DecontamGasGrenade";
+    protected override bool UseSchematicPickupProxy => true;
     protected override bool ForcePickupUprightOnLanding => true;
     public override string Description =>
         "爆発の威力を抑えた劣化除染ガスを散布し、範囲内の SCP・D クラス・科学者を 5 秒間除染する（効き目は本来の 3 割）。\n" +

@@ -22,6 +22,7 @@ namespace Slafight_Plugin_EXILED.CustomItems.Weapons;
 public sealed class LavenderOilGrenade : CustomItem
 {
     protected override string PickupSchematicName => "Item_LavenderOil";
+    protected override bool UseSchematicPickupProxy => true;
     protected override bool ForcePickupUprightOnLanding => true;
     private ushort projectileSerial;
     public override string Name => "ラベンダーの精油";
