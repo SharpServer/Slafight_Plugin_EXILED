@@ -17,6 +17,7 @@ using PlayerRoles.PlayableScps.Scp096;
 using ProjectMER.Features.Objects;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Enums;
+using Slafight_Plugin_EXILED.CustomRoles.SCPs;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 
@@ -111,7 +112,11 @@ public sealed class ContainmentCase : CustomUsableItem
         }
         else if (player.Role is Scp173Role statue)
         {
-            if (statue.ObservingPlayers.Count(p => p.IsSafePlayer()) < RequiredObservers)
+            // 瞬きで目を閉じている人はバニラの観測者から外れるので、カスタム役職の側の人数で見る。
+            int observers = CustomRole.Of(player) is Scp173 { Gaze: { } gaze }
+                ? gaze.Count
+                : statue.ObservingPlayers.Count(p => p.IsSafePlayer());
+            if (observers < RequiredObservers)
             { reason = "SCP-173の収容には3人以上の視認が必要です。"; return false; }
         }
         else return false;

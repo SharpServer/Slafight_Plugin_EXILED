@@ -16,7 +16,7 @@ namespace Slafight_Plugin_EXILED.CustomRoles.Neutrals.Scientists;
 public sealed class ObjectObserver : CustomRole
 {
     public override string Name => "Object Observer";
-    public override string Description => "SCP-173 収容室の観察任務に当たっていた研究員。\n研究権限カードと S-NAV を携え、速やかに安全な脱出を目指せ。";
+    public override string Description => "SCP-173 収容室の観察任務に当たっていた研究員。見張りに慣れ、人より長く瞬きを我慢できる。\n研究権限カードと S-NAV を携え、速やかに安全な脱出を目指せ。";
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<ScientistTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.Scientist;

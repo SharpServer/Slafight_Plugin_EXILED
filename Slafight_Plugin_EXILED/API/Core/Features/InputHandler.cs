@@ -9,6 +9,7 @@ using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.API.Features.FilmmakerAnimations;
 using Slafight_Plugin_EXILED.CustomItems.Accesibilities.InventoryChat;
+using Slafight_Plugin_EXILED.CustomRoles.SCPs;
 using Slafight_Plugin_EXILED.Extensions;
 using Slafight_Plugin_EXILED.ProximityChat;
 using UserSettings.ServerSpecific;
@@ -146,6 +147,13 @@ public sealed class InputHandler : EventHandlerBase
         if (keybind.SettingId == ServerSpecifics.AbilityOptionNextKeybindSettingId)
         {
             SwitchOption(player, AbilityOptionDirection.Next);
+
+            return;
+        }
+
+        if (keybind.SettingId == ServerSpecifics.BlinkKeybindSettingId)
+        {
+            Scp173.Blink(player);
 
             return;
         }

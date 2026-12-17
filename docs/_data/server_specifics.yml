@@ -35,6 +35,18 @@
   summary: 選択中のアビリティを使用する。
   tags: [ability, control]
 
+- id: blink
+  name: 瞬き
+  input_type: Key
+  recommended: X
+  usage: キーを押す
+  summary: SCP-173を見ている間、自分のタイミングで瞬きして目の乾きを戻す。
+  notes:
+    - 目が乾き切ると勝手に瞬きする。閉じている一瞬はSCP-173を見ていない扱いになる。
+    - 2人で見るときは、ゲージが黄色くなる前に交互に瞬きすると、相方の瞬きにつられない。
+    - 3人以上で見ているときは自動で交代に瞬きするので、押さなくてもよい。
+  tags: [scp173, control]
+
 - id: item-mode-switch
   name: アイテムモード切り替え
   input_type: Key

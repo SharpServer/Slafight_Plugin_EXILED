@@ -54,6 +54,18 @@
     - 再使用までに時間がかかります。
   tags: [scp173, teleport]
 
+- id: light-flicker
+  name: 明滅
+  category: SCP系
+  summary: 自分のいる部屋の照明を3回瞬かせる。
+  users:
+    - SCP-173
+  notes:
+    - 暗い間、ライトも暗視も持たない人間はSCP-173を見ていない扱いになる。
+    - 移動すると、移動先の部屋が瞬く。停電中の部屋や照明の無い場所では使えない。
+    - クールダウンは60秒。
+  tags: [scp173, light]
+
 - id: filth-operation
   name: 汚物作戦
   category: SCP系

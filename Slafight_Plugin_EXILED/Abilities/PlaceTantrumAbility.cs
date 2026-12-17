@@ -1,6 +1,7 @@
 using System;
 using Exiled.API.Features;
 using Exiled.API.Features.Hazards;
+using Exiled.API.Features.Roles;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
@@ -15,6 +16,15 @@ public sealed class PlaceTantrumAbility : AbilityBase
     public override string Name => "汚物生成";
     public override string Description => "周囲 5m に 5 個の汚物を展開します。";
     public override float Cooldown => 80f;
+
+    protected override bool CanUse(out string failureReason)
+    {
+        if (!base.CanUse(out failureReason)) return false;
+        if (Player.Role is not Scp173Role { IsObserved: true }) return true;
+
+        failureReason = "見られている間は使えません。";
+        return false;
+    }
 
     protected override void OnUsed()
     {
