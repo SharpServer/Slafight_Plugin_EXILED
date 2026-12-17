@@ -6,6 +6,7 @@ using InventorySystem.Items;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.CustomItems.Utils;
+using Slafight_Plugin_EXILED.CustomItems.Weapons;
 using Slafight_Plugin_EXILED.CustomTeams;
 using UnityEngine;
 
@@ -33,7 +34,12 @@ public sealed class Janitor : CustomRole
 
     public override IReadOnlyList<Type> CustomItems =>
     [
-        typeof(Toolbox),
+        typeof(FakeGrenade),
+        typeof(FakeGrenade),
+        typeof(FakeGrenade),
+        typeof(FakeGrenade),
+        typeof(FakeGrenade),
+        typeof(FakeGrenade),
     ];
 
     internal static Vector3? Resolve173ConnectorPosition()
