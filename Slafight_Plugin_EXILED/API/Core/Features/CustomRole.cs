@@ -407,7 +407,7 @@ public abstract class CustomRole : IPlayerOwn
         bool hasCustomItems = Items.Count != 0 || CustomItems.Count != 0;
 
         WaveSpawnContext waveCtx = WaveSpawnContext.Current;
-        bool ridingVanillaIntro = useSpawnpoint && waveCtx?.CanUseIntro(BaseRole) == true;
+        bool ridingVanillaIntro = useSpawnpoint && waveCtx?.CanBoard == true;
 
         RoleSpawnFlags flags = RoleSpawnFlags.None;
 
@@ -421,8 +421,10 @@ public abstract class CustomRole : IPlayerOwn
             ? (explicitFlags & RoleSpawnFlags.ShowIntroScreen) != 0
             : ShowVanillaIntro;
 
+        bool positionedByVehicle = false;
+
         if (ridingVanillaIntro)
-            waveCtx.SetRole(player, BaseRole, flags | waveCtx.IntroScreenFlag);
+            positionedByVehicle = waveCtx.SetRole(player, BaseRole, flags | waveCtx.IntroScreenFlag);
         else
         {
             SpawnReason reason = Handlers.FirstRolesHandler.IsAssigningFirstRoles
@@ -449,7 +451,7 @@ public abstract class CustomRole : IPlayerOwn
         ActiveRoles[netId] = this;
         RegisterGlobalEvents();
 
-        Apply(assignInventory, retainedPosition, ridingVanillaIntro && waveCtx.UsesSequencePosition(player));
+        Apply(assignInventory, retainedPosition, positionedByVehicle);
 
         try
         {

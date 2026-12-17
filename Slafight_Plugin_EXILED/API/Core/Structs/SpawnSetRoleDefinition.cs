@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Exiled.API.Enums;
 using Exiled.API.Features;
 using PlayerRoles;
@@ -17,13 +18,16 @@ public readonly struct SpawnSetRoleDefinition
 
     private readonly Func<SpawnRoleContext, bool> condition;
 
+    private readonly bool withoutVehicle;
+
     private SpawnSetRoleDefinition(
         Func<Player, bool> spawn,
         int count,
         bool isForced,
         float weight,
         Func<SpawnRoleContext, bool> condition = null,
-        IReadOnlyList<SpawnSetRoleDefinition> poolEntries = null)
+        IReadOnlyList<SpawnSetRoleDefinition> poolEntries = null,
+        bool withoutVehicle = false)
     {
         this.spawn = spawn;
         this.condition = condition;
@@ -31,6 +35,7 @@ public readonly struct SpawnSetRoleDefinition
         IsForced = isForced;
         Weight = weight;
         PoolEntries = poolEntries;
+        this.withoutVehicle = withoutVehicle;
     }
 
     /// <summary>
@@ -68,7 +73,7 @@ public readonly struct SpawnSetRoleDefinition
             {
                 int previousLife = player.LifeIdentifier;
 
-                if (WaveSpawnContext.Current is { } context && context.CanUseIntro(role))
+                if (WaveSpawnContext.Current is { } context && context.CanBoard)
                 {
                     RoleSpawnFlags flags = RoleSpawnFlags.AssignInventory | RoleSpawnFlags.UseSpawnpoint |
                                            context.IntroScreenFlag;
@@ -144,8 +149,22 @@ public readonly struct SpawnSetRoleDefinition
             IsForced,
             Weight,
             previous is null ? predicate : context => previous(context) && predicate(context),
-            PoolEntries);
+            PoolEntries,
+            withoutVehicle);
     }
+
+    /// <summary>
+    /// この行だけ <see cref="SpawnSet.Vehicle"/> に乗せず、役職側のスポーン位置に出します。
+    /// グループ枠に付けると、中の候補すべてに効きます。
+    /// </summary>
+    public SpawnSetRoleDefinition WithoutVehicle() => new(
+        spawn,
+        Count,
+        IsForced,
+        Weight,
+        condition,
+        PoolEntries?.Select(entry => entry.WithoutVehicle()).ToArray(),
+        withoutVehicle: true);
 
     /// <summary>
     /// この実行で <paramref name="count"/> 人割り当てた後から抽選枠に入れます。
@@ -166,5 +185,12 @@ public readonly struct SpawnSetRoleDefinition
     /// <summary>
     /// 割り当てを実行します。
     /// </summary>
-    public bool SpawnFor(Player player) => spawn is not null && spawn(player);
+    public bool SpawnFor(Player player)
+    {
+        if (spawn is null)
+            return false;
+
+        using (WaveSpawnContext.Push(withoutVehicle ? null : WaveSpawnContext.Current))
+            return spawn(player);
+    }
 }

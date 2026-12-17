@@ -139,6 +139,8 @@ public abstract class SpawnSet
 
     /// <summary>
     /// 増援キューで使うバニラの入場演出を指定します。
+    /// <see cref="SpawnRoles"/> の役職は、土台役職や <see cref="CustomRole.SpawnPosition"/> に関わらず全員この車両で入場します。
+    /// 乗せたくない行には <see cref="SpawnSetRoleDefinition.WithoutVehicle"/> を付けてください。
     /// </summary>
     public virtual SpawnVehicle Vehicle => SpawnVehicle.None;
 
