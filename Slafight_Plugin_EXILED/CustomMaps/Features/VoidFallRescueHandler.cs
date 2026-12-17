@@ -115,7 +115,7 @@ public sealed class VoidFallRescueHandler : EventHandlerBase
 
         foreach (Player player in Player.List)
         {
-            if (player?.ReferenceHub is null || !player.IsAlive)
+            if (!player.HasInitializedRole() || !player.IsAlive)
                 continue;
 
             uint netId = player.GetNetId();
