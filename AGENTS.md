@@ -245,6 +245,17 @@ to object lifetime and authentication state.
 - Do not bulk rewrite or re-export all MapWorks data for a narrow source change.
   Inspect generated diffs and keep Unity source and exported data commits separate.
 
+## Custom elevators
+
+- Build elevators with `CustomElevator` (`API/Features/Elevators`), the MER markers
+  `ElevatorStop` / `ElevatorButton` / `ElevatorProp` / `ElevatorDecor`, or `slc lift`.
+  Usage and the underlying mechanism: [elevator guide](docs/internal/elevator-guide.md).
+- Never `NetworkServer.Spawn` a raw `ElevatorChamber` or `ElevatorDoor` prefab. The
+  chamber flies to a vanilla shaft and its panel disconnects whoever presses it; the
+  door inserts itself into a vanilla elevator's floor list.
+- Doors owned by `ElevatorDoorPool` must be returned, not destroyed, during a round, and
+  rail doors must keep `RailLock`. Both protect client-side floor indices and vanilla doors.
+
 ## Logs and diagnosis
 
 Local paths:

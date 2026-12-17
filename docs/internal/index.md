@@ -12,6 +12,10 @@ permalink: /internal/
 
 [14.2.7 の再ビルドと 15.0 への移行]({{ '/internal/scpsl-build-and-migration/' | relative_url }}) に、参照先の選び方、4 プラグインの隔離ビルド、ロード障害の確認と切り戻し手順をまとめています。
 
+## マップ制作
+
+- [エレベーター作成ガイド]({{ '/internal/elevator-guide/' | relative_url }}) — 本家のエレベーターを好きな場所で動かす API・MER マーカー・コマンド。
+
 ## GitHub Pages設定
 
 1. GitHubのリポジトリ設定を開く。

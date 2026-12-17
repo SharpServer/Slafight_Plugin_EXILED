@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Exiled.API.Enums;
 using Exiled.API.Features;
+using Interactables.Interobjects;
 using MapGeneration.Distributors;
 using MapGeneration.RoomConnectors;
 using Mirror;
@@ -42,10 +43,17 @@ public sealed class ExiledPrefab : ObjectPrefab, IObjectPrefabMarkerReceiver
         if (source == null)
             throw new InvalidOperationException($"Native prefab '{NativeType}' ('{expectedName}') is not registered in this server build.");
 
+        // 外扉は本家の階一覧に割り込み、本家のエレベーターがこの扉へ向かうようになってしまう。
+        if (source.GetComponent<ElevatorDoor>() != null)
+            throw new InvalidOperationException($"'{source.name}' は単独では置けません。ElevatorStop マーカーを使ってください。");
+
         // Same initialization as PrefabHelper.Spawn, with authored scale applied BEFORE Spawn.
         // Parenting a native object to a networked schematic sends incorrect local spawn TRS.
         instance = Object.Instantiate(source, Position, Rotation);
         instance.transform.localScale = Scale;
+        // 何もしないと本家のシャフトへ飛び、パネルを押した人は例外で切断される。
+        if (instance.TryGetComponent(out ElevatorChamber chamber))
+            CustomElevator.PrepareProp(chamber);
         if (instance.TryGetComponent(out SpawnableStructure structure))
             StructureTransformSync.Attach(structure);
         if (instance.TryGetComponent(out WallableSmallNodeRoomConnector connector))
@@ -106,7 +114,9 @@ public sealed class ExiledPrefab : ObjectPrefab, IObjectPrefabMarkerReceiver
         follower = null;
         if (instance != null)
         {
-            if (NetworkServer.active && instance.TryGetComponent(out NetworkIdentity identity) && identity.netId != 0)
+            if (instance.TryGetComponent(out ElevatorChamber chamber))
+                CustomElevator.DestroyProp(chamber);
+            else if (NetworkServer.active && instance.TryGetComponent(out NetworkIdentity identity) && identity.netId != 0)
                 NetworkServer.Destroy(instance);
             else Object.Destroy(instance);
         }
