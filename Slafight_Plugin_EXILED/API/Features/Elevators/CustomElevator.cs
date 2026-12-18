@@ -468,6 +468,9 @@ public sealed class CustomElevator
         chamber._lastSyncDestinationLevel = Current.Rail.Level;
         chamber.DestinationLevel = Current.Rail.Level;
         chamber.PreviousLevel = Current.Rail.Level;
+        // 初期階を直接設定すると本家の StartSequence を通らない。
+        // クライアントの SnapCabin と同じく、サーバーでも内扉を開けておく。
+        chamber.SetInnerDoor(isOpen: true);
 
         ByIdentity[chamber.netIdentity] = this;
         Cabins[chamber.netIdentity] = Current.Rail.ClientGroup;

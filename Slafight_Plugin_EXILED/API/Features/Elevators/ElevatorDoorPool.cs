@@ -129,7 +129,13 @@ internal static class ElevatorDoorPool
         ElevatorDoor.GetDoorsForGroup(ServerGroup).Add(door);
 
         if (rail)
+        {
             door.ActiveLocks = (ushort)RailLock;
+            // レールは経路計算専用。幅を 0 にしてもパネル等の Collider は残る。
+            // プールでは外扉とレールを別々に再利用するので、生成時に一度だけ切る。
+            foreach (Collider collider in door.GetComponentsInChildren<Collider>(true))
+                collider.enabled = false;
+        }
 
         BindPanels(door);
 
