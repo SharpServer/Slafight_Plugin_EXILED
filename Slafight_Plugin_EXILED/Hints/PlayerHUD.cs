@@ -307,7 +307,7 @@ public class PlayerHUD : EventHandlerBase
         string nextEventName = nextMode?.Name ?? NoGameModeText;
         string nextEventColor = nextMode is not null ? "#ffd966" : "#cccccc";
 
-        return $"プレイヤー: <color=#88ddff>{playerCount}</color>/{maxPlayers}  |  {countdownText}  |  次のイベント: <color={nextEventColor}>{nextEventName}</color>";
+        return $"プレイヤー: <color=#88ddff>{playerCount}</color>/{maxPlayers}  |  {countdownText}  |  次のイベント: <color={nextEventColor}>{nextEventName}</color>  |  ロビー会話 <color=#88ddff>.lobbychat</color> で切替";
     }
 
     private static void RemoveLegacyDisplayKitManagedHints(Player player, bool includeServerInfo)

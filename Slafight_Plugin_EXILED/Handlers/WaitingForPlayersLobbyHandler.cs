@@ -21,6 +21,7 @@ using Slafight_Plugin_EXILED.API.Structs;
 using Slafight_Plugin_EXILED.Animations.Lobby;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
+using VoiceChat;
 
 using PlayerHandlers = Exiled.Events.Handlers.Player;
 using ServerHandlers = Exiled.Events.Handlers.Server;
@@ -34,6 +35,8 @@ namespace Slafight_Plugin_EXILED.Handlers;
 /// </summary>
 public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
 {
+    private const string LobbyChatOwner = "Slafight.LobbyChat";
+    private static readonly HashSet<uint> LobbyChatDisabled = [];
     private const float WatcherGuardInterval = 0.5f;
 
     /// <summary>
@@ -153,7 +156,7 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
     /// </summary>
     internal static void ReleaseForRoundStart()
     {
-        lobbyActive = false;
+        StopLobbyChat();
         StopGuardLoop();
         KillPendingCoroutines();
         StopLobbyScenePlayer();
@@ -181,11 +184,59 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
         PendingRoundStartNetIds.Clear();
     }
 
+    private static void StopLobbyChat()
+    {
+        lobbyActive = false;
+        VoiceRoutingApi.Unregister(LobbyChatOwner);
+        LobbyChatDisabled.Clear();
+        IntercomApi.ReleaseAllOverrides(LobbyChatOwner);
+    }
+
+    internal static bool TrySetLobbyChat(Player player, bool? requested, out bool enabled)
+    {
+        enabled = false;
+        if (!lobbyActive || !Round.IsLobby || !IsInLobbyAnimation(player))
+            return false;
+
+        uint id = player.GetNetId();
+        enabled = requested ?? LobbyChatDisabled.Contains(id);
+        if (enabled)
+            LobbyChatDisabled.Remove(id);
+        else
+            LobbyChatDisabled.Add(id);
+
+        IntercomApi.SetOverride(player, enabled, LobbyChatOwner);
+        return true;
+    }
+
+    private static VoiceRouteDecision? RouteLobbyChat(VoiceRouteContext context)
+    {
+        if (!lobbyActive || !Round.IsLobby)
+            return null;
+
+        // OFF 時は近距離の通常音声も止める。自分への折り返しやミュートの迂回も防ぐ。
+        uint sender = context.Sender.GetNetId();
+        uint receiver = context.Receiver.GetNetId();
+        if (LobbyChatDisabled.Contains(sender) || LobbyChatDisabled.Contains(receiver))
+            return VoiceRouteDecision.Block();
+        if (!LobbyTutorialNetIds.Contains(sender))
+            return null;
+        if (sender == receiver || !LobbyTutorialNetIds.Contains(receiver) || !NetGuards.IsReadyClient(context.Receiver) ||
+            context.Sender.IsMuted || context.Sender.IsIntercomMuted)
+            return VoiceRouteDecision.Block();
+
+        // 通常はゲーム側の Intercom に任せる。放送室の初期化前だけ同じチャンネルに直接送る。
+        return context.NativeChannel == VoiceChatChannel.Intercom
+            ? null
+            : VoiceRouteDecision.Direct(VoiceChatChannel.Intercom);
+    }
+
     private static void OnWaitingForPlayers()
     {
         CleanupAll();
         scenePreflightWarned = false;
         lobbyActive = true;
+        VoiceRoutingApi.Register(new VoiceRouteRule(LobbyChatOwner, RouteLobbyChat, priority: 200));
 
         HideStartRoundBannerGlobally();
         guardCoroutine = Timing.RunCoroutine(GuardLobbyWatchersLoop());
@@ -235,6 +286,8 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
             return;
 
         uint netId = ev.Player.GetNetId();
+        LobbyChatDisabled.Remove(netId);
+        if (lobbyActive) IntercomApi.ReleaseOverride(ev.Player, LobbyChatOwner);
         activeLobbyScenePlayer?.RemoveViewer(ev.Player);
         LobbyTutorialNetIds.Remove(netId);
         PendingRoundStartNetIds.Remove(netId);
@@ -313,6 +366,9 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
 
         if (player.Role is FpcRole { IsInvisible: false })
             PlayerVisibilitySyncProvider.SetInvisible(player, true);
+
+        if (!LobbyChatDisabled.Contains(player.GetNetId()) && !IntercomApi.HasOverride(player, LobbyChatOwner))
+            IntercomApi.GrantOverride(player, LobbyChatOwner);
 
         StripNonLobbyHints(player);
     }
@@ -552,7 +608,7 @@ public sealed class WaitingForPlayersLobbyHandler : EventHandlerBase
 
     private static void CleanupAll()
     {
-        lobbyActive = false;
+        StopLobbyChat();
         StopGuardLoop();
         KillPendingCoroutines();
         StopLobbyScenePlayer();
