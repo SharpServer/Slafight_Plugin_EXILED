@@ -9,6 +9,7 @@ using Interactables;
 using Interactables.Verification;
 using LabApi.Events.Arguments.ServerEvents;
 using MEC;
+using PlayerRoles.Voice.LandlinePhones;
 using ProjectMER.Features.Objects;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
@@ -62,14 +63,14 @@ public sealed class InteractableHints : EventHandlerBase
                         continue;
                     }
 
-                    var toy = FindLookTarget(player);
-                    if (toy == null)
+                    var label = FindLookTargetLabel(player);
+                    if (label == null)
                     {
                         RemoveHint(player);
                         continue;
                     }
 
-                    ShowHint(player, GetDisplayName(toy));
+                    ShowHint(player, label);
                 }
             }
 
@@ -77,7 +78,7 @@ public sealed class InteractableHints : EventHandlerBase
         }
     }
 
-    private InvisibleInteractableToy? FindLookTarget(Player player)
+    private string? FindLookTargetLabel(Player player)
     {
         var camera = player.CameraTransform;
         if (camera == null)
@@ -101,6 +102,7 @@ public sealed class InteractableHints : EventHandlerBase
         }
 
         InvisibleInteractableToy? target = null;
+        LandlinePhone? phone = null;
         float nearestDistance = float.PositiveInfinity;
         float obstructionDistance = float.PositiveInfinity;
         for (int i = 0; i < count; i++)
@@ -114,9 +116,25 @@ public sealed class InteractableHints : EventHandlerBase
             {
                 if (hit.distance < nearestDistance)
                 {
+                    if (toy.TryGetComponent<ProximityChat.LandlineTarget>(out var proxy))
+                    {
+                        if (!ProximityChat.Handler.CanPlayerUseProximityChat(player) || proxy.Collider == null)
+                            continue;
+
+                        phone = proxy.Collider.Target as LandlinePhone;
+                    }
+                    else
+                        phone = null;
                     target = toy;
                     nearestDistance = hit.distance;
                 }
+            }
+            else if (hit.distance < nearestDistance && hit.distance < interactDistance &&
+                     collider.GetComponentInParent<InteractableCollider>()?.Target is LandlinePhone landline)
+            {
+                target = null;
+                phone = landline;
+                nearestDistance = hit.distance;
             }
             else if (!collider.isTrigger && hit.distance < obstructionDistance)
             {
@@ -124,16 +142,33 @@ public sealed class InteractableHints : EventHandlerBase
             }
         }
 
-        if (target == null || !target.isServer || target.IsLocked || nearestDistance > obstructionDistance ||
+        if (nearestDistance > obstructionDistance)
+            return null;
+
+        // 電話本体と補助の Interactable で同じ操作を案内する。
+        if (phone != null && ProximityChat.Handler.CanPlayerUseProximityChat(player))
+        {
+            return phone.CurState switch
+            {
+                LandlinePhone.PhoneState.Idle => LandlinePhone.InCallInstances.Count == 0
+                    ? "施設内電話で発信" : "通話に参加",
+                LandlinePhone.PhoneState.Ringing => "施設内電話に応答",
+                LandlinePhone.PhoneState.InCall when LandlineCallManager.ServerGetPhoneUsers(phone) <= 1
+                    => "通話を切断",
+                _ => null,
+            };
+        }
+
+        if (target == null || !target.isServer || target.IsLocked ||
             (ObjectPrefabInteractionRouter.TryRouteToy(target, out var handle) && !handle.Enabled))
             return null;
 
         if (target.InteractionDuration <= 0f)
-            return nearestDistance < interactDistance ? target : null;
+            return nearestDistance < interactDistance ? GetDisplayName(target) : null;
 
         return search != null && nearestDistance <= searchDistance &&
             (target.transform.position - hub.transform.position).sqrMagnitude <= search.ServerMaxRayDistanceSqr
-            ? target : null;
+            ? GetDisplayName(target) : null;
     }
 
     private static string GetDisplayName(InvisibleInteractableToy toy) =>

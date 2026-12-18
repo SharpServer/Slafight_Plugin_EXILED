@@ -191,9 +191,11 @@ public static class Handler
     private static VoiceRouteDecision? EvaluateProximityRoute(VoiceRouteContext context)
     {
         var profile = GetProximityVoiceProfile(context.Sender, context.SourceChannel);
-        if (profile == null || !IsValid(context.Receiver) ||
-            !CanReceiveProximity(context.Sender, context.Receiver, profile.Value.MaxDistance))
+        if (profile == null || !IsValid(context.Receiver))
             return null;
+
+        if (!CanReceiveProximity(context.Sender, context.Receiver, profile.Value.MaxDistance))
+            return LandlineSupport.Route(context);
 
         return VoiceRouteDecision.Spatial(
             PlayerSpeakerManager.PurposeProximity,
