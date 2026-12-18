@@ -29,6 +29,11 @@ public sealed class FlashBangE : CustomItem
     // master では拾得・投棄時にグレネード上限を ±1 していた。現行はカテゴリ上限の対象外にする。
     public override bool IgnoreCategoryLimits => true;
 
+    protected override string PickupSchematicName => "E11_FLASH_E";
+    protected override bool UseSchematicPickupProxy => true;
+    protected override bool UseSchematicPickupInteractable => true;
+    protected override bool ForcePickupUprightOnLanding => true;
+    protected override Vector3 PickupSchematicOffset => Vector3.up * 0.084f;
     protected override bool PickupLightEnabled => true;
     protected override Color PickupLightColor => Color.green;
 

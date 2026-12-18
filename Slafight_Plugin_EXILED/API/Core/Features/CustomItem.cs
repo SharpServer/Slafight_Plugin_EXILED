@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using AdminToys;
+using Effects.Outlines;
 using InventorySystem;
 using InventorySystem.Configs;
 using InventorySystem.Items;
@@ -46,6 +47,8 @@ public abstract class CustomItem
     private static bool globalEventsRegistered;
 
     private LightSourceToy? pickupLight;
+    private ItemPickupBase? outlineTarget;
+    private OutlineEffect? pickupOutline;
 
     private SchematicObject? pickupSchematic;
 
@@ -865,18 +868,31 @@ public abstract class CustomItem
         // LabAPI 2.0 の Create は親付きでも座標をワールドとして扱うので、親からのローカル座標を入れ直す。
         light.Transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
 
-        light.Color = PickupLightColor;
+        Color color = PickupLightColor;
+        light.Color = color;
         light.Intensity = PickupLightIntensity;
         light.Range = PickupLightRange;
         light.ShadowType = PickupLightShadowType;
         light.Spawn();
 
         pickupLight = light;
+
+        var outline = new OutlineEffect(100, color, 3f, 0f, false, false, null);
+        if (pickup.Base.TryAddOutlineEffect(outline))
+        {
+            outlineTarget = pickup.Base;
+            pickupOutline = outline;
+        }
     }
 
     /// <summary>ピックアップライトを片付けます。二重に呼んでも安全です。</summary>
     private void DetachPickupLight()
     {
+        if (outlineTarget != null && pickupOutline is not null)
+            outlineTarget.TryRemoveOutlineEffect(pickupOutline);
+        outlineTarget = null;
+        pickupOutline = null;
+
         if (pickupLight is null) return;
 
         // ピックアップごと消えたときは子のライトも一緒に消えている。

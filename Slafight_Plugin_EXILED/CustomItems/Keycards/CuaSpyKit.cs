@@ -275,6 +275,8 @@ public sealed class CuaSpyKit : CustomKeycard
             CustomInfoDisplay.Apply(player, restoredInfo, role?.CustomInfoOptions);
             player.ShowHint($"<size=24>{spyInfo.RoleName}しました</size>", HintDuration);
         }
+
+        ForceSystem.ForceDisguiseTracker.OnDisguiseChanged(player.ReferenceHub);
     }
 
     private void ShowMenuHint(Player player)

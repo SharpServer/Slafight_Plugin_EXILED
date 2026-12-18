@@ -83,8 +83,7 @@ public sealed class ForceManager : EventHandlerBase
     {
         if (ev is null || !ev.IsAllowed || ev.Player is not { } player) return;
 
-        if (ev.NewRole != RoleTypeId.Scp953)
-            ForceDisguiseTracker.Remove(player, clearNameplate: true);
+        ForceDisguiseTracker.Remove(player, clearNameplate: true);
     }
 
     private static void OnDied(ExiledDiedEventArgs ev)

@@ -10,6 +10,7 @@ public class NtfPrivate : CustomRole
 {
     public override string Name => "Nine-tailed Fox Private";
 
+    public override string Description => "先導兵に追従して側面を守れ。";
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<FoundationTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.NtfPrivate;

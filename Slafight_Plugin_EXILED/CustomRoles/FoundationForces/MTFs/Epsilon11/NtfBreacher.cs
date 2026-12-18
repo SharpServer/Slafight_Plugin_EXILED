@@ -1,8 +1,9 @@
-using System;
 using System.Collections.Generic;
+using System;
 using InventorySystem.Items;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.CustomItems.Epsilon11;
 using Slafight_Plugin_EXILED.CustomItems.Utils;
 using Slafight_Plugin_EXILED.CustomTeams;
 
@@ -14,9 +15,7 @@ namespace Slafight_Plugin_EXILED.CustomRoles.FoundationForces.MTFs.Epsilon11;
 public sealed class NtfBreacher : CustomRole
 {
     public override string Name => "Nine-tailed Fox Breacher";
-    public override string Description =>
-        "近距離制圧と進路啓開を担う E-11 突入二等兵。\n" +
-        "工具箱とショットガン・閃光弾で封鎖ドアや籠城拠点を突破せよ。";
+    public override string Description => "BREACHで通常扉を破壊し、工具箱とショットガンで突破口を開け。";
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<FoundationTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.NtfPrivate;
@@ -36,6 +35,7 @@ public sealed class NtfBreacher : CustomRole
     public override IReadOnlyList<Type> CustomItems =>
     [
         typeof(Toolbox),
+        typeof(Breach),
     ];
 
     public override IReadOnlyDictionary<ItemType, ushort> Ammo => new Dictionary<ItemType, ushort>

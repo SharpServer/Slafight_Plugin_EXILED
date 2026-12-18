@@ -15,6 +15,7 @@ public class NtfGeneral : CustomRole
 {
     public override string Name => "Nine-tailed Fox General";
 
+    public override string Description => "FRMG-Xで火力を集中し、血清C・Dを状況に応じて使い分けよ。";
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<FoundationTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.NtfCaptain;

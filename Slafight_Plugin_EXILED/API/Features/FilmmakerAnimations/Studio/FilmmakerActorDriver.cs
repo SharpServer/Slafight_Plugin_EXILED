@@ -530,6 +530,13 @@ internal sealed class FilmmakerActorDriver
                 Npc.ClearInventory();
 
             Npc.Role.Set(role, SpawnReason.ForceClass, RoleSpawnFlags.None);
+
+            // ApplyDisguise は次の Update まで予約だけ。初回の役職同期はそれより先に
+            // CurrentDisguise.Index を送るため、役者だけ本体の既定姿で初期化する。
+            if (Hub.roleManager.CurrentRole is Scp953Role fox &&
+                fox.SubroutineModule.TryGetSubroutine(out Scp953DisguiseController disguise) &&
+                disguise.CurrentDisguise == null && Scp953DisguiseRegistry.RevealForm != null)
+                disguise.CurrentDisguise = Scp953DisguiseRegistry.RevealForm;
         }
 
         castItems = cue?.Items ?? (index < 0 ? track.Items : []) ?? [];

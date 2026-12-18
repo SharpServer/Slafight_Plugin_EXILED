@@ -122,7 +122,7 @@ public static class CustomInfoDisplay
         string roleReplacement = ProcessText(
             CustomSeason.Current.LocalizeScpText(ResolveRoleName(player, customInfo, options)));
         string customName = ProcessCustomNameText(GetCustomName(player));
-        string unitName = ProcessText(Scp953DisguiseHelper.GetApparentUnitName(player));
+        string unitName = ProcessText(DisguiseAppearance.GetApparentUnitName(player));
         string extraInfo = ProcessText(ResolveExtraInfo(player));
         bool hasForceLine = !string.IsNullOrWhiteSpace(extraInfo) &&
                             options.Order.Contains(CustomInfoDisplayOptions.ExtraInfoToken);
@@ -173,7 +173,7 @@ public static class CustomInfoDisplay
         player.InfoArea |= PlayerInfoArea.Nickname;
         player.InfoArea |= PlayerInfoArea.Badge;
         player.InfoArea |= PlayerInfoArea.CustomInfo;
-        if (string.IsNullOrWhiteSpace(Scp953DisguiseHelper.GetApparentUnitName(player)))
+        if (string.IsNullOrWhiteSpace(DisguiseAppearance.GetApparentUnitName(player)))
             player.InfoArea &= ~PlayerInfoArea.UnitName;
         else
             player.InfoArea |= PlayerInfoArea.UnitName;
@@ -199,18 +199,18 @@ public static class CustomInfoDisplay
     }
 
     private static string GetCustomName(Player player)
-        => Scp953DisguiseHelper.GetApparentCustomName(player);
+        => DisguiseAppearance.GetApparentCustomName(player);
 
     private static string GetRoleName(Player player)
-        => Scp953DisguiseHelper.GetApparentRoleName(player);
+        => DisguiseAppearance.GetApparentRoleName(player);
 
     /// <summary>
-    /// 名札の役職行を決めます。変装中の SCP-953 だけは、役職が固定で持つ <c>CustomInfo</c> ではなく
+    /// 名札の役職行を決めます。変装中は、役職が固定で持つ <c>CustomInfo</c> ではなく
     /// 現在の変装先を名乗ります。ここで変装を優先しないと、変装しても名札に SCP-953 が残って正体が漏れます。
     /// </summary>
     private static string ResolveRoleName(Player player, string? customInfo, CustomInfoDisplayOptions options)
     {
-        if (Scp953DisguiseHelper.TryGetDisguise(player, out _))
+        if (DisguiseAppearance.TryGetDisguise(player, out _))
             return GetRoleName(player);
 
         return options.RoleNameOverride ?? customInfo ?? GetRoleName(player);

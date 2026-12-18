@@ -7,6 +7,9 @@ namespace Slafight_Plugin_EXILED.CustomItems.Keycards;
 
 public class SecurityTeamKeycard : CustomKeycard
 {
+    protected override bool PickupLightEnabled => true;
+    protected override Color PickupLightColor => Color.white;
+
     public override string Name => "保安部隊キーカード";
     public override string Description => "緊急時に派遣されてくる保安部隊に渡されるキーカード。";
     protected override string ItemName => "保安部隊キーカード";

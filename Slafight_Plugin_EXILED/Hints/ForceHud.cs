@@ -68,6 +68,19 @@ public static class ForceHud
         return rows;
     }
 
+    // 観戦者には名札相当の情報だけを出し、実所属の指揮官や貢献度を漏らさない。
+    internal static IReadOnlyList<string> DisguisedRows(Player target)
+    {
+        if (!ForceDisguiseTracker.IsForceDisguised(target, out var kind, out var force))
+            return [];
+
+        if (force is null)
+            return [Header(null), ForceDisguiseTracker.AloneNameFor(kind)];
+
+        return [Header(force), $"<color={SelfColor}>{force.Name}</color> {force.MemberName} " +
+            $"{ForceDisguiseTracker.DisplayAliveCount(force)}名"];
+    }
+
     /// <summary>
     /// 見出しです。常に出して「部隊システムが動いている」ことを示します。
     /// </summary>

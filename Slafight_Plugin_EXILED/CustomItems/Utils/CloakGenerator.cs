@@ -5,6 +5,7 @@ using InventorySystem.Items;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.Extensions;
+using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.CustomItems.Utils;
 
@@ -13,6 +14,9 @@ namespace Slafight_Plugin_EXILED.CustomItems.Utils;
 /// </summary>
 public sealed class CloakGenerator : CustomUsableItem
 {
+    protected override bool PickupLightEnabled => true;
+    protected override Color PickupLightColor => Color.cyan;
+
     public override string Name => "光学迷彩ジェネレーター";
     public override string Description => "使用すると自分の透明化状態（ON / OFF）を切り替えます。";
     public override ItemType BaseType => ItemType.SCP268;

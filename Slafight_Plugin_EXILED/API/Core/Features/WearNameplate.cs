@@ -61,7 +61,7 @@ internal sealed class WearNameplate
     {
         if (!ready || !IsAlive) return;
 
-        RoleTypeId apparentRole = Scp953DisguiseHelper.GetApparentRole(owner);
+        RoleTypeId apparentRole = DisguiseAppearance.GetApparentRole(owner);
         if (apparentRole != RoleTypeId.None && npc.Role.Type != apparentRole)
             npc.Role.Set(apparentRole, SpawnReason.ForceClass, RoleSpawnFlags.None);
 
@@ -130,7 +130,7 @@ internal sealed class WearNameplate
 
     private void CopyInfo()
     {
-        npc.CustomName = Scp953DisguiseHelper.GetApparentCustomName(owner);
+        npc.CustomName = DisguiseAppearance.GetApparentCustomName(owner);
 
         string badge = BuildBadgeLine(owner);
         string info = badge + owner.CustomInfo;
