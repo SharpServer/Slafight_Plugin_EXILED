@@ -36,18 +36,6 @@
     - ほかのSCPが残っているときと、SCP-049-2やZombifiedが切断したときは補充されない。
   tags: [scp, disconnect]
 
-- id: scp173-gaze
-  name: SCP-173と目の乾き
-  category: ラウンドと施設
-  version: v2.0 新規
-  source: CustomRoles/SCPs/Scp173Gaze.cs
-  summary: SCP-173を見ている間は目が乾いていく。乾き切ると勝手に瞬きし、見ている全員が目を閉じた一瞬だけSCP-173が動ける。
-  details:
-    - 乾き切るまでの時間は、1人なら約3秒、2人なら約5秒。Object Observerは1.5倍長く耐えられる。
-    - 3人以上なら自動で交代に瞬きするので、SCP-173は動けなくなる。
-    - 目をそらすと1.5秒で元に戻る。SCP-173が高速移動している間は、2倍の速さで乾く。
-  tags: [scp173, blink]
-
 - id: decontamination-time
   name: 下層の除染時間
   category: ラウンドと施設

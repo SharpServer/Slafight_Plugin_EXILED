@@ -15,7 +15,7 @@ description: シャープ鯖で追加された役職、アイテム、マップ�
 
 <aside class="notice">
   <strong>はじめに</strong>
-  <span>参加したら、ゲームの設定の Server Specific にあるキーを割り当ててください。<a href="{{ '/server-specifics/' | relative_url }}">キー設定</a>のうち、瞬き（<kbd>X</kbd>）、アビリティ使用（左 <kbd>Alt</kbd>）、定型文（<kbd>Y</kbd>）は特によく使います。</span>
+  <span>参加したら、ゲームの設定の Server Specific にあるキーを割り当ててください。<a href="{{ '/server-specifics/' | relative_url }}">キー設定</a>のうち、アビリティ使用（左 <kbd>Alt</kbd>）、定型文（<kbd>Y</kbd>）は特によく使います。</span>
 </aside>
 
 <section class="index-section">

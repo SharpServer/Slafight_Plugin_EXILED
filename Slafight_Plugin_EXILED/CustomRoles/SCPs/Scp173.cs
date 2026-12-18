@@ -2,10 +2,7 @@ using System.Collections.Generic;
 using CustomPlayerEffects;
 using Exiled.API.Enums;
 using Exiled.API.Features;
-using Exiled.Events.EventArgs.Player;
 using Exiled.Events.EventArgs.Scp173;
-using LabApi.Events.Arguments.Scp173Events;
-using LabApi.Events.Handlers;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.Abilities;
 using Slafight_Plugin_EXILED.API.Core.Features;
@@ -13,26 +10,21 @@ using Slafight_Plugin_EXILED.API.Core.Structs;
 using Slafight_Plugin_EXILED.CustomTeams;
 using UnityEngine;
 
-using PlayerHandlers = Exiled.Events.Handlers.Player;
 using Scp173Handlers = Exiled.Events.Handlers.Scp173;
 using ServerHandlers = Exiled.Events.Handlers.Server;
 
 namespace Slafight_Plugin_EXILED.CustomRoles.SCPs;
 
 /// <summary>
-/// LCZ の SCP-173 収容室から開始する SCP-173 です。見ている人間の瞬きの隙に動き、3 人以上には抑え込まれます。
+/// LCZ の SCP-173 収容室から開始し、汚物展開能力と多人数視線制限を持つ SCP-173 です。
 /// </summary>
-/// <remarks>視線と瞬きの扱いは <see cref="Scp173Gaze"/> が持ちます。</remarks>
 public class Scp173 : CustomRole
 {
     private static readonly Vector3 Lcz173LocalSpawn = new(19.128f, 12.809f, 11.438f);
-    private const float GazeTickInterval = 0.05f;
-
-    /// <summary>抑え込まれている間に受けるダメージの倍率です。撃ち倒すより、収容ケースで仕留める方が早くなります。</summary>
-    private const float HeldDamageMultiplier = 0.5f;
+    private const int BlinkBlockTargetCount = 3;
 
     public override string Name => "SCP-173";
-    public override string Description => "瞬きした相手に近づき、首をへし折る彫刻。\n開始 60 秒間は強い減速を受け、3 人以上に見られると交代で瞬きされて抑え込まれる。";
+    public override string Description => "瞬きした相手に近づき、首をへし折る彫刻。\n開始 60 秒間は強い減速を受け、3 人以上に見られているとブリンクできない。";
     public override string Objective => "人間の脅威を容赦なく排除せよ。";
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<ScpTeam>();
@@ -42,22 +34,6 @@ public class Scp173 : CustomRole
     public override float? MaxHumeShield => 1500f;
     public override Vector3? SpawnPosition => ResolveLcz173SpawnPosition();
     public override IReadOnlyList<RoleEffect> Effects => [RoleEffect.Of<Slowness>(95, 60f)];
-    public override string Status => Gaze switch
-    {
-        { IsHeld: true } => $"<color=#ff6666>{Gaze.Count} 人に抑え込まれている</color>",
-        { Count: > 0 } => $"{Gaze.Count} 人に見られている",
-        _ => base.Status,
-    };
-
-    /// <summary>この SCP-173 を見ている人たちの目の状態です。</summary>
-    public Scp173Gaze Gaze { get; private set; }
-
-    /// <summary>本人の操作で瞬きさせます。SCP-173 を見ていなければ何も起きません。</summary>
-    public static void Blink(Player player)
-    {
-        foreach (Scp173 statue in AllOf<Scp173>())
-            statue.Gaze?.Blink(player);
-    }
 
     /// <summary>
     /// 下層 SCP-173 収容室の基準スポーン座標を返します。部屋が見つからない場合は null。
@@ -67,21 +43,14 @@ public class Scp173 : CustomRole
 
     protected override void RegisterEvents()
     {
-        Gaze = new Scp173Gaze(Player);
-        Scp173Handlers.AddingObserver += OnAddingObserver;
-        Scp173Events.Teleported += OnTeleported;
-        PlayerHandlers.Hurting += OnHurting;
-        PlayerHandlers.Died += OnDied;
+        Scp173Handlers.Blinking += OnBlinking;
 
         base.RegisterEvents();
     }
 
     protected override void UnregisterEvents()
     {
-        Scp173Handlers.AddingObserver -= OnAddingObserver;
-        Scp173Events.Teleported -= OnTeleported;
-        PlayerHandlers.Hurting -= OnHurting;
-        PlayerHandlers.Died -= OnDied;
+        Scp173Handlers.Blinking -= OnBlinking;
 
         base.UnregisterEvents();
     }
@@ -91,38 +60,20 @@ public class Scp173 : CustomRole
         AbilityBase.Give<PlaceTantrumAbility>(Player);
         AbilityBase.Give<LightFlickerAbility>(Player);
         AbilityBase.Give<TeleportRandomAbility>(Player);
-        Scope.RunLoop(GazeTickInterval, _ => Gaze.Tick());
     }
 
-    protected override void OnRemoved()
-    {
-        Gaze?.Dispose();
-        AbilityBase.Revoke<TeleportRandomAbility>(Player);
-    }
+    protected override void OnRemoved() => AbilityBase.Revoke<TeleportRandomAbility>(Player);
 
-    private void OnAddingObserver(AddingObserverEventArgs ev)
+    private void OnBlinking(BlinkingEventArgs ev)
     {
-        if (IsMine(ev.Player) && ev.Observer is not null && Gaze.HasClosedEyes(ev.Observer))
+        if (!IsMine(ev.Player))
+            return;
+
+        if (ev.Targets.Count >= BlinkBlockTargetCount)
+        {
             ev.IsAllowed = false;
-    }
-
-    private void OnTeleported(Scp173TeleportedEventArgs ev)
-    {
-        if (IsMine(ev.Player?.ReferenceHub))
-            Gaze.OnTeleported();
-    }
-
-    private void OnHurting(HurtingEventArgs ev)
-    {
-        // 即死扱いのダメージは負の値で届く。
-        if (ev.IsAllowed && ev.Amount > 0f && IsMine(ev.Player) && Gaze.IsHeld)
-            ev.Amount *= HeldDamageMultiplier;
-    }
-
-    private void OnDied(DiedEventArgs ev)
-    {
-        if (IsMine(ev.Attacker) && !IsMine(ev.Player))
-            Gaze.OnKilled();
+            ShowStatus("<color=#ff6666>3人以上に見られているためブリンク不可</color>", 2.5f);
+        }
     }
 }
 

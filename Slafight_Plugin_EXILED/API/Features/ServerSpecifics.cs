@@ -30,7 +30,6 @@ public static class ServerSpecifics
     public const int SecretPasscodeSettingId = 18;
     private const int LegacyDebugModeSettingId = 19; // 旧設定の削除専用。
     private const int KeybindGroupSettingId = 21;
-    public const int BlinkKeybindSettingId = 22;
 
     public const float DefaultDocumentHintDuration = 10f;
     public const float MinDocumentHintDuration = 1f;
@@ -140,14 +139,6 @@ public static class ServerSpecifics
             true,
             false,
             hint: "銃器や近接武器を所持しているときに自分に向けて攻撃します。Kを推奨します。"),
-
-        new SSKeybindSetting(
-            BlinkKeybindSettingId,
-            "瞬き",
-            KeyCode.X,
-            true,
-            false,
-            hint: "SCP-173を見ている間、自分のタイミングで瞬きして目の乾きを戻します。2人で見るときは交互に使うと止め続けられます。Xを推奨します。"),
     ];
 
     public static bool IsManagedSettingId(int settingId) =>
@@ -155,7 +146,7 @@ public static class ServerSpecifics
             AccessibilityModeSettingId or SecretPasscodeSettingId or LegacyDebugModeSettingId or KeybindGroupSettingId or
             ProximityChatKeybindSettingId or CannedChatKeybindSettingId or AbilityUseKeybindSettingId or
             AbilitySwitchKeybindSettingId or AbilityOptionPreviousKeybindSettingId or AbilityOptionNextKeybindSettingId or
-            ItemModeSwitchKeybindSettingId or SuicideButtonKeybindSettingId or BlinkKeybindSettingId;
+            ItemModeSwitchKeybindSettingId or SuicideButtonKeybindSettingId;
 
     public static void Send(Player player)
     {

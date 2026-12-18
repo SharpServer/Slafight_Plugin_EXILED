@@ -9,7 +9,7 @@ catalog:
   data: server_specifics
   group: input_type
   badge: version
-  placeholder: 例 瞬き, 近接, アビリティ
+  placeholder: 例 アビリティ, 近接, 定型文
   fields:
     - { key: recommended, label: おすすめ }
     - { key: default, label: 初期値 }

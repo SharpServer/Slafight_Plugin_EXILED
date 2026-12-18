@@ -22,18 +22,6 @@
     - アビリティオプションのキーで選び、アビリティ使用のキーで決定、アビリティ切り替えのキーで戻る操作もできる。
   tags: [chat, communication]
 
-- id: blink
-  name: 瞬き
-  version: v2.0 新規
-  input_type: キー
-  recommended: X
-  summary: SCP-173を見ている間に、自分のタイミングで瞬きして目の乾きを戻す。
-  notes:
-    - 目が乾き切ると勝手に瞬きする。目を閉じている一瞬は、SCP-173を見ていない扱いになる。
-    - 2人で見るときは、ゲージが黄色くなる前に交互に瞬きすると、相方の瞬きにつられない。
-    - 3人以上なら自動で交代するので、押さなくてもよい。
-  tags: [scp173, control]
-
 - id: ability-use
   name: アビリティ使用
   input_type: キー
