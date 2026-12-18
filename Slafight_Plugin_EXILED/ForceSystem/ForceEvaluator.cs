@@ -28,7 +28,7 @@ public static class ForceEvaluator
     private const float MergeDistance = 20f;
 
     /// <summary>吸収に必要な同行時間 (秒)。</summary>
-    internal const float MergeSeconds = 60f;
+    internal const float MergeSeconds = 30f;
 
     /// <summary>SubLead に昇進するのに必要な貢献度の内訳。</summary>
     private const float SubLeadShare = 0.70f;
