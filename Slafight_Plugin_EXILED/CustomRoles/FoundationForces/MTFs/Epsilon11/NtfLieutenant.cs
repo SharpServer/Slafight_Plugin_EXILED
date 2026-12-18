@@ -1,8 +1,9 @@
-using InventorySystem.Items;
-using System;
 using System.Collections.Generic;
+using System;
+using InventorySystem.Items;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.CustomItems.Epsilon11;
 using Slafight_Plugin_EXILED.CustomItems.Weapons;
 using Slafight_Plugin_EXILED.CustomTeams;
 
@@ -12,6 +13,7 @@ public class NtfLieutenant : CustomRole
 {
     public override string Name => "Nine-tailed Fox Lieutenant";
 
+    public override string Description => "LOCKDOWNで部屋を封鎖し、拘束ライフルで敵を捕らえよ。";
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<FoundationTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.NtfSergeant;
@@ -28,7 +30,8 @@ public class NtfLieutenant : CustomRole
     ];
     public override IReadOnlyList<Type> CustomItems =>
     [
-        typeof(GunDisarmerRifle)
+        typeof(GunDisarmerRifle),
+        typeof(Lockdown)
     ];
     public override IReadOnlyDictionary<ItemType, ushort> Ammo =>
         new Dictionary<ItemType, ushort>

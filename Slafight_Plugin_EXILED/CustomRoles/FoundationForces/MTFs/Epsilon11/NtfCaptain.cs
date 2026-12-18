@@ -1,10 +1,11 @@
-using InventorySystem.Items;
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
+using InventorySystem.Items;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Extensions;
 using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.CustomItems.Epsilon11;
 using Slafight_Plugin_EXILED.CustomItems.Utils;
 using Slafight_Plugin_EXILED.CustomTeams;
 
@@ -14,6 +15,7 @@ public class NtfCaptain : CustomRole
 {
     public override string Name => "Nine-tailed Fox Captain";
 
+    public override string Description => "FOXHOUNDで目標地点を指示し、MCB3で経路を確保せよ。";
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<FoundationTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.NtfCaptain;
@@ -29,7 +31,9 @@ public class NtfCaptain : CustomRole
     ];
     public override IReadOnlyList<Type> CustomItems =>
     [
-        typeof(MediHolder)
+        typeof(MediHolder),
+        typeof(MCB3),
+        typeof(Foxhound)
     ];
     public override IReadOnlyDictionary<ItemType, ushort> Ammo =>
         new Dictionary<ItemType, ushort>

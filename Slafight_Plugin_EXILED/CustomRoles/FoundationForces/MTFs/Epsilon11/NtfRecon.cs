@@ -1,8 +1,9 @@
-using System;
 using System.Collections.Generic;
+using System;
 using InventorySystem.Items;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.CustomItems.Epsilon11;
 using Slafight_Plugin_EXILED.CustomItems.Utils;
 using Slafight_Plugin_EXILED.CustomItems.Weapons;
 using Slafight_Plugin_EXILED.CustomTeams;
@@ -15,9 +16,7 @@ namespace Slafight_Plugin_EXILED.CustomRoles.FoundationForces.MTFs.Epsilon11;
 public sealed class NtfRecon : CustomRole
 {
     public override string Name => "Nine-tailed Fox Recon";
-    public override string Description =>
-        "軽装・高機動で先行偵察を担う E-11 偵察二等兵。\n" +
-        "S-NAV 300 と FSP-18 を活かし、SCP や敵部隊の位置を本隊へ報告せよ。";
+    public override string Description => "FIREFLYを投げ、周囲の敵の数を確認して本隊に報告せよ。";
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<FoundationTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.NtfPrivate;
@@ -37,6 +36,7 @@ public sealed class NtfRecon : CustomRole
     [
         typeof(GunFSP18),
         typeof(SNAV300),
+        typeof(Firefly),
     ];
 
     public override IReadOnlyDictionary<ItemType, ushort> Ammo => new Dictionary<ItemType, ushort>

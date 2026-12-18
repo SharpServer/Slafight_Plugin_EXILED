@@ -3,20 +3,18 @@ using System.Collections.Generic;
 using InventorySystem.Items;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
-using Slafight_Plugin_EXILED.CustomItems.Armors;
+using Slafight_Plugin_EXILED.CustomItems.Weapons;
 using Slafight_Plugin_EXILED.CustomTeams;
 
 namespace Slafight_Plugin_EXILED.CustomRoles.FoundationForces.MTFs.Epsilon11;
 
 /// <summary>
-/// 歩兵用コンバットアーマーと複数の閃光弾で分隊の先頭を切る E-11 先導二等兵です。
+/// 2種類の閃光弾で分隊の先頭を切る E-11 先導二等兵です。
 /// </summary>
 public sealed class NtfPointman : CustomRole
 {
     public override string Name => "Nine-tailed Fox Pointman";
-    public override string Description =>
-        "分隊の先頭で接敵・突入を担う E-11 先導二等兵。\n" +
-        "歩兵用コンバットアーマーと複数の閃光弾で敵の初動を崩せ。";
+    public override string Description => "対人には通常の閃光弾、対SCPには短信管のFlashbang-Eを使い分けて突入せよ。";
     public override string CustomInfo => Name;
     public override CustomTeam Team => CustomTeam.Get<FoundationTeam>();
     public override RoleTypeId BaseRole => RoleTypeId.NtfPrivate;
@@ -29,13 +27,13 @@ public sealed class NtfPointman : CustomRole
         ItemType.GunCrossvec,
         ItemType.Medkit,
         ItemType.GrenadeFlash,
-        ItemType.GrenadeFlash,
         ItemType.Radio,
+        ItemType.ArmorCombat,
     ];
 
     public override IReadOnlyList<Type> CustomItems =>
     [
-        typeof(ArmorInfantry),
+        typeof(FlashBangE),
     ];
 
     public override IReadOnlyDictionary<ItemType, ushort> Ammo => new Dictionary<ItemType, ushort>
