@@ -146,6 +146,8 @@ public sealed class UsefulDoor : UsefulDoorObject
     private CoroutineHandle animation;
     private Vector3 closedPosition;
     private float currentProgress;
+    private bool targetOpen;
+    private bool warheadHold;
     private AdminToyBase[] movingToys = [];
     private Animator? overrideAnimator;
     private bool overrideAnimatorWasEnabled;
@@ -175,7 +177,7 @@ public sealed class UsefulDoor : UsefulDoorObject
                 toy.NetworkIsStatic = false;
                 toy.NetworkMovementSmoothing = 60;
             }
-            IsOpen = StartOpen;
+            targetOpen = IsOpen = StartOpen;
             if (OverrideAnimatorId != 0)
             {
                 overrideAnimator = Marker.Schematic?.GetBlockById(OverrideAnimatorId)?.GetComponent<Animator>();
@@ -199,6 +201,18 @@ public sealed class UsefulDoor : UsefulDoorObject
             else SetProgress(IsOpen ? 1f : 0f);
         }
         base.OnSetup();
+        SetWarheadHold(RoundHazardController.HoldDoorsOpen);
+    }
+
+    // 避難中も収容室の封鎖・解除指示は記録し、中断後に最後の指示へ戻す。
+    internal void SetWarheadHold(bool active)
+    {
+        if (warheadHold == active || Marker == null) return;
+        warheadHold = active;
+        if (active)
+            OpenDoor(instant: false);
+        else if (!targetOpen)
+            ForceClose();
     }
 
     protected override void Interact(Player player) => Request(ActionPolicy switch
@@ -211,19 +225,26 @@ public sealed class UsefulDoor : UsefulDoorObject
     public UDoorInteractionResult Request(UDoorAction action = UDoorAction.Toggle)
     {
         if (Marker == null) return UDoorInteractionResult.InvalidContext;
-        if (IsLocked) return UDoorInteractionResult.Locked;
+        if (warheadHold || IsLocked) return UDoorInteractionResult.Locked;
         if (IsTransitioning) return UDoorInteractionResult.Transitioning;
         if (OverrideAnimatorId != 0 && (!overrideReady || overrideAnimator == null)) return UDoorInteractionResult.Failed;
         bool open = action == UDoorAction.Toggle ? !IsOpen : action == UDoorAction.Open;
         if (open == IsOpen)
             return open ? UDoorInteractionResult.AlreadyOpen : UDoorInteractionResult.AlreadyClosed;
         IsTransitioning = true;
+        targetOpen = open;
         animation = Timing.RunCoroutine(Animate(open));
         return UDoorInteractionResult.Success;
     }
 
     /// <summary>ロック状態や開閉中にかかわらず扉を強制的に開きます。</summary>
     public void ForceOpen(bool instant = false)
+    {
+        targetOpen = true;
+        OpenDoor(instant);
+    }
+
+    private void OpenDoor(bool instant)
     {
         if (Marker == null)
             return;
@@ -289,7 +310,8 @@ public sealed class UsefulDoor : UsefulDoorObject
     /// <summary>ロック状態や開閉中にかかわらず扉を強制的に閉じます。</summary>
     public void ForceClose()
     {
-        if (Marker == null)
+        targetOpen = false;
+        if (warheadHold || Marker == null)
             return;
 
         if (animation.IsRunning)
@@ -399,6 +421,7 @@ public sealed class UsefulDoor : UsefulDoorObject
 
     private void StopAnimation(bool restore)
     {
+        warheadHold = false;
         if (animation.IsRunning) Timing.KillCoroutines(animation);
         animation = default;
         IsTransitioning = false;

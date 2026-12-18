@@ -4,6 +4,10 @@ using Exiled.Events.EventArgs.Map;
 using Exiled.Events.EventArgs.Warhead;
 using LightContainmentZoneDecontamination;
 using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.Abilities;
+using Slafight_Plugin_EXILED.CustomMaps.ObjectPrefabs;
+using Slafight_Plugin_EXILED.Sequences;
+using ServerHandler = Exiled.Events.Handlers.Server;
 using MapHandler = Exiled.Events.Handlers.Map;
 using WarheadHandler = Exiled.Events.Handlers.Warhead;
 
@@ -20,6 +24,8 @@ public sealed class RoundHazardController : EventHandlerBase
     public override void RegisterEvents()
     {
         WarheadHandler.DeadmanSwitchInitiating += OnDeadmanSwitchInitiating;
+        ServerHandler.RoundStarted += WatchWarheadDoors;
+        if (Round.IsStarted) WatchWarheadDoors();
         MapHandler.Decontaminating += OnDecontaminating;
 
         base.RegisterEvents();
@@ -29,11 +35,52 @@ public sealed class RoundHazardController : EventHandlerBase
     public override void UnregisterEvents()
     {
         WarheadHandler.DeadmanSwitchInitiating -= OnDeadmanSwitchInitiating;
+        ServerHandler.RoundStarted -= WatchWarheadDoors;
+        StopWatchingDoors();
         MapHandler.Decontaminating -= OnDecontaminating;
 
         ResetRoundState();
 
         base.UnregisterEvents();
+    }
+
+    internal static bool HoldDoorsOpen { get; private set; }
+    private MEC.CoroutineHandle doorWatch;
+
+    private void WatchWarheadDoors()
+    {
+        if (doorWatch.IsRunning) return;
+
+        // 起動・停止イベントはキャンセル可能。実際の状態が変わった時だけ扉を走査する。
+        RoundScope scope = RoundScope.Current;
+        scope.OnEnd(StopWatchingDoors);
+        doorWatch = scope.RunLoop(0.1f, () =>
+        {
+            bool active = AlphaWarheadOverrideAbility.IsActivated ||
+                          SequenceManager.CurrentSequence is OmegaWarheadSequence ||
+                          (AlphaWarheadController.Singleton != null && (Warhead.IsInProgress || Warhead.IsDetonated));
+            if (active == HoldDoorsOpen) return;
+
+            HoldDoorsOpen = active;
+            foreach (UsefulDoor door in ObjectPrefabInstances.GetAll<UsefulDoor>())
+            {
+                try
+                {
+                    door.SetWarheadHold(active);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"[UDoor] Warhead sync failed for {door.AuthoringId}: {ex}");
+                }
+            }
+        });
+    }
+
+    private void StopWatchingDoors()
+    {
+        if (doorWatch.IsRunning) MEC.Timing.KillCoroutines(doorWatch);
+        doorWatch = default;
+        HoldDoorsOpen = false;
     }
 
     public static bool IsDeadmanSwitchBlocked { get; private set; }
