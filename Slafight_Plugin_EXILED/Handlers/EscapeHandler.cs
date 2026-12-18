@@ -83,23 +83,16 @@ public sealed class EscapeHandler : EventHandlerBase
 
         EscapeContext escape = new EscapeContext(player);
 
-        // 人間素体の SCP-035 は、バニラの判定だと研究員などとして脱出できてしまう。避難できるのは人間だけ。
-        if (OmegaEvacuation.IsOpen && escape.Team is ScpTeam && scenario is not EscapeScenario.None)
-        {
-            ev.IsAllowed = false;
-
-            return;
-        }
-
         // OMEGA WARHEAD のカウントダウン中は、陣営に合流させずに施設外へ逃がし切る。
         bool evacuating = OmegaEvacuation.Accepts(escape);
+
+        // 行き先が無い人も含めてこちらの担当。バニラの役職変更は走らせない。
+        ev.IsAllowed = false;
 
         if ((evacuating
                 ? SpawnSetRoleDefinition.Vanilla(RoleTypeId.Spectator)
                 : Resolve(escape, scenario, ev.NewRole)) is not { } target) return;
 
-        // ここから先はこちらの担当。バニラの役職変更は走らせない。
-        ev.IsAllowed = false;
         LastAttempt[netId] = Time.time;
 
         // バニラの脱出画面は「陣営に合流した」と出るので、施設外へ逃げたときは送らない。
@@ -119,7 +112,8 @@ public sealed class EscapeHandler : EventHandlerBase
 
         if (escape.Team?.Escape(escape) is { } byTeam) return byTeam;
 
-        return scenario is EscapeScenario.None
+        // 人間素体の SCP-035 は、バニラの判定だと研究員などとして脱出できてしまう。
+        return scenario is EscapeScenario.None || escape.Team is ScpTeam
             ? null
             : SpawnSetRoleDefinition.Vanilla(vanillaTarget);
     }

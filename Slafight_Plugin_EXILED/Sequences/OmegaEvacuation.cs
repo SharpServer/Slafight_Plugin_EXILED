@@ -37,8 +37,7 @@ internal static class OmegaEvacuation
     /// <summary>脱出者が居て、残った人の結末がまだ決まっていないかどうか。</summary>
     public static bool IsAwaitingOutcome => Winner is not null && run is { IsActive: true };
 
-    /// <summary>起爆までのカウントダウン中で、脱出を受け付けているかどうか。</summary>
-    public static bool IsOpen => run is { IsActive: true } && sequence.GetRemainingSeconds() > 0f;
+    private static bool IsOpen => run is { IsActive: true } && sequence.GetRemainingSeconds() > 0f;
 
     /// <summary>カウントダウンに合わせて脱出の受付を始めます。</summary>
     public static void Begin(OmegaWarheadSequence omega, SequenceRun scope)
