@@ -18,7 +18,8 @@ public sealed class AlphaWarheadOverrideAbility : AbilityBase
     protected override bool CanUse(out string failureReason)
     {
         if (!base.CanUse(out failureReason)) return false;
-        if (IsActivated || Warhead.IsInProgress || Warhead.IsDetonated || SequenceManager.CurrentSequence is OmegaWarheadSequence)
+        if (IsActivated || Warhead.IsInProgress || Warhead.IsDetonated || SequenceManager.CurrentSequence is OmegaWarheadSequence ||
+            GameMode.Current is { AllowsWarhead: false })
         {
             failureReason = "現在はALPHA WARHEAD OVERRIDEを実行できません。";
             return false;
