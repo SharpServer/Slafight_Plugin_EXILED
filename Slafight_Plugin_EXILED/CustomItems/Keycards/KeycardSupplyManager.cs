@@ -14,7 +14,7 @@ public sealed class KeycardSupplyManager : CustomKeycard
     protected override Color PickupLightColor => new(1f, 0.7f, 0.2f);
 
     public override string Name => "Supply Manager Keycard";
-    public override string Description => "各武器庫・チェックポイント・インターコムへのアクセス権限を持つ補給責任者用キーカード。";
+    public override string Description => "レベル2までの武器庫・チェックポイント・ゲート・インターコムへのアクセス権限を持つ補給責任者用キーカード。";
 
     protected override CustomKeycardType KeycardType => CustomKeycardType.Management;
     protected override string Label => "SUPPLY MANAGER";
@@ -24,7 +24,7 @@ public sealed class KeycardSupplyManager : CustomKeycard
     protected override KeycardPermissions Permissions =>
         KeycardPermissions.ArmoryLevelOne |
         KeycardPermissions.ArmoryLevelTwo |
-        KeycardPermissions.ArmoryLevelThree |
         KeycardPermissions.Checkpoints |
+        KeycardPermissions.ExitGates |
         KeycardPermissions.Intercom;
 }

@@ -462,9 +462,9 @@
   name: Supply Manager Keycard
   category: キーカード
   base: カスタムキーカード
-  summary: 全ての武器庫を開けられる補給責任者のカード。
+  summary: レベル2までの武器庫とゲートを開けられる補給責任者のカード。
   where: Supply Manager
-  permission: 武器3 / チェックポイント / 放送室
+  permission: 武器2 / チェックポイント / ゲート / 放送室
   tags: [keycard, guard]
 
 - id: security-team-keycard
