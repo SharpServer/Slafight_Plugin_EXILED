@@ -94,69 +94,27 @@ public static class Scp953DisguiseHelper
     /// <summary>
     /// 他者向け表示に使う役職型を返します。変装中の SCP-953 なら変装先、それ以外は本来の役職です。
     /// </summary>
-    public static RoleTypeId GetApparentRole(Player? player)
-    {
-        if (TryGetDisguise(player, out Scp953DisguiseInfo info))
-            return info.TargetRole;
-
-        return player?.Role?.Type ?? RoleTypeId.None;
-    }
+    public static RoleTypeId GetApparentRole(Player? player) => DisguiseAppearance.GetApparentRole(player);
 
     /// <summary>
     /// 他者向け表示に使う陣営を返します。変装中の SCP-953 なら変装先、それ以外は本来の陣営です。
     /// </summary>
-    public static Team GetApparentTeam(Player? player)
-    {
-        if (TryGetDisguise(player, out Scp953DisguiseInfo info))
-            return info.TargetTeam;
-
-        return player?.Role?.Team ?? Team.Dead;
-    }
+    public static Team GetApparentTeam(Player? player) => DisguiseAppearance.GetApparentTeam(player);
 
     /// <summary>
     /// 他者向け名札に使う表示名 (カスタム名/盗用名) を返します。
     /// </summary>
-    public static string GetApparentCustomName(Player? player)
-    {
-        if (player is null)
-            return string.Empty;
-
-        if (TryGetDisguise(player, out Scp953DisguiseInfo info))
-            return info.Nickname;
-
-        if (!string.IsNullOrWhiteSpace(player.CustomName))
-            return player.CustomName;
-
-        return player.Nickname ?? string.Empty;
-    }
+    public static string GetApparentCustomName(Player? player) => DisguiseAppearance.GetApparentCustomName(player);
 
     /// <summary>
     /// 他者向け名札に使う役職名を返します。
     /// </summary>
-    public static string GetApparentRoleName(Player? player)
-    {
-        if (player?.Role is null)
-            return string.Empty;
-
-        if (TryGetDisguise(player, out Scp953DisguiseInfo info))
-            return info.DisplayName;
-
-        return player.Role.Name ?? player.Role.Type.ToString();
-    }
+    public static string GetApparentRoleName(Player? player) => DisguiseAppearance.GetApparentRoleName(player);
 
     /// <summary>
     /// 他者向け名札に使うユニット名を返します。
     /// </summary>
-    public static string GetApparentUnitName(Player? player)
-    {
-        if (player is null)
-            return string.Empty;
-
-        if (TryGetDisguise(player, out Scp953DisguiseInfo info))
-            return info.UnitName;
-
-        return player.UnitName ?? string.Empty;
-    }
+    public static string GetApparentUnitName(Player? player) => DisguiseAppearance.GetApparentUnitName(player);
 }
 
 /// <summary>

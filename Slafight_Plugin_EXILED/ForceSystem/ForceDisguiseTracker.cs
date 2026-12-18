@@ -11,11 +11,11 @@ using UnityEngine;
 namespace Slafight_Plugin_EXILED.ForceSystem;
 
 /// <summary>
-/// 部隊陣営に変装中の SCP-953 を、他プレイヤー向け表示 (名札・ForceHUD の人数/編成) でのみ
+/// 部隊陣営に変装中のプレイヤーを、他プレイヤー向け表示 (名札・ForceHUD の人数/編成) でのみ
 /// もっともらしい分隊メンバーとして見せる影の所属トラッカーです。
 /// </summary>
 /// <remarks>
-/// SCP-953 を <see cref="ForceBase.Members"/> や <see cref="ForceRegistry"/> には一切登録しません。
+/// 偽装所属を <see cref="ForceBase.Members"/> や <see cref="ForceRegistry"/> には一切登録しません。
 /// そのため、隊バフ・指揮権 (TopLead/SubLead)・貢献度・隊通知・部隊視界・勝利判定には影響せず、
 /// 変装解除・死亡・役職変更・退出と同時に表示から即座に消えます。
 /// </remarks>
@@ -41,12 +41,13 @@ public static class ForceDisguiseTracker
 
         public Player Player { get; }
         public ReferenceHub Hub { get; }
+        public byte? PreferredUnit { get; set; }
         public Type ForceKind { get; set; }
         public ForceBase? Force { get; set; }
     }
 
     /// <summary>
-    /// 変装中の SCP-953 が部隊陣営 (MTF / Chaos / Class-D) に扮しているかを返します。
+    /// 変装中のプレイヤーが部隊陣営 (MTF / Chaos / Class-D) に扮しているかを返します。
     /// </summary>
     public static bool IsForceDisguised(Player? player, out Type? forceKind, out ForceBase? shadowForce)
     {
@@ -56,7 +57,7 @@ public static class ForceDisguiseTracker
         if (player is null || !player.IsSafePlayer() || !player.IsAlive)
             return false;
 
-        if (!Scp953DisguiseHelper.TryGetDisguise(player, out Scp953DisguiseInfo disguise))
+        if (!DisguiseAppearance.TryGetDisguise(player, out Scp953DisguiseInfo disguise))
             return false;
 
         Type? kind = ForceKinds.For(disguise.TargetTeam);
@@ -79,7 +80,7 @@ public static class ForceDisguiseTracker
     }
 
     /// <summary>
-    /// 指定した隊に「変装して紛れ込んでいる」生存 SCP-953 の人数を返します。
+    /// 指定した隊に「変装して紛れ込んでいる」生存プレイヤーの人数を返します。
     /// </summary>
     public static int ShadowCountFor(ForceBase? force)
     {
@@ -101,13 +102,13 @@ public static class ForceDisguiseTracker
     }
 
     /// <summary>
-    /// 他プレイヤー向け UI に表示する隊の人数 (実メンバー + 変装して紛れ込んだ SCP-953) を返します。
+    /// 他プレイヤー向け UI に表示する隊の人数 (実メンバー + 変装して紛れ込んだ プレイヤー) を返します。
     /// </summary>
     public static int DisplayAliveCount(ForceBase? force) =>
         force is null ? 0 : force.AliveCount + ShadowCountFor(force);
 
     /// <summary>
-    /// 管理コマンド向けに、この隊へ変装所属している SCP-953 の一覧を返します。
+    /// 管理コマンド向けに、この隊へ変装所属しているプレイヤーの一覧を返します。
     /// </summary>
     public static IReadOnlyList<Player> GetShadowPlayersFor(ForceBase? force)
     {
@@ -132,7 +133,7 @@ public static class ForceDisguiseTracker
         forceKind == typeof(ClassDGang) ? "はぐれ者" : "単独行動";
 
     /// <summary>
-    /// <see cref="PlayerRoles.PlayableScps.Scp953.Scp953DisguiseController.CurrentDisguise"/> の変更直後に呼び出されます。
+    /// 変装開始・切替・解除の直後に表示を同期します。
     /// </summary>
     internal static void OnDisguiseChanged(ReferenceHub? hub)
     {
@@ -144,6 +145,9 @@ public static class ForceDisguiseTracker
             return;
 
         SyncPlayer(player);
+        if (!IsForceDisguised(player, out _, out _))
+            CustomInfoDisplay.Refresh(player);
+        Hints.PlayerHUD.Instance?.RefreshDisguisedSpectators(player);
     }
 
     /// <summary>
@@ -184,7 +188,7 @@ public static class ForceDisguiseTracker
     }
 
     /// <summary>
-    /// 隊が解散されたとき、そこに紛れ込んでいた SCP-953 の影の所属を外して名札を更新します。
+    /// 隊が解散されたとき、そこに紛れ込んでいたプレイヤーの影の所属を外して名札を更新します。
     /// </summary>
     internal static void OnForceDissolved(ForceBase? force)
     {
@@ -204,7 +208,7 @@ public static class ForceDisguiseTracker
     }
 
     /// <summary>
-    /// <see cref="ForceEvaluator"/> の評価周期ごとに呼ばれ、全 SCP-953 の影の所属・離脱と名札を更新します。
+    /// <see cref="ForceEvaluator"/> の評価周期ごとに呼ばれ、全プレイヤー の影の所属・離脱と名札を更新します。
     /// </summary>
     internal static void RefreshAll()
     {
@@ -215,7 +219,7 @@ public static class ForceDisguiseTracker
             if (!player.IsSafePlayer() || !player.IsAlive)
                 continue;
 
-            if (!Scp953DisguiseHelper.TryGetDisguise(player, out Scp953DisguiseInfo disguise))
+            if (!DisguiseAppearance.TryGetDisguise(player, out Scp953DisguiseInfo disguise))
                 continue;
 
             Type? kind = ForceKinds.For(disguise.TargetTeam);
@@ -271,7 +275,7 @@ public static class ForceDisguiseTracker
             return;
         }
 
-        if (!Scp953DisguiseHelper.TryGetDisguise(player, out Scp953DisguiseInfo disguise) ||
+        if (!DisguiseAppearance.TryGetDisguise(player, out Scp953DisguiseInfo disguise) ||
             ForceKinds.For(disguise.TargetTeam) is not { } kind)
         {
             Remove(player, clearNameplate: true);
@@ -299,8 +303,10 @@ public static class ForceDisguiseTracker
             EntriesByNetId[netId] = entry;
         }
 
-        if (entry.ForceKind != kind)
+        byte? preferred = disguise.HasStolenUnitId ? disguise.StolenUnitId : null;
+        if (entry.ForceKind != kind || entry.PreferredUnit != preferred)
         {
+            entry.PreferredUnit = preferred;
             entry.ForceKind = kind;
             entry.Force = null;
         }
@@ -382,7 +388,7 @@ public static class ForceDisguiseTracker
         entry.Player.IsSafePlayer() &&
         entry.Player.IsAlive &&
         ReferenceEquals(entry.Player.ReferenceHub, entry.Hub) &&
-        Scp953DisguiseHelper.TryGetDisguise(entry.Player, out Scp953DisguiseInfo disguise) &&
+        DisguiseAppearance.TryGetDisguise(entry.Player, out Scp953DisguiseInfo disguise) &&
         ForceKinds.For(disguise.TargetTeam) == entry.ForceKind;
 
     private static void RestoreNonForceNameplate(Player player)

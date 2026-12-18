@@ -17,9 +17,9 @@ public static class ForceNameplate
     {
         if (player?.Role is null) return null;
 
-        // 部隊陣営に変装中の SCP-953 には、他者から見たときの本物の隊員と同等の名札行を出す。
+        // 変装中は実所属より外見を優先し、他者から見たときの本物の隊員と同等の名札行を出す。
         // 実メンバーではないため階級は常に一般隊員 (または単独) に留める。
-        if (!ForceKinds.IsForceTeam(player.Role.Team))
+        if (DisguiseAppearance.TryGetDisguise(player, out _))
         {
             if (!ForceDisguiseTracker.IsForceDisguised(player, out System.Type forceKind, out ForceBase shadowForce))
                 return null;

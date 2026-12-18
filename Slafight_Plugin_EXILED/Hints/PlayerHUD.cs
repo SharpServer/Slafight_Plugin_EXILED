@@ -627,7 +627,7 @@ public class PlayerHUD : EventHandlerBase
 
             // 役職が自分で名乗るものをそのまま読む。表示層は表を引かない。
             if (!ReferenceEquals(sourcePlayer.ReferenceHub, targetForHint.ReferenceHub) &&
-                Scp953DisguiseHelper.TryGetDisguise(sourcePlayer, out Scp953DisguiseInfo disguise))
+                DisguiseAppearance.TryGetDisguise(sourcePlayer, out Scp953DisguiseInfo disguise))
             {
                 CustomTeam? apparentTeam = disguise.TargetRole switch
                 {
@@ -688,7 +688,10 @@ public class PlayerHUD : EventHandlerBase
 
             Player? spectator = Player.Get(entry.Key);
             if (IsPlayerValid(spectator))
+            {
                 ApplyRoleInfo(target, spectator);
+                SyncSquadHud(spectator, target);
+            }
         }
     }
 
@@ -879,7 +882,10 @@ public class PlayerHUD : EventHandlerBase
 
     private void SyncSquadHud(Player viewer, Player hudTarget)
     {
-        IReadOnlyList<string> rows = ForceHud.Rows(hudTarget);
+        IReadOnlyList<string> rows = !ReferenceEquals(viewer.ReferenceHub, hudTarget.ReferenceHub) &&
+            DisguiseAppearance.TryGetDisguise(hudTarget, out _)
+            ? ForceHud.DisguisedRows(hudTarget)
+            : ForceHud.Rows(hudTarget);
         if (HudBackend.UseDisplayKitPrimary)
         {
             if (rows.Count == 0)

@@ -79,7 +79,7 @@ public sealed class ForceCommand : CommandBase
         foreach (Exiled.API.Features.Player shadow in ForceDisguiseTracker.GetShadowPlayersFor(force))
         {
             builder.AppendLine(
-                $"  - {shadow.Nickname}: [偽装: SCP-953 / 表示上 {force.MemberName}]");
+                $"  - {shadow.Nickname}: [偽装: {CustomRole.Of(shadow)?.Name ?? shadow.Role.Type.ToString()} / 表示上 {force.MemberName}]");
         }
 
         response = builder.ToString().TrimEnd();
