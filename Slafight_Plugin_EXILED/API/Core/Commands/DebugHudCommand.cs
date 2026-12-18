@@ -26,6 +26,12 @@ public sealed class DebugHudCommand : CommandBase
             return false;
         }
 
+        if (!DebugMode.IsEnabled(Sender))
+        {
+            response = "先に slc debug でデバッグ HUD を有効にしてください。";
+            return false;
+        }
+
         var options = DebugHudOptions.Of(Sender);
         if (Arguments.Count == 0 || (Arguments.Count == 1 && GetRemainder(0) == "help"))
         {

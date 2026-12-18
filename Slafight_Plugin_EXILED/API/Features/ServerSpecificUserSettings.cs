@@ -208,9 +208,6 @@ public static class ServerSpecificUserSettings
     public static bool IsAccessibilityModeEnabled(Player? player)
         => GetTwoButtonIsB(player, ServerSpecifics.AccessibilityModeSettingId);
 
-    public static bool IsDebugModeSelected(Player? player)
-        => GetTwoButtonIsA(player, ServerSpecifics.DebugModeSettingId, fallbackIsB: true);
-
     public static void RemovePlayer(Player? player)
     {
         if (!TryGetHub(player, out var hub))

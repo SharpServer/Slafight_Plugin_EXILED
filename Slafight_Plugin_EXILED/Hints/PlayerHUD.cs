@@ -926,7 +926,7 @@ public class PlayerHUD : EventHandlerBase
 
     public bool ForceDebugHudSync(Player player, bool logException = false)
     {
-        if (!IsPlayerValid(player)) return false;
+        if (!IsPlayerValid(player) || !DebugMode.IsEnabled(player)) return false;
 
         var display = TryGetDisplay(player);
         if (display == null) return false;

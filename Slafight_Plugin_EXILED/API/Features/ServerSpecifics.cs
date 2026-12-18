@@ -1,4 +1,3 @@
-using System.Linq;
 using CentralAuth;
 using Exiled.API.Features;
 using Exiled.Events.EventArgs.Player;
@@ -29,7 +28,7 @@ public static class ServerSpecifics
     public const int DocumentHintDurationSettingId = 15;
     public const int AccessibilityModeSettingId = 16;
     public const int SecretPasscodeSettingId = 18;
-    public const int DebugModeSettingId = 19;
+    private const int LegacyDebugModeSettingId = 19; // 旧設定の削除専用。
     private const int KeybindGroupSettingId = 21;
     public const int BlinkKeybindSettingId = 22;
 
@@ -75,14 +74,6 @@ public static class ServerSpecifics
             "00000",
             5,
             hint: "特別な場面で必要となるかもしれません・・・"),
-
-        new SSTwoButtonsSetting(
-            DebugModeSettingId,
-            "デバッグモード",
-            "ON",
-            "OFF",
-            true,
-            hint: "表示位置や項目は RA の slc debughud で設定できます。"),
 
         new SSGroupHeader(KeybindGroupSettingId, "操作キー"),
 
@@ -161,7 +152,7 @@ public static class ServerSpecifics
 
     public static bool IsManagedSettingId(int settingId) =>
         settingId is HeaderSettingId or RpNameSettingId or DocumentHintDurationSettingId or
-            AccessibilityModeSettingId or SecretPasscodeSettingId or DebugModeSettingId or KeybindGroupSettingId or
+            AccessibilityModeSettingId or SecretPasscodeSettingId or LegacyDebugModeSettingId or KeybindGroupSettingId or
             ProximityChatKeybindSettingId or CannedChatKeybindSettingId or AbilityUseKeybindSettingId or
             AbilitySwitchKeybindSettingId or AbilityOptionPreviousKeybindSettingId or AbilityOptionNextKeybindSettingId or
             ItemModeSwitchKeybindSettingId or SuicideButtonKeybindSettingId or BlinkKeybindSettingId;
@@ -171,15 +162,11 @@ public static class ServerSpecifics
         if (!NetGuards.IsReadyClient(player))
             return;
 
-        var settings = ServerSpecificSettingsSync.DefinedSettings;
-        if (!player.CheckPermission(DebugCommand.PermissionNode))
-            settings = settings.Where(setting => setting.SettingId != DebugModeSettingId).ToArray();
-
-        ServerSpecificSettingsSync.SendToPlayer(player.ReferenceHub, settings);
+        ServerSpecificSettingsSync.SendToPlayer(player.ReferenceHub, ServerSpecificSettingsSync.DefinedSettings);
     }
 }
 
-/// <summary>管理者用のスイッチだけを権限に合わせて出し分けます。</summary>
+/// <summary>接続時に設定を送り、権限を失ったプレイヤーのデバッグ表示を解除します。</summary>
 public sealed class ServerSpecificsSync : EventHandlerBase
 {
     public override void RegisterEvents()
@@ -207,19 +194,14 @@ public sealed class ServerSpecificsSync : EventHandlerBase
         if (!NetGuards.IsReadyClient(ev.Player))
             return;
 
-        bool hadDebugPermission = ev.Player.CheckPermission(DebugCommand.PermissionNode);
         // 権限の反映を待つ。退出・ラウンド再開時には PlayerScope がキャンセルする。
         PlayerScope.Of(ev.Player).Delay(0.5f, player =>
         {
             if (!NetGuards.IsReadyClient(player))
                 return;
 
-            bool hasDebugPermission = player.CheckPermission(DebugCommand.PermissionNode);
-            if (!hasDebugPermission && DebugMode.IsEnabled(player))
+            if (!player.CheckPermission(DebugCommand.PermissionNode) && DebugMode.IsEnabled(player))
                 DebugMode.Set(player, false);
-
-            if (hadDebugPermission != hasDebugPermission)
-                ServerSpecifics.Send(player);
         });
     }
 }

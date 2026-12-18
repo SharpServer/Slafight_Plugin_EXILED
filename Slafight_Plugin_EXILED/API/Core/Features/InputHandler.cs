@@ -3,8 +3,6 @@ using Exiled.API.Enums;
 using Exiled.API.Features;
 using Exiled.API.Features.Items;
 using Exiled.Events.EventArgs.Player;
-using Exiled.Permissions.Extensions;
-using Slafight_Plugin_EXILED.API.Core.Commands;
 using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.API.Features.FilmmakerAnimations;
@@ -28,7 +26,6 @@ public sealed class InputHandler : EventHandlerBase
     public override void RegisterEvents()
     {
         ServerSpecificSettingsSync.ServerOnSettingValueReceived += OnSettingValueReceived;
-        ServerHandlers.WaitingForPlayers += RestoreDebugMode;
         ServerHandlers.RestartingRound += DebugMode.ClearAll;
         PlayerHandlers.Left += OnLeft;
 
@@ -39,7 +36,6 @@ public sealed class InputHandler : EventHandlerBase
     public override void UnregisterEvents()
     {
         ServerSpecificSettingsSync.ServerOnSettingValueReceived -= OnSettingValueReceived;
-        ServerHandlers.WaitingForPlayers -= RestoreDebugMode;
         ServerHandlers.RestartingRound -= DebugMode.ClearAll;
         PlayerHandlers.Left -= OnLeft;
         DebugMode.ClearAll();
@@ -48,23 +44,6 @@ public sealed class InputHandler : EventHandlerBase
     }
 
     private static void OnLeft(LeftEventArgs ev) => DebugMode.Remove(ev.Player);
-
-    /// <summary>
-    /// ラウンド再開後、設定画面の値からデバッグ表示を入れ直します。
-    /// </summary>
-    private static void RestoreDebugMode()
-    {
-        foreach (Player player in Player.List)
-        {
-            if (!player.IsSafePlayer()) continue;
-
-            if (!ServerSpecificUserSettings.IsDebugModeSelected(player)) continue;
-
-            if (!player.CheckPermission(DebugCommand.PermissionNode)) continue;
-
-            DebugMode.Set(player, true);
-        }
-    }
 
     private static void OnSettingValueReceived(ReferenceHub hub, ServerSpecificSettingBase setting)
     {
@@ -81,7 +60,8 @@ public sealed class InputHandler : EventHandlerBase
         // 2 択のトグルも押下ではなく値の変化で届く。
         if (setting is SSTwoButtonsSetting twoButtons)
         {
-            HandleTwoButtons(player, twoButtons);
+            if (twoButtons.SettingId == ServerSpecifics.AccessibilityModeSettingId)
+                NetworkVisibilityManager.RefreshPlayer(player);
 
             return;
         }
@@ -201,36 +181,6 @@ public sealed class InputHandler : EventHandlerBase
         player.ShowHint(
             $"<size=22>{ability.DisplayName}: <color=#8fdcff>{ability.SelectedOption?.Name}</color></size>",
             2f);
-    }
-
-    /// <summary>
-    /// 2 択設定の切り替えを受け取ります。デバッグ表示は <see cref="DebugCommand.PermissionNode"/> が必要です。
-    /// </summary>
-    private static void HandleTwoButtons(Player player, SSTwoButtonsSetting setting)
-    {
-        // 接続時の設定復元もここへ届くので、切り替えと同じ経路で見た目を合わせる。
-        if (setting.SettingId == ServerSpecifics.AccessibilityModeSettingId)
-        {
-            NetworkVisibilityManager.RefreshPlayer(player);
-
-            return;
-        }
-
-        if (setting.SettingId != ServerSpecifics.DebugModeSettingId) return;
-
-        // A が ON。定義 (ServerSpecifics の SSTwoButtonsSetting) の並びと合わせている。
-        bool enabled = !setting.SyncIsB;
-
-        if (enabled && !player.CheckPermission(DebugCommand.PermissionNode))
-        {
-            setting.SyncIsB = true;
-            DebugMode.Set(player, false);
-            player.ShowHint("<size=22>デバッグモードは管理者専用です。</size>", 3f);
-
-            return;
-        }
-
-        DebugMode.Set(player, enabled);
     }
 
     /// <summary>

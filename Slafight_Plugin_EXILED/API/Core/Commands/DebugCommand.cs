@@ -10,7 +10,7 @@ namespace Slafight_Plugin_EXILED.API.Core.Commands;
 public sealed class DebugCommand : CommandBase
 {
     /// <summary>
-    /// デバッグ表示に必要な権限ノードです。Server Specifics の切り替えも同じノードを見ます。
+    /// デバッグ表示に必要な権限ノードです。
     /// </summary>
     public const string PermissionNode = "slperm.debug";
 

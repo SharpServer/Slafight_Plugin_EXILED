@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using Exiled.API.Features;
-using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.Extensions;
 
 namespace Slafight_Plugin_EXILED.API.Core.Features;
@@ -37,23 +36,16 @@ public static class DebugMode
 
         if (netId == 0) return false;
 
-        bool was = Enabled.Contains(netId);
-
         if (enabled)
             Enabled.Add(netId);
         else
             Enabled.Remove(netId);
 
-        // 設定画面の表示もこちらへ合わせる。コマンドで切り替えたときに
-        // 画面が ON のままだと、同じ値を押しても設定は飛ばず切り替えられなくなる。
-        if (was != enabled)
-            ServerSpecificUserSettings.TrySetTwoButtonIsB(player, ServerSpecifics.DebugModeSettingId, !enabled);
-
         return enabled;
     }
 
     /// <summary>
-    /// 退出したプレイヤーの状態を消します。設定画面への書き戻しはしません。
+    /// 退出したプレイヤーの状態を消します。
     /// </summary>
     public static void Remove(Player player) => Enabled.Remove(player.GetNetId());
 

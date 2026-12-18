@@ -53,7 +53,7 @@ public class Plugin : Plugin<Config>
         // それはローダーの実行順に依存しているため名指しでも登録しておく。二重検出はしない。
         EventHandlerRegistry.RegisterAssembly(Assembly.GetExecutingAssembly());
 
-        // 管理者用スイッチの有無を ServerSpecificsSync で判定して一度だけ送る。
+        // 接続時の送信は ServerSpecificsSync に一本化する。
         ServerSpecificSettingsSync.DefinedSettings = ServerSpecifics.Settings();
         ServerSpecificSettingsSync.SendOnJoinFilter = _ => false;
         foreach (Player player in Player.List)
