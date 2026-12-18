@@ -112,9 +112,10 @@ public class OmegaWarheadSequence : SequenceBase
         var seconds = Mathf.CeilToInt(CountdownDuration);
         Log.Debug($"[Slafight] OMEGA WARHEAD audio started (controller {Playback.ControllerId}, countdown {seconds}s, startAt {startAt:0.0}s, nokill={SuppressDetonationKill}).");
         Exiled.API.Features.Cassie.MessageTranslated(
-            $"$PITCH_.95 EMERGENCY OMEGA WARHEAD DETONATION SEQUENCE, ACTIVATED. THE ALL FACILITY SECTOR IS _SUFFIX_EST TO SELF DESTRUCT IN T MINUS {seconds} SECONDS.",
-            $"<color=blue><b>緊急OMEGA WARHEAD起爆システム起動。</b></color><split>全施設は{seconds}秒後に爆破されます。");
+            $"$PITCH_.95 EMERGENCY OMEGA WARHEAD DETONATION SEQUENCE, ACTIVATED. THE ALL FACILITY SECTOR IS _SUFFIX_EST TO SELF DESTRUCT IN T MINUS {seconds} SECONDS. PLEASE EVACUATE FROM THIS FACILITY IMMEDIATELY.",
+            $"<color=blue><b>緊急OMEGA WARHEAD起爆システム起動。</b></color><split>全施設は{seconds}秒後に爆破されます。<split><b>直ちに脱出口から施設外へ避難してください。</b>");
 
+        OmegaEvacuation.Begin(this, scope);
         OmegaWarheadFxController.Start(this, scope);
 
         try

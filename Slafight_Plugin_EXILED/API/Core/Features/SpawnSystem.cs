@@ -12,6 +12,7 @@ using Respawning.Waves;
 using Respawning.Waves.Generic;
 using Slafight_Plugin_EXILED.API.Core.Enums;
 using Slafight_Plugin_EXILED.Extensions;
+using Slafight_Plugin_EXILED.Sequences;
 
 using ServerHandlers = Exiled.Events.Handlers.Server;
 
@@ -249,7 +250,8 @@ public sealed class SpawnSystem : EventHandlerBase
     private static bool IsCandidate(Player player) =>
         player.IsSafePlayer() && !player.IsOverwatchEnabled &&
         player.ReferenceHub.roleManager._curRole is PlayerRoles.Spectating.SpectatorRole &&
-        CustomRole.Of(player) is null;
+        CustomRole.Of(player) is null &&
+        !OmegaEvacuation.HasEscaped(player);
 
     private static void OnRespawningTeam(RespawningTeamEventArgs ev)
     {

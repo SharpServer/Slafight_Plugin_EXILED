@@ -8,7 +8,9 @@ using Exiled.Events.EventArgs.Player;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Core.Structs;
+using Slafight_Plugin_EXILED.CustomTeams;
 using Slafight_Plugin_EXILED.Extensions;
+using Slafight_Plugin_EXILED.Sequences;
 using UnityEngine;
 
 using PlayerHandlers = Exiled.Events.Handlers.Player;
@@ -81,13 +83,28 @@ public sealed class EscapeHandler : EventHandlerBase
 
         EscapeContext escape = new EscapeContext(player);
 
-        if (Resolve(escape, scenario, ev.NewRole) is not { } target) return;
+        // 人間素体の SCP-035 は、バニラの判定だと研究員などとして脱出できてしまう。避難できるのは人間だけ。
+        if (OmegaEvacuation.IsOpen && escape.Team is ScpTeam && scenario is not EscapeScenario.None)
+        {
+            ev.IsAllowed = false;
+
+            return;
+        }
+
+        // OMEGA WARHEAD のカウントダウン中は、陣営に合流させずに施設外へ逃がし切る。
+        bool evacuating = OmegaEvacuation.Accepts(escape);
+
+        if ((evacuating
+                ? SpawnSetRoleDefinition.Vanilla(RoleTypeId.Spectator)
+                : Resolve(escape, scenario, ev.NewRole)) is not { } target) return;
 
         // ここから先はこちらの担当。バニラの役職変更は走らせない。
         ev.IsAllowed = false;
         LastAttempt[netId] = Time.time;
 
-        Apply(escape, target, scenario);
+        // バニラの脱出画面は「陣営に合流した」と出るので、施設外へ逃げたときは送らない。
+        if (Apply(escape, target, evacuating ? EscapeScenario.None : scenario) && evacuating)
+            OmegaEvacuation.Record(escape);
     }
 
     /// <summary>
@@ -108,9 +125,9 @@ public sealed class EscapeHandler : EventHandlerBase
     }
 
     /// <summary>
-    /// 実際に脱出させます。
+    /// 実際に脱出させます。行き先を割り当てられなければ false。
     /// </summary>
-    private static void Apply(in EscapeContext escape, SpawnSetRoleDefinition target, EscapeScenario scenario)
+    private static bool Apply(in EscapeContext escape, SpawnSetRoleDefinition target, EscapeScenario scenario)
     {
         Player player = escape.Player;
 
@@ -123,7 +140,7 @@ public sealed class EscapeHandler : EventHandlerBase
         {
             Log.Error($"[Slafight] {player.Nickname} の脱出先を割り当てられませんでした。");
 
-            return;
+            return false;
         }
 
         CarryAfterEscape(player, carried);
@@ -136,6 +153,8 @@ public sealed class EscapeHandler : EventHandlerBase
         {
             Log.Error($"[Slafight] 脱出の通知で例外が発生しました: {exception}");
         }
+
+        return true;
     }
 
     /// <summary>
@@ -182,8 +201,8 @@ public sealed class EscapeHandler : EventHandlerBase
 
         RoundScope.Current.Delay(CarryDelay, () =>
         {
-            // 待っている間に抜けた・別人が同じ枠に入った場合は運ばない。
-            if (!player.IsSafePlayer() || player.GetNetId() != netId) return;
+            // 待っている間に抜けた・別人が同じ枠に入った・観戦者になった場合は運ばない。
+            if (!player.IsSafePlayer() || player.GetNetId() != netId || !player.IsAlive) return;
 
             Vector3 destination = player.Position + CarryLift;
 

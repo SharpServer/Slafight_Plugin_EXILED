@@ -3,6 +3,7 @@ using System.Linq;
 using Exiled.API.Features;
 using LabApi.Events.Arguments.ServerEvents;
 using Slafight_Plugin_EXILED.API.Core.Enums;
+using Slafight_Plugin_EXILED.Sequences;
 
 using ExiledRoundEndedEventArgs = Exiled.Events.EventArgs.Server.RoundEndedEventArgs;
 using ServerHandlers = Exiled.Events.Handlers.Server;
@@ -41,6 +42,27 @@ public sealed class RoundEndHandler : EventHandlerBase
             ev.CanEnd = false;
 
             return;
+        }
+
+        // OMEGA WARHEAD から誰かが逃げ切ったら、残った人が脱出か爆発で居なくなるまで決着を待つ。
+        // 待たないと、最後の人間が逃げ切った瞬間に SCP の勝ちになってしまう。
+        if (OmegaEvacuation.Winner is { } evacuated)
+        {
+            if (!HasRoundTeamAlive())
+            {
+                winner = evacuated;
+                ev.CanEnd = true;
+
+                return;
+            }
+
+            if (OmegaEvacuation.IsAwaitingOutcome)
+            {
+                winner = null;
+                ev.CanEnd = false;
+
+                return;
+            }
         }
 
         // 人間素体の SCP-035 等がいるとバニラ側の集計が終了条件を見落としたり、
@@ -89,6 +111,12 @@ public sealed class RoundEndHandler : EventHandlerBase
             Log.Error($"[Slafight] 勝利画面を出せなかったため、バニラの画面に任せます: {exception}");
         }
     }
+
+    /// <summary>
+    /// ラウンドの決着に関わる陣営に、まだ生存者が居るか。
+    /// </summary>
+    private static bool HasRoundTeamAlive() =>
+        CustomTeam.All.Any(team => (team.ParticipatesInVictory || !team.UsesVanillaEnding) && team.Members.Any());
 
     /// <summary>
     /// 独自の終了処理を持つ陣営に、まだ生存者が居るか。
