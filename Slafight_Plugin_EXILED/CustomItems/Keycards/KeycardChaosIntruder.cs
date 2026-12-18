@@ -10,6 +10,9 @@ namespace Slafight_Plugin_EXILED.CustomItems.Keycards;
 /// </summary>
 public sealed class KeycardChaosIntruder : CustomKeycard
 {
+    protected override bool PickupLightEnabled => true;
+    protected override Color PickupLightColor => new(0.15f, 0.8f, 0.3f);
+
     public override string Name => "Chaos Intruder Keycard";
     public override string Description => "施設ゲート・チェックポイント・武器庫を突破するための先遣侵入用キーカード。";
 

@@ -10,6 +10,9 @@ namespace Slafight_Plugin_EXILED.CustomItems.Keycards;
 /// </summary>
 public sealed class KeycardSecurityChief : CustomKeycard
 {
+    protected override bool PickupLightEnabled => true;
+    protected override Color PickupLightColor => new(0.35f, 0.65f, 1f);
+
     public override string Name => "Security Chief Keycard";
     public override string Description => "施設警備部門の最上位権限を付与されたキーカード。";
 

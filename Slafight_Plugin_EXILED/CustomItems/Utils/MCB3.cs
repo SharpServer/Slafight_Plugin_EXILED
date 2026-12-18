@@ -19,6 +19,9 @@ namespace Slafight_Plugin_EXILED.CustomItems.Utils;
 /// </summary>
 public sealed class MCB3 : CustomUsableItem
 {
+    protected override bool PickupLightEnabled => true;
+    protected override Color PickupLightColor => new(1f, 0.45f, 0.1f);
+
     private const string SchematicName = "MCB3";
     private const float PreviewOpacity = 0.35f;
     private const float PreviewUpdateInterval = 0.05f;

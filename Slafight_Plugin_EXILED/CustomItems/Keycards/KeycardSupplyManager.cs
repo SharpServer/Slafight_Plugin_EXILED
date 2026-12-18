@@ -10,6 +10,9 @@ namespace Slafight_Plugin_EXILED.CustomItems.Keycards;
 /// </summary>
 public sealed class KeycardSupplyManager : CustomKeycard
 {
+    protected override bool PickupLightEnabled => true;
+    protected override Color PickupLightColor => new(1f, 0.7f, 0.2f);
+
     public override string Name => "Supply Manager Keycard";
     public override string Description => "各武器庫・チェックポイント・インターコムへのアクセス権限を持つ補給責任者用キーカード。";
 

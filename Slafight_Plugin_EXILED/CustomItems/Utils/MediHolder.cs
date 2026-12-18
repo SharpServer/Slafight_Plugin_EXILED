@@ -12,11 +12,15 @@ using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.CustomItems.SCPs;
 using Slafight_Plugin_EXILED.Extensions;
 using Player = Exiled.API.Features.Player;
+using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.CustomItems.Utils;
 
 public class MediHolder : CustomUsableItem
 {
+    protected override bool PickupLightEnabled => true;
+    protected override Color PickupLightColor => Color.green;
+
     private const int PickupCapacity = 3;
     private static readonly Type[] ExcludedCustomItemTypes =
     [

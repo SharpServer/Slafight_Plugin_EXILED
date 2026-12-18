@@ -10,6 +10,9 @@ namespace Slafight_Plugin_EXILED.CustomItems.Keycards;
 /// </summary>
 public sealed class KeycardConscripts : CustomKeycard
 {
+    protected override bool PickupLightEnabled => true;
+    protected override Color PickupLightColor => new(0.5f, 0.85f, 0.5f);
+
     public override string Name => "Chaos Conscript Access Device";
     public override string Description => "カオス下級兵士向けに最小限のアクセス権限のみを書き込んだ簡易ハッキングカード。";
 
