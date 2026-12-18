@@ -42,7 +42,9 @@ public sealed class Scp035ChamberController : EventHandlerBase
     private const string PurgeFxAnimatorObjectName = "PurgeFxRoot";
     private const string PurgeAnimStateName = "Purge";
     private const string PurgeIdleStateName = "Idle";
-    private const float PurgeDurationSeconds = 10f;
+    private const int PurgeDurationSeconds = 10;
+    private const float PurgeBaseDamage = 36f;
+    private const float PurgeGasMultiplier = 5f;
     private const float PurgeCooldownSeconds = 60f;
     private const float InteractDuration = 0.05f;
     private const float InteractRadiusScale = 0.45f;
@@ -476,6 +478,12 @@ public sealed class Scp035ChamberController : EventHandlerBase
         public InteractableKind Kind { get; }
     }
 
+    private static float PurgeDamage(float roleMaxHealth, int tick)
+    {
+        float gasDamage = (roleMaxHealth / 10f + 5f * tick) * DecontamGasGrenade.GasDamageScale;
+        return PurgeBaseDamage + gasDamage * (PurgeGasMultiplier - 1f);
+    }
+
     private sealed class ChamberInstance
     {
         private readonly SchematicObject schematic;
@@ -783,22 +791,18 @@ public sealed class Scp035ChamberController : EventHandlerBase
         private IEnumerator<float> RunPurge()
         {
             float startedAt = Time.time;
-            ApplyPurgeGasToCellOccupants(PurgeDurationSeconds, forceApply: true);
-
-            while (IsValid)
+            // 開始直後から毎秒1回。待機のずれを累積させず、終了時の11発目も出さない。
+            for (int tick = 0; tick < PurgeDurationSeconds; tick++)
             {
+                if (!IsValid)
+                    yield break;
+
                 float remaining = PurgeDurationSeconds - (Time.time - startedAt);
                 if (remaining <= 0f)
                     break;
 
-                yield return Timing.WaitForSeconds(Mathf.Min(1f, remaining));
-
-                if (!IsValid)
-                    yield break;
-
-                remaining = PurgeDurationSeconds - (Time.time - startedAt);
-                if (remaining > 0.1f)
-                    ApplyPurgeGasToCellOccupants(remaining, forceApply: false);
+                ApplyPurgeGasToCellOccupants(remaining, tick);
+                yield return Timing.WaitForSeconds(Mathf.Max(0f, startedAt + tick + 1f - Time.time));
             }
 
             purgeLockdown = false;
@@ -874,7 +878,7 @@ public sealed class Scp035ChamberController : EventHandlerBase
             }
         }
 
-        private void ApplyPurgeGasToCellOccupants(float duration, bool forceApply)
+        private void ApplyPurgeGasToCellOccupants(float duration, int tick)
         {
             if (!IsValid)
                 return;
@@ -893,10 +897,13 @@ public sealed class Scp035ChamberController : EventHandlerBase
                     continue;
                 }
 
-                if (!forceApply && target.IsEffectActive<Decontaminating>())
-                    continue;
+                if (tick == 0 || !target.IsEffectActive<Decontaminating>())
+                    DecontamGasGrenade.ApplyScaledDecontamination(target, duration);
 
-                DecontamGasGrenade.ApplyScaledDecontamination(target, duration);
+                // 効果自体が劣化ガス1回分を与える。セル内だけ残り4回分と固定値を加える。
+                // バニラの Decontaminating と同じく、カスタムHP加算前の素体を基準にする。
+                if (target.Role.Base is PlayerRoles.IHealthbarRole role)
+                    target.Hurt(PurgeDamage(role.MaxHealth, tick), "SCP-035収容室の除染パージ");
             }
         }
 
