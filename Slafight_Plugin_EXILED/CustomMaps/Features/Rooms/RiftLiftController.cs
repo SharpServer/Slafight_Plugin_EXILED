@@ -907,6 +907,8 @@ public sealed class RiftLiftController : EventHandlerBase
             Vector3 targetPos = destPos + (yawRotation * relativeOffset);
 
             player.Position = targetPos;
+            // 両方の台がこのフレームから動く。旧台の乗員一覧から先に抜けておく。
+            fpcRole.FpcModule.UpdateRelativePosition();
 
             if (rotateYaw)
             {
@@ -1306,12 +1308,20 @@ public sealed class RiftLiftController : EventHandlerBase
     private sealed class MovablePlatform
     {
         private readonly AdminToyBase? rootToy;
+        private readonly float previousSyncInterval;
+        private readonly CoroutineHandle followDeck;
 
         private MovablePlatform(SchematicObject schematic, AdminToyBase? rootToy, Waypoint waypoint)
         {
             Schematic = schematic;
             this.rootToy = rootToy;
             Waypoint = waypoint;
+            if (rootToy != null)
+            {
+                previousSyncInterval = rootToy.syncInterval;
+                rootToy.syncInterval = 0f;
+            }
+            followDeck = Timing.RunCoroutine(FollowExternalMoves());
         }
 
         public SchematicObject Schematic { get; }
@@ -1336,17 +1346,22 @@ public sealed class RiftLiftController : EventHandlerBase
                 toy.NetworkMovementSmoothing = SmoothMovementSmoothing;
             }
 
+            // 親の補間より先に WaypointToy.LateUpdate が走ると、乗員だけが前フレームに残る。
+            // 甲板と同じ送信間隔・補間でワールド座標を同期し、親の更新順に依存させない。
+            Transform deck = schematic.transform;
             Waypoint waypoint = Waypoint.Create(
-                parent: schematic.transform,
-                position: WaypointLocalOffset,
-                rotation: Quaternion.identity,
+                parent: null,
+                position: deck.TransformPoint(WaypointLocalOffset),
+                rotation: deck.rotation,
                 scale: WaypointBoundsSize,
                 priority: WaypointPriority,
                 visualizeBounds: false,
-                spawn: true);
+                spawn: false);
 
-            waypoint.Base.NetworkIsStatic = false;
-            waypoint.Base.NetworkMovementSmoothing = SmoothMovementSmoothing;
+            waypoint.IsStatic = false;
+            waypoint.MovementSmoothing = SmoothMovementSmoothing;
+            waypoint.Base.syncInterval = 0f;
+            waypoint.Spawn();
 
             return new MovablePlatform(schematic, rootToy, waypoint);
         }
@@ -1355,6 +1370,32 @@ public sealed class RiftLiftController : EventHandlerBase
         {
             if (rootToy != null)
                 rootToy.NetworkMovementSmoothing = smoothing;
+            Waypoint!.MovementSmoothing = smoothing;
+        }
+
+        // 停止中に MER の編集などで台を動かした場合も、元の場所に乗車判定を残さない。
+        private IEnumerator<float> FollowExternalMoves()
+        {
+            while (IsValid)
+            {
+                Transform deck = Schematic.transform;
+                Transform anchor = Waypoint!.Base.transform;
+                if (anchor.position != deck.TransformPoint(WaypointLocalOffset) || anchor.rotation != deck.rotation)
+                    SetPositionAndCarry(deck.position);
+
+                yield return Timing.WaitForOneFrame;
+            }
+        }
+
+        private WaypointToy MoveDeck(Vector3 worldPosition)
+        {
+            Transform deck = Schematic.transform;
+            deck.position = worldPosition;
+            WaypointToy waypoint = Waypoint!.Base;
+            waypoint.transform.SetPositionAndRotation(deck.TransformPoint(WaypointLocalOffset), deck.rotation);
+            rootToy?.UpdatePositionServer();
+            waypoint.UpdatePositionServer();
+            return waypoint;
         }
 
         public void SetPositionAndCarry(Vector3 worldPosition)
@@ -1362,9 +1403,7 @@ public sealed class RiftLiftController : EventHandlerBase
             if (!IsValid)
                 return;
 
-            Schematic.transform.position = worldPosition;
-            rootToy?.UpdatePositionServer();
-            Waypoint!.Base.UpdateWaypointChildren();
+            MoveDeck(worldPosition).UpdateWaypointChildren();
         }
 
         /// <summary>
@@ -1375,22 +1414,19 @@ public sealed class RiftLiftController : EventHandlerBase
             if (!IsValid)
                 return;
 
-            if (rootToy != null)
-                rootToy.NetworkMovementSmoothing = 0;
-
-            Schematic.transform.position = worldPosition;
-            rootToy?.UpdatePositionServer();
-
-            // Waypoint の前回座標を更新しておくことで、次フレームの LateUpdate で巨大な差分移動が発生しないようにする。
-            Transform wpTransform = Waypoint!.Base.transform;
-            wpTransform.GetPositionAndRotation(out Vector3 wpPos, out Quaternion wpRot);
-            Waypoint.Base._prevPos = wpPos;
-            Waypoint.Base._prevRot = wpRot;
-            Waypoint.Base.UpdatePositionServer();
+            SetMovementSmoothing(0);
+            WaypointToy waypoint = MoveDeck(worldPosition);
+            // 次の LateUpdate で待機位置までの距離を乗員に加算しない。
+            waypoint.transform.GetPositionAndRotation(out waypoint._prevPos, out waypoint._prevRot);
         }
 
         public void Dispose(bool destroySchematic)
         {
+            if (followDeck.IsRunning)
+                Timing.KillCoroutines(followDeck);
+            if (rootToy != null)
+                rootToy.syncInterval = previousSyncInterval;
+
             if (Waypoint != null)
             {
                 try
