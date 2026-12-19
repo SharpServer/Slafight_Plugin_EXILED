@@ -10,7 +10,9 @@ using Interactables.Interobjects.DoorUtils;
 using LabApi.Events.Arguments.PlayerEvents;
 using MEC;
 using Mirror;
+using PlayerRoles.FirstPersonControl;
 using PlayerRoles.FirstPersonControl.Spawnpoints.SpawnSequences;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using UnityEngine;
 using LabPlayerEvents = LabApi.Events.Handlers.PlayerEvents;
 using Object = UnityEngine.Object;
@@ -38,15 +40,9 @@ public sealed class CustomElevator
     private const float FirstRideDelay = 0.6f;
     private const float AlignedTolerance = 0.05f;
     private const float MinShaftTravel = 0.01f;
-
-    /// <summary>
-    /// かごが見えてから位置を合わせ直すまでの秒数。早すぎるとクライアントの最初の更新前に届いて効かず、
-    /// 扉が閉まりきる（最短 0.7 秒）より遅いと一瞬本家のシャフトへ飛ぶ。
-    /// </summary>
-    private static readonly float[] SnapDelays = [0.4f, 1.5f];
-
-    /// <summary>途中参加者は読み込みで固まっていることがあるので、後からも送る。</summary>
-    private static readonly float[] LateJoinSnapDelays = [0.4f, 1.5f, 4f, 10f];
+    private const float PingRetryInterval = 0.25f;
+    private const float SnapTimeout = 12f;
+    private const int RequiredPingAcks = 2;
 
     private static readonly Dictionary<string, CustomElevator> ById = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<NetworkIdentity, CustomElevator> ByIdentity = [];
@@ -344,6 +340,8 @@ public sealed class CustomElevator
         Cabins.Remove(identity);
         Destination = null;
         queued = null;
+        foreach (PendingSnap snap in snaps)
+            snap.Cancel();
         snaps.Clear();
 
         foreach (Transform child in attachments)
@@ -396,21 +394,34 @@ public sealed class CustomElevator
         Timing.KillCoroutines(ticker);
         ticker = default;
         foreach (CustomElevator elevator in ById.Values)
+        {
             elevator.IsDestroyed = true;
+            foreach (PendingSnap snap in elevator.snaps)
+                snap.Cancel();
+            elevator.snaps.Clear();
+        }
 
         ById.Clear();
         ByIdentity.Clear();
         Cabins.Clear();
+        ElevatorNetwork.ResetPings();
         ElevatorDoorPool.Reset();
         ElevatorPitGuard.Reset();
     }
 
     internal void ScheduleSnap(NetworkConnectionToClient connection)
     {
-        // 作っている最中なら、相手は既に遊んでいる。
-        bool isLateJoin = Chamber != null && Time.time >= ridesAllowedAt;
+        if (connection == null)
+            return;
+
+        foreach (PendingSnap existing in snaps)
+        {
+            if (ReferenceEquals(existing.Connection, connection))
+                existing.Cancel();
+        }
+
         snaps.RemoveAll(snap => ReferenceEquals(snap.Connection, connection));
-        snaps.Add(new PendingSnap(connection, Time.time, isLateJoin ? LateJoinSnapDelays : SnapDelays));
+        snaps.Add(new PendingSnap(connection));
     }
 
     private static IEnumerator<float> TickAll()
@@ -523,8 +534,8 @@ public sealed class CustomElevator
         if (!args.IsAllowed || IsDestroyed)
             return false;
 
-        // 1 回動けばクライアントも自力で揃う。途中で合わせ直すと、乗っている人の視点まで回ってしまう。
-        snaps.Clear();
+        // 離れた階では、かごを出てから次のストリーミング更新まで座標の基準が間に合わない。
+        WaypointChunkStreamer.EnsureCoverage(to.CabinPosition);
         direction = to.Number > Current.Number ? 1 : -1;
         ConfigureLeg(Current, to);
         Current.SetDoorOpen(false);
@@ -614,6 +625,7 @@ public sealed class CustomElevator
                 // レール用の扉は見えないだけで音は鳴るので、かごが開けた分を送信前に戻す。
                 Destination.Rail.Door.NetworkTargetState = false;
                 Current = Destination;
+                WaypointChunkStreamer.EnsureCoverage(Current.CabinPosition);
                 Current.SetDoorOpen(true);
                 if (Arrived is { } arrived)
                     Guard(Id, () => arrived(this, Current));
@@ -634,10 +646,10 @@ public sealed class CustomElevator
             return;
         }
 
+        AdvanceSnaps();
         if (IsMoving)
             return;
 
-        SendSnaps();
         if (Time.time < ridesAllowedAt)
             return;
 
@@ -659,7 +671,7 @@ public sealed class CustomElevator
         Call(cycles ? GetNextStop() : StartStop);
     }
 
-    private void SendSnaps()
+    private void AdvanceSnaps()
     {
         for (int i = snaps.Count - 1; i >= 0; i--)
         {
@@ -667,18 +679,78 @@ public sealed class CustomElevator
             if (!NetworkServer.connections.TryGetValue(snap.Connection.connectionId, out NetworkConnectionToClient live) ||
                 !ReferenceEquals(live, snap.Connection))
             {
+                snap.Cancel();
                 snaps.RemoveAt(i);
                 continue;
             }
 
-            if (Time.time - snap.Since < snap.Delays[snap.Attempt])
+            if (!identity.observers.TryGetValue(live.connectionId, out var observer) || !ReferenceEquals(observer, live))
+            {
+                snap.Cancel();
+                snaps.RemoveAt(i);
+                continue;
+            }
+
+            if (!ElevatorNetwork.IsReady(live))
                 continue;
 
-            if (live.isReady)
-                ElevatorNetwork.SnapCabin(Chamber, live);
+            if (!snap.Started)
+            {
+                snap.Started = true;
+                snap.StartedAt = Time.time;
+                snap.NextActionAt = Time.time;
+            }
 
-            if (++snap.Attempt >= snap.Delays.Length)
+            if (snap.PongReceived)
+            {
+                snap.PongReceived = false;
+                snap.PingToken = 0;
+                snap.Acks++;
+                snap.NextActionAt = Time.time;
+            }
+
+            if (snap.Acks >= RequiredPingAcks)
+            {
+                // 移動中に合わせ直すと乗客の視点まで飛ぶ。到着して止まってから今の階へ合わせる。
+                if (IsMoving)
+                    continue;
+
+                // 認証待ちの間に移動した扉も、かごの経路を再計算する前に揃える。
+                foreach (Stop stop in stops)
+                {
+                    ElevatorNetwork.PushPose(stop.Rail.Door.netIdentity, live);
+                    if (stop.DoorObject != null)
+                        ElevatorNetwork.PushPose(stop.DoorObject.netIdentity, live);
+                }
+                ElevatorNetwork.SnapCabin(Chamber, live);
                 snaps.RemoveAt(i);
+                continue;
+            }
+
+            if (Time.time - snap.StartedAt > SnapTimeout)
+            {
+                snap.Cancel();
+                snaps.RemoveAt(i);
+                continue;
+            }
+
+            if (Time.time < snap.NextActionAt)
+                continue;
+
+            if (snap.PingToken == 0)
+            {
+                snap.PingToken = ElevatorNetwork.SendPing(live, () =>
+                {
+                    snap.PongReceived = true;
+                    snap.PingToken = 0;
+                });
+            }
+            else
+            {
+                ElevatorNetwork.ResendPing(live, snap.PingToken);
+            }
+
+            snap.NextActionAt = Time.time + PingRetryInterval;
         }
     }
 
@@ -744,15 +816,52 @@ public sealed class CustomElevator
         if (stop != Current || IsMoving || Chamber == null)
             return;
 
-        Cabin.SetPositionAndRotation(stop.CabinPosition, stop.Rotation);
-        Chamber._cachedBoundsUpToDate = false;
-        ElevatorNetwork.PushPose(identity);
+        Transform cabin = Cabin;
+        Vector3 oldPosition = cabin.position;
+        Quaternion oldRotation = cabin.rotation;
+        Vector3 newPosition = stop.CabinPosition;
+        Quaternion newRotation = stop.Rotation;
+        if (oldPosition == newPosition && oldRotation == newRotation)
+            return;
 
-        // かごの乗り込み判定はクライアント側で覚えたままなので、落ち着いたら合わせ直す。
-        foreach (NetworkConnectionToClient connection in identity.observers.Values)
+        Vector3 deltaPosition = newPosition - oldPosition;
+        Quaternion deltaRotation = newRotation * Quaternion.Inverse(oldRotation);
+        cabin.SetPositionAndRotation(newPosition, newRotation);
+        Chamber._cachedBoundsUpToDate = false;
+        if (Chamber.Waypoint != null)
         {
-            snaps.RemoveAll(snap => ReferenceEquals(snap.Connection, connection));
-            snaps.Add(new PendingSnap(connection, Time.time, SnapDelays));
+            Chamber.Waypoint.OnMoved(deltaPosition, deltaRotation);
+        }
+
+        // 位置補正はかご基準の相対座標。受信側の基準を先に動かす。
+        ElevatorNetwork.PushPose(identity);
+        if (Chamber.Waypoint != null)
+            CorrectRiderClients(deltaRotation);
+
+        // SpawnMessage だけではクライアントの WorldspaceBounds が古いまま残る。
+        foreach (NetworkConnectionToClient connection in identity.observers.Values)
+            ScheduleSnap(connection);
+    }
+
+    /// <summary>
+    /// 停止中の階を動かしたとき、乗っているクライアントには
+    /// ウェイポイント移動分の位置と向きを直接届けて、旧姿勢との差分が逆回転にならないようにする。
+    /// </summary>
+    private void CorrectRiderClients(Quaternion deltaRotation)
+    {
+        float deltaYaw = deltaRotation.eulerAngles.y;
+        foreach (var child in Chamber.Waypoint._children.ToArray())
+        {
+            if (child is not FirstPersonMovementModule module || module.Hub == null || module.Hub.isLocalPlayer || module.Hub.IsDummy)
+                continue;
+
+            if (!NetGuards.IsReadyClient(module.Hub) || !Contains(module.Position))
+                continue;
+
+            FpcMouseLook mouseLook = module.MouseLook;
+            module.ServerOverridePosition(module.Position);
+            if (mouseLook != null)
+                module.ServerOverrideRotation(new Vector2(mouseLook.CurrentVertical, mouseLook.CurrentHorizontal + deltaYaw));
         }
     }
 
@@ -886,11 +995,22 @@ public sealed class CustomElevator
         }
     }
 
-    private sealed class PendingSnap(NetworkConnectionToClient connection, float since, float[] delays)
+    private sealed class PendingSnap(NetworkConnectionToClient connection)
     {
         public readonly NetworkConnectionToClient Connection = connection;
-        public readonly float Since = since;
-        public readonly float[] Delays = delays;
-        public int Attempt;
+        public bool Started;
+        public float StartedAt;
+        public float NextActionAt;
+        public int Acks;
+        public double PingToken;
+        public bool PongReceived;
+
+        public void Cancel()
+        {
+            if (PingToken != 0)
+                ElevatorNetwork.ForgetPing(PingToken);
+            PingToken = 0;
+            PongReceived = false;
+        }
     }
 }

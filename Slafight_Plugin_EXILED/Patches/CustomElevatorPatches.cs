@@ -59,3 +59,15 @@ internal static class CustomElevatorPitDeathPatch
             __result = false;
     }
 }
+
+/// <summary>
+/// スポーン直後のスナップを送る前に、クライアントが最初の更新で出発階を読み終えたことを
+/// ピン／ポンの往復で確かめます。目印付きのポンは RTT 集計から外します。
+/// </summary>
+[HarmonyPatch(typeof(NetworkTime), "OnServerPong")]
+internal static class CustomElevatorPongPatch
+{
+    [HarmonyPrefix]
+    private static bool Prefix(NetworkConnectionToClient conn, NetworkPongMessage message)
+        => !ElevatorNetwork.HandlePong(conn, message.localTime);
+}

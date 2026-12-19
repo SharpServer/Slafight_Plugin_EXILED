@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using Interactables.Interobjects;
 using Mirror;
+using Slafight_Plugin_EXILED.API.Core.Features;
 using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.API.Features;
@@ -11,6 +13,60 @@ internal static class ElevatorNetwork
     private static readonly ushort SnapFunctionHash = unchecked((ushort)
         "System.Void Interactables.Interobjects.ElevatorChamber::ServerSetDestinationInstantly(System.Int32)".GetStableHashCode());
 
+    /// <summary>
+    /// クライアントの応答待ちに使うピンの目印。通常のピン時刻より必ず未来にして、RTT 集計へ混ざらないようにします。
+    /// </summary>
+    private const double PingSentinelBase = 1e15;
+
+    private static readonly Dictionary<double, PendingPing> Pings = [];
+    private static long nextPingId;
+
+    /// <summary>チャンネル 0 の順序保証に乗せて、スポーン通知より後に届くピンを送ります。</summary>
+    internal static double SendPing(NetworkConnection connection, Action onPong)
+    {
+        if (connection == null || !NetworkServer.active)
+            return 0;
+
+        double token = PingSentinelBase + ++nextPingId;
+        Pings[token] = new PendingPing(connection, onPong);
+        connection.Send(new NetworkPingMessage(token), 0);
+        return token;
+    }
+
+    internal static void ResendPing(NetworkConnection connection, double token)
+    {
+        if (connection != null && token != 0 && Pings.ContainsKey(token))
+            connection.Send(new NetworkPingMessage(token), 0);
+    }
+
+    internal static void ForgetPing(double token)
+    {
+        if (token != 0)
+            Pings.Remove(token);
+    }
+
+    /// <summary>送信済みの目印なら true を返し、元の <see cref="NetworkTime.OnServerPong"/> には渡しません。</summary>
+    internal static bool HandlePong(NetworkConnection conn, double token)
+    {
+        if (token < PingSentinelBase)
+            return false;
+
+        if (Pings.TryGetValue(token, out PendingPing pending) &&
+            ReferenceEquals(pending.Connection, conn))
+        {
+            Pings.Remove(token);
+            pending.OnPong?.Invoke();
+        }
+
+        return true;
+    }
+
+    internal static void ResetPings() => Pings.Clear();
+
+    internal static bool IsReady(NetworkConnectionToClient connection)
+        => connection.isReady && ReferenceHub.TryGetHub(connection, out ReferenceHub hub) &&
+           NetGuards.IsReadyClient(hub);
+
     /// <summary>既に見えている全員へ、位置・向き・大きさだけを送り直します。</summary>
     internal static void PushPose(NetworkIdentity identity)
     {
@@ -19,7 +75,7 @@ internal static class ElevatorNetwork
 
         foreach (NetworkConnectionToClient connection in identity.observers.Values)
         {
-            if (connection.isReady)
+            if (IsReady(connection))
                 PushPose(identity, connection);
         }
     }
@@ -76,9 +132,19 @@ internal static class ElevatorNetwork
             elevator.ScheduleSnap(client);
     }
 
-    /// <summary>本文が空なので、扉の開閉などの状態は巻き戻りません。</summary>
-    private static void PushPose(NetworkIdentity identity, NetworkConnection connection)
+    private sealed class PendingPing(NetworkConnection connection, Action onPong)
     {
+        public readonly NetworkConnection Connection = connection;
+        public readonly Action OnPong = onPong;
+    }
+
+    /// <summary>本文が空なので、扉の開閉などの状態は巻き戻りません。</summary>
+    internal static void PushPose(NetworkIdentity identity, NetworkConnection connection)
+    {
+        if (identity == null || identity.netId == 0 ||
+            !identity.observers.TryGetValue(connection.connectionId, out var observer) || !ReferenceEquals(observer, connection))
+            return;
+
         Transform transform = identity.transform;
         connection.Send(new SpawnMessage
         {
