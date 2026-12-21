@@ -12,15 +12,19 @@ namespace Slafight_Plugin_EXILED.API.Features.FilmmakerAnimations;
 
 /// <summary>
 /// 見ている人の画面に重ねる映画用の層 (上下の黒帯・暗転と閃光・タイトル文字) です。
-/// 全員で 1 枚の DisplayKit キャンバスを共有し、値が動いた分だけ送ります。
+/// 黒帯と暗転は 1 枚の DisplayKit キャンバスを共有し、寿命のあるタイトルは 1 件ごとに独立したキャンバスで
+/// 生成・破棄します (バニラの DisplayKit は Spawn 済みキャンバスへの要素追加・Remove で Children が回収されないため)。
 /// </summary>
 internal sealed class FilmmakerOverlay : IDisposable
 {
     private const int SortOrder = 5;
+    private const int TitleSortOrder = SortOrder + 1;
+    private const int MaxActiveTitles = 16;
     private const float UpdateInterval = 1f / 30f;
 
     private readonly HashSet<uint> spawnedTo = [];
     private readonly List<Title> titles = [];
+    private readonly List<uint> staleViewerIds = [];
 
     private DisplayCanvas canvas;
     private DisplayElement barTop;
@@ -51,6 +55,7 @@ internal sealed class FilmmakerOverlay : IDisposable
 
     private sealed class Title
     {
+        public DisplayCanvas Canvas;
         public DisplayText Label;
         public float Start;
         public float Duration;
@@ -59,6 +64,13 @@ internal sealed class FilmmakerOverlay : IDisposable
         public float SentAlpha = -1f;
         public float SentScale = -1f;
         public float SentSpacing = float.NaN;
+
+        public void ResetSent()
+        {
+            SentAlpha = -1f;
+            SentScale = -1f;
+            SentSpacing = float.NaN;
+        }
     }
 
     public void AddViewer(Player viewer)
@@ -67,7 +79,10 @@ internal sealed class FilmmakerOverlay : IDisposable
             return;
 
         EnsureCanvas();
-        canvas.Spawn(viewer.ReferenceHub);
+        ShowOrSpawn(canvas, viewer.ReferenceHub);
+
+        foreach (Title title in titles)
+            ShowOrSpawn(title.Canvas, viewer.ReferenceHub);
     }
 
     public void RemoveViewer(Player viewer)
@@ -76,6 +91,8 @@ internal sealed class FilmmakerOverlay : IDisposable
             return;
 
         canvas?.Hide(viewer.ReferenceHub);
+        foreach (Title title in titles)
+            title.Canvas?.Hide(viewer.ReferenceHub);
     }
 
     /// <param name="ratio">画面の高さに対する片側の黒帯の割合。0 で消す。</param>
@@ -102,11 +119,20 @@ internal sealed class FilmmakerOverlay : IDisposable
     /// </param>
     public void ShowTitle(float time, string text, string style, float duration, float size, Color color)
     {
-        EnsureCanvas();
+        if (string.IsNullOrWhiteSpace(text))
+            return;
+
+        while (titles.Count >= MaxActiveTitles)
+        {
+            DestroyCanvasSafe(titles[0].Canvas);
+            titles.RemoveAt(0);
+        }
+
         style = string.IsNullOrWhiteSpace(style) ? "impact" : style.Trim().ToLowerInvariant();
         bool caption = style is "caption" or "type";
 
-        DisplayElement box = canvas.AddAnchoredBox(caption ? UiAnchor.BottomLeft : UiAnchor.MiddleCenter, caption ? 84f : 0f, caption ? 150f : 0f);
+        DisplayCanvas titleCanvas = UiBuilder.CreateRootCanvas(TitleSortOrder);
+        DisplayElement box = titleCanvas.AddAnchoredBox(caption ? UiAnchor.BottomLeft : UiAnchor.MiddleCenter, caption ? 84f : 0f, caption ? 150f : 0f);
         DisplayText label = box.AddLabel(
             text,
             size > 0f ? size : style switch { "impact" => 150f, "drift" => 92f, _ => 26f },
@@ -115,24 +141,65 @@ internal sealed class FilmmakerOverlay : IDisposable
             align: caption ? TextAnchor.LowerLeft : TextAnchor.MiddleCenter,
             wrap: false);
 
+        Title title = new()
+        {
+            Canvas = titleCanvas,
+            Label = label,
+            Start = time,
+            Duration = Mathf.Max(0.1f, duration),
+            Style = style,
+            Color = color,
+        };
+
+        // 初期フレームの値を Spawn 前に焼き込んでおき、Construct 完了時に最新値へ再同期する。
+        Animate(title, 0f);
+        titleCanvas.OnPlayerCanvasConstructed += _ =>
+        {
+            title.ResetSent();
+            nextUpdate = 0f;
+        };
+
+        SpawnToCurrentViewers(titleCanvas);
+        titles.Add(title);
         nextUpdate = 0f;
-        titles.Add(new Title { Label = label, Start = time, Duration = Mathf.Max(0.1f, duration), Style = style, Color = color });
     }
 
     public void Reset()
     {
         bars = fade = flash = default;
         ClearTitles();
+        if (canvas != null)
+            ApplyBackdrop(0f);
         nextUpdate = 0f;
     }
 
     public void Tick(float time)
     {
-        if (canvas == null || Time.time < nextUpdate)
+        if ((canvas == null && titles.Count == 0) || Time.time < nextUpdate)
             return;
 
         nextUpdate = Time.time + UpdateInterval;
 
+        if (canvas != null)
+            ApplyBackdrop(time);
+
+        for (int i = titles.Count - 1; i >= 0; i--)
+        {
+            Title title = titles[i];
+            float age = time - title.Start;
+            if (age < -0.01f || age > title.Duration)
+            {
+                DestroyCanvasSafe(title.Canvas);
+                titles.RemoveAt(i);
+                continue;
+            }
+
+            Animate(title, age);
+        }
+    }
+
+    private void ApplyBackdrop(float time)
+    {
         float bar = Mathf.Round(bars.At(time) * 1000f) / 10f;
         if (!Mathf.Approximately(bar, sentBars))
         {
@@ -151,20 +218,6 @@ internal sealed class FilmmakerOverlay : IDisposable
         {
             sentTint = mixed;
             tint.Background.Color = mixed;
-        }
-
-        for (int i = titles.Count - 1; i >= 0; i--)
-        {
-            Title title = titles[i];
-            float age = time - title.Start;
-            if (age < -0.01f || age > title.Duration)
-            {
-                title.Label.Parent.Remove();
-                titles.RemoveAt(i);
-                continue;
-            }
-
-            Animate(title, age);
         }
     }
 
@@ -238,6 +291,47 @@ internal sealed class FilmmakerOverlay : IDisposable
             bar.Size.Height = Length.Percent(0f);
             bar.Background.Color = Color.black;
         }
+
+        canvas.OnPlayerCanvasConstructed += _ =>
+        {
+            sentBars = -1f;
+            sentTint = new(-1f, 0f, 0f, 0f);
+            nextUpdate = 0f;
+        };
+    }
+
+    private void SpawnToCurrentViewers(DisplayCanvas target)
+    {
+        if (target == null || spawnedTo.Count == 0)
+            return;
+
+        staleViewerIds.Clear();
+        foreach (uint netId in spawnedTo)
+        {
+            if (!ReferenceHub.TryGetHubNetID(netId, out ReferenceHub hub) || !NetGuards.IsReadyClient(hub))
+            {
+                staleViewerIds.Add(netId);
+                continue;
+            }
+
+            ShowOrSpawn(target, hub);
+        }
+
+        foreach (uint stale in staleViewerIds)
+            spawnedTo.Remove(stale);
+        staleViewerIds.Clear();
+    }
+
+    private static void ShowOrSpawn(DisplayCanvas target, ReferenceHub hub)
+    {
+        if (target == null || !NetGuards.IsReadyClient(hub))
+            return;
+
+        int connectionId = hub.connectionToClient.connectionId;
+        if (target.Observers.ContainsKey(connectionId))
+            target.Show(hub);
+        else
+            target.Spawn(hub);
     }
 
     private static DisplayElement FullWidth(DisplayCanvas root)
@@ -252,16 +346,31 @@ internal sealed class FilmmakerOverlay : IDisposable
     private void ClearTitles()
     {
         foreach (Title title in titles)
-            title.Label.Parent.Remove();
+            DestroyCanvasSafe(title.Canvas);
 
         titles.Clear();
     }
 
+    private static void DestroyCanvasSafe(DisplayCanvas target)
+    {
+        if (target == null)
+            return;
+
+        try
+        {
+            target.Destroy();
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"[FilmmakerOverlay] Canvas 破棄時の例外を無視しました: {ex.Message}");
+        }
+    }
+
     public void Dispose()
     {
-        titles.Clear();
+        ClearTitles();
         spawnedTo.Clear();
-        canvas?.Destroy();
+        DestroyCanvasSafe(canvas);
         canvas = null;
     }
 }
