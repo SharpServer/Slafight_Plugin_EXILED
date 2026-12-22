@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using PlayerRoles;
 using Respawning.NamingRules;
 using Random = UnityEngine.Random;
@@ -15,6 +14,17 @@ public static class ForceNaming
     /// バニラと同じ NATO コードです。見た目を揃えるために同じ表を使います。
     /// </summary>
     private static readonly string[] Codes = NineTailedFoxNamingRule.PossibleCodes;
+
+    /// <summary>
+    /// ロシア語の通話表 (Анна, Борис, Василий …) です。NATO コードの東側版として使います。
+    /// </summary>
+    private static readonly string[] EasternCodes =
+    [
+        "ANNA", "BORIS", "VASILY", "GRIGORY", "DMITRY", "YELENA", "ZHENYA", "ZINAIDA",
+        "IVAN", "KONSTANTIN", "LEONID", "MIKHAIL", "NIKOLAI", "OLGA", "PAVEL", "ROMAN",
+        "SEMYON", "TATYANA", "ULYANA", "FYODOR", "KHARITON", "TSAPLYA", "SHURA", "SHCHUKA",
+        "EKHO", "YURI", "YAKOV",
+    ];
 
     /// <summary>
     /// バニラの採番が使えないときに使う連番です。
@@ -42,7 +52,14 @@ public static class ForceNaming
     /// <summary>
     /// バニラの採番を消費せずに、空いている名前を作ります。分隊と非 NTF の隊に使います。
     /// </summary>
-    public static string IssueLocalName()
+    public static string IssueLocalName() => Issue(Codes);
+
+    /// <summary>
+    /// 東側の通話表から、バニラと同じ形式 (<c>BORIS-07</c>) の空いている名前を作ります。
+    /// </summary>
+    public static string IssueEasternName() => Issue(EasternCodes);
+
+    private static string Issue(string[] codes)
     {
         SyncVanillaNames();
 
@@ -50,7 +67,7 @@ public static class ForceNaming
         for (int attempt = 0; attempt < RandomAttempts; attempt++)
         {
             string candidate = Compose(
-                Random.Range(0, Codes.Length),
+                codes[Random.Range(0, codes.Length)],
                 Random.Range(1, MaxUnitNumber + 1));
 
             if (Issued.Add(candidate))
@@ -58,11 +75,11 @@ public static class ForceNaming
         }
 
         // 運が悪かっただけかもしれないので、最後は総当たりで空きを探す。
-        for (int nato = 0; nato < Codes.Length; nato++)
+        for (int code = 0; code < codes.Length; code++)
         {
             for (int number = 1; number <= MaxUnitNumber; number++)
             {
-                string candidate = Compose(nato, number);
+                string candidate = Compose(codes[code], number);
 
                 if (Issued.Add(candidate))
                     return candidate;
@@ -73,25 +90,6 @@ public static class ForceNaming
         fallbackIndex++;
 
         return $"UNIT-{fallbackIndex:00}";
-    }
-
-    /// <summary>
-    /// 渡した候補から、このラウンドでまだ使っていない名前を選びます。使い切ったら 2 代目以降として番号を付けます。
-    /// </summary>
-    public static string IssueFrom(IReadOnlyList<string> candidates)
-    {
-        for (int generation = 1; ; generation++)
-        {
-            string suffix = generation == 1 ? string.Empty : $"・{generation}";
-            List<string> free = [.. candidates.Select(name => name + suffix).Where(name => !Issued.Contains(name))];
-
-            if (free.Count == 0) continue;
-
-            string picked = free[Random.Range(0, free.Count)];
-            Issued.Add(picked);
-
-            return picked;
-        }
     }
 
     /// <summary>
@@ -127,7 +125,7 @@ public static class ForceNaming
     /// <summary>
     /// バニラと同じ <c>ALPHA-01</c> 形式に組みます。
     /// </summary>
-    private static string Compose(int nato, int number) => $"{Codes[nato]}-{number:00}";
+    private static string Compose(string code, int number) => $"{code}-{number:00}";
 
     /// <summary>
     /// バニラの <c>NineTailedFoxNamingRule</c> が使う番号の上限です。

@@ -27,15 +27,6 @@ public sealed class ChaosForce : ForceBase
     /// <remarks>草案「SCP-914 の使用が減点対象から外れ」。</remarks>
     public override ForceImpact Scp914KeycardPenalty => ForceImpact.None;
 
-    /// <summary>
-    /// 本隊の名前です。財団の NATO 式コールサインに対して、ロシア語の部隊名 (狼、雷、イヌワシなど) を名乗ります。
-    /// </summary>
-    private static readonly string[] UnitNames =
-    [
-        "ヴォルク", "グロム", "ベルクート", "ヴィーチャジ", "ルィーシ", "ソーコル", "ブラーン", "モロト",
-        "メドヴェージ", "スコルピオン", "ヴォロン", "ザスローン", "タイフーン", "ロソマーハ", "コルシュン", "シュトルム",
-    ];
-
     /// <inheritdoc />
     public override string TopLeadName => "首領";
 
@@ -51,8 +42,10 @@ public sealed class ChaosForce : ForceBase
     /// <inheritdoc />
     public override string SquadName => "遊撃班";
 
-    /// <inheritdoc />
-    protected override string BuildMainName() => ForceNaming.IssueFrom(UnitNames);
+    /// <summary>
+    /// 本隊は NATO コードの代わりに、東側の通話表で <c>BORIS-07</c> のように名乗ります。
+    /// </summary>
+    protected override string BuildMainName() => ForceNaming.IssueEasternName();
 
     /// <summary>
     /// 分隊は通し番号で名乗ります。
