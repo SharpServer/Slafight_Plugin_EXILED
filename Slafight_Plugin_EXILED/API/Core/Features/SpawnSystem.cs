@@ -322,7 +322,7 @@ public sealed class SpawnSystem : EventHandlerBase
         if (plan is { AllowIntro: true, VanillaWave: NtfSpawnWave } &&
             WaveSpawnContext.ArrivingHelicopter is { } spawner && spawner._playersToDeploy.Count == 0)
         {
-            spawner._sequenceAnimator.ServerSetArriving(false);
+            spawner._sequenceAnimator.ServerSetArriving(targetState: false, force: false);
         }
     }
 

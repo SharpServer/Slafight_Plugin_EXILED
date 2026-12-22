@@ -207,7 +207,7 @@ internal sealed class FilmmakerStage : IDisposable
         {
             case "heliarrive":
                 helicopterUsed = true;
-                Helicopter?.ServerSetArriving(true);
+                Helicopter?.ServerSetArriving(targetState: true, force: true);
                 break;
 
             case "helideploy":
@@ -223,12 +223,19 @@ internal sealed class FilmmakerStage : IDisposable
                     driver.Npc.Position = HelicopterSequenceSpawner.Singleton.Position;
                     driver.Npc.DisableEffect(EffectType.SpawnProtected);
                     HelicopterSequenceSpawner.Singleton.ServerRegisterSpawnedPlayer(driver.Npc.ReferenceHub.roleManager.CurrentRole);
+
+                    // 本体はロープが出る前の登録を無視するが、シーンはロープと同時に滑り降りる絵のため早めに降ろす。
+                    if (!HelicopterSequenceAnimator.RopeDeployed)
+                    {
+                        driver.Npc.ReferenceHub.playerEffectsController.EnableEffect<Rappelling>();
+                        HelicopterSequenceSpawner.Singleton._playersToDeploy.Add(new HelicopterSequenceSpawner.PlayerToDeploy(driver.Npc.ReferenceHub));
+                    }
                 }
 
                 break;
 
             case "helileave":
-                Helicopter?.ServerSetArriving(false);
+                Helicopter?.ServerSetArriving(targetState: false, force: false);
                 break;
 
             case "chaoscar":
@@ -276,7 +283,7 @@ internal sealed class FilmmakerStage : IDisposable
             helicopterUsed = false;
             if (HelicopterSequenceSpawner.Singleton != null)
                 HelicopterSequenceSpawner.Singleton.ResetDeployments();
-            Helicopter?.ServerSetArriving(false);
+            Helicopter?.ServerSetArriving(targetState: false, force: false);
         }
 
         if (carUsed && ChaosCarAnimPlayer.Singleton != null)

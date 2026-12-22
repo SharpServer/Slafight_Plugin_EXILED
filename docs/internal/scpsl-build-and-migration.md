@@ -6,13 +6,13 @@ permalink: /internal/scpsl-build-and-migration/
 
 # SCP:SL 15.0 のビルド・配置構成
 
-2026-12-14 に SCP:SL `15.0` Public Beta（Steam build `27344072`）・LabAPI `2.0.0`・公式 EXILED `10.0.0-beta1`（NuGet `ExMod.Exiled` `10.0.0-beta1` / Harmony `2.4.3`）へ完全移行した。以後は 15.0 単一系統で開発・運用する。
+2026-12-14 に SCP:SL `15.0` Public Beta（Steam build `27344072`）・LabAPI `2.0.0`・公式 EXILED `10.0.0-beta1`（NuGet `ExMod.Exiled` `10.0.0-beta1` / Harmony `2.4.3`）へ完全移行した。以後は 15.0 単一系統で開発・運用する。現在の対象は build `27538155`（2026-12-22 更新）。
 
 ## 現在の構成（SCP:SL 15.0 単一系統）
 
 | 対象 | リポジトリ / ブランチ | 参照・依存 |
 | --- | --- | --- |
-| サーバー本体 | `/home/slaviaaa2/scpsl-server-15.0` | SCP:SL `15.0.0` Public Beta（Steam `-beta public-beta`, build `27344072`） |
+| サーバー本体 | `/home/slaviaaa2/scpsl-server-15.0` | SCP:SL `15.0.0` Public Beta（Steam `-beta public-beta`, build `27538155`） |
 | 起動・更新スクリプト | `/home/slaviaaa2/scpsl-server/{start-server.sh,update-server.sh}` | 15.0 本体ディレクトリを直接起動・更新（`public-beta` 既定） |
 | ゲーム・LabAPI・EXILED | 公式リリース `v10.0.0-beta1` + サーバー Managed | `Northwood.SCPSL`、`LabApi 2.0.0`、`Exiled.API 10.0.0`、`0Harmony 2.4.3` |
 | 参照ミラー | `SL_References` (`master`) | 15.0 Managed DLL、`Northwood.SCPSL-Publicized.dll`、公式 EXILED 10.0.0-beta1、HSM/SNAPI/ProjectMER |
@@ -88,8 +88,16 @@ done
 ## サーバー更新・参照更新
 
 1. `/home/slaviaaa2/scpsl-server/update-server.sh`（既定 `public-beta`）で 15.0 サーバー本体を更新する。
-2. `/home/slaviaaa2/scpsl-server-15.0/SCPSL_Data/Managed/*.dll` を `SL_References` へ反映し、公式 `ExMod.Exiled` パッケージの `Northwood.SCPSL-Publicized.dll` と `Exiled.*`（および `Exiled.tar.gz` の `0Harmony.dll` 等）と揃える。
+2. `/home/slaviaaa2/scpsl-server-15.0/SCPSL_Data/Managed/*.dll` を `SL_References` へ反映し、`Northwood.SCPSL-Publicized.dll` を新しい `Northwood.SCPSL.dll` から `BepInEx.AssemblyPublicizer` 0.4.3（既定オプション）で作り直す。`ExMod.Exiled` 同梱の Publicized は EXILED リリース時点のビルドで古いため使わない（`build/Slafight.Common.targets` が `SL_References` 側へ差し替える）。`Exiled.*` と `0Harmony.dll` は、EXILED の新リリースが出たときだけ揃える。
 3. 上記ビルド順で 4 プラグインを再ビルドし、SHA-256 と起動ログ（`SCP Secret Laboratory/LocalAdminLogs/7777/`）を確認する。
+
+### build `27538155` で確認した非互換
+
+- `WaveManager.OnWaveAnimation` は `OnWaveAnimationStart` に改名された。
+- `HelicopterSequenceAnimator.ServerSetArriving` は `(targetState, force)` になった。`HelicopterSequenceSpawner.ServerRegisterSpawnedPlayer` は、ロープが出る前（到着から 12 秒まで）の登録を無視する。
+- `RoomName` の途中に `Hcz953` が追加され、`SzGateA` 以降の値が 1 ずつずれた。地上の子部屋のアセットは旧値のままなので、地上の部屋の判定に `RoomName.Sz*`（`SzExterior` 以外）を使わない。
+- EXILED `10.0.0-beta1` は `HCZ_953` を知らず、`RoomType.Unknown` になる。
+- 起動時に EXILED の `FixDecontaminationSpam` が 1 件だけパッチに失敗する。同じ修正が本体に入ったため影響はない。
 
 ## 14.2.7 退避先（削除禁止）
 

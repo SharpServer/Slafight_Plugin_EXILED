@@ -33,7 +33,7 @@ internal static class SpawnVehicleTriggerPatch
     {
         List<CodeInstruction> code = instructions.ToList();
         MethodInfo invoke = AccessTools.Method(typeof(Action<SpawnableWaveBase>), nameof(Action<SpawnableWaveBase>.Invoke));
-        FieldInfo animation = AccessTools.Field(typeof(WaveManager), nameof(WaveManager.OnWaveAnimation));
+        FieldInfo animation = AccessTools.Field(typeof(WaveManager), nameof(WaveManager.OnWaveAnimationStart));
         FieldInfo trigger = AccessTools.Field(typeof(WaveManager), nameof(WaveManager.OnWaveTrigger));
 
         CodeInstruction FindInvoke(FieldInfo field)

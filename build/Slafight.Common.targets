@@ -28,4 +28,20 @@
             </ReferencePath>
         </ItemGroup>
     </Target>
+
+    <!--
+        ExMod.Exiled が同梱する Northwood.SCPSL-Publicized は、EXILED リリース時点のゲーム本体で固定されている。
+        Public Beta は EXILED より先に更新されるため、サーバー実体と同じビルドから作った SL_References 側に差し替える。
+        差し替えないと、改名・削除された API や値がずれた enum が、コンパイルを通ったまま実行時に壊れる。
+    -->
+    <Target Name="PreferServerGameAssembly" AfterTargets="ResolveAssemblyReferences">
+        <Error Condition="!Exists('$(SL_References)\Northwood.SCPSL-Publicized.dll')" Text="SL_References に Northwood.SCPSL-Publicized.dll がありません。" />
+        <ItemGroup>
+            <ReferencePath Remove="@(ReferencePath->WithMetadataValue('Filename', 'Northwood.SCPSL-Publicized'))" />
+            <ReferencePath Include="$(SL_References)\Northwood.SCPSL-Publicized.dll">
+                <Private>false</Private>
+                <ReferenceSourceTarget>ResolveAssemblyReference</ReferenceSourceTarget>
+            </ReferencePath>
+        </ItemGroup>
+    </Target>
 </Project>
