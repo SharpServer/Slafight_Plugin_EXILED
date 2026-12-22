@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Slafight_Plugin_EXILED.API.Features.DisplayKit;
@@ -54,7 +55,26 @@ public sealed class RoleHudState : IEquatable<RoleHudState>
     public override int GetHashCode() => HashCode.Combine(RoleText, TeamText, ObjectiveText, SpecificText, IsVisible);
 }
 
-/// <summary>右上 部隊（ForceHud）の描画状態。</summary>
+/// <summary>味方一覧の 1 人分です。</summary>
+/// <param name="Value">体力や階位の表示です。</param>
+/// <param name="Shield">ヒュームシールドの表示です。無ければ空。</param>
+/// <param name="Bar01">主バーの割合です。</param>
+/// <param name="Shield01">シールドのバーの割合です。シールドを持たない役職は null。</param>
+public sealed record RosterEntry(string Name, string Value, string Shield, string Distance, float Bar01, float? Shield01);
+
+/// <summary>味方一覧の 1 陣営分です。</summary>
+/// <param name="HiddenCount">載せきれなかった人数です。</param>
+/// <param name="Footer">陣営の状況の行です。</param>
+public sealed record RosterSection(string Title, string Color, IReadOnlyList<RosterEntry> Entries, int HiddenCount, IReadOnlyList<string> Footer)
+{
+    public bool Equals(RosterSection? other) =>
+        other is not null && Title == other.Title && Color == other.Color && HiddenCount == other.HiddenCount &&
+        Entries.SequenceEqual(other.Entries) && Footer.SequenceEqual(other.Footer);
+
+    public override int GetHashCode() => HashCode.Combine(Title, Entries.Count, HiddenCount);
+}
+
+/// <summary>右上 部隊（ForceHud）と味方一覧（RosterHud）の描画状態。</summary>
 public sealed class SquadHudState : IEquatable<SquadHudState>
 {
     public static readonly SquadHudState Hidden = new(string.Empty, [], false);
@@ -66,6 +86,15 @@ public sealed class SquadHudState : IEquatable<SquadHudState>
         IsVisible = isVisible && (Header.Length > 0 || Lines.Count > 0);
     }
 
+    public SquadHudState(IReadOnlyList<RosterSection> roster)
+        : this(roster.Count > 0 ? roster[0].Title : string.Empty, [])
+    {
+        Roster = roster;
+    }
+
+    /// <summary>味方一覧です。空なら <see cref="Lines"/> を部隊表示として描きます。</summary>
+    public IReadOnlyList<RosterSection> Roster { get; } = [];
+
     public string Header { get; }
     public IReadOnlyList<string> Lines { get; }
     public bool IsVisible { get; }
@@ -74,7 +103,7 @@ public sealed class SquadHudState : IEquatable<SquadHudState>
     {
         if (other is null) return false;
         if (ReferenceEquals(this, other)) return true;
-        if (IsVisible != other.IsVisible || !string.Equals(Header, other.Header, StringComparison.Ordinal) || Lines.Count != other.Lines.Count)
+        if (IsVisible != other.IsVisible || !string.Equals(Header, other.Header, StringComparison.Ordinal) || Lines.Count != other.Lines.Count || !Roster.SequenceEqual(other.Roster))
             return false;
 
         for (int i = 0; i < Lines.Count; i++)

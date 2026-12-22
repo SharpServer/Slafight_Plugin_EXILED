@@ -29,12 +29,13 @@ public sealed class ScpTeam : CustomTeam
         if (generators.Count == 0) return string.Empty;
 
         int engaged = generators.Count(generator => generator.IsEngaged);
-        List<string> lines = [$"発電機 <color={(engaged > 0 ? ServerColors.Orange : ServerColors.Silver)}>{engaged}/{generators.Count}</color>"];
+        string lamps = $"<color={ServerColors.Pumpkin}>{new string('■', engaged)}</color><color={ServerColors.Nickel}>{new string('■', generators.Count - engaged)}</color>";
+        List<string> lines = [$"発電機  {lamps}  {engaged}/{generators.Count}"];
 
         lines.AddRange(generators
             .Where(generator => generator.IsActivating && !generator.IsEngaged)
             .OrderBy(generator => generator.CurrentTime)
-            .Select(generator => $"<color={ServerColors.Yellow}>{generator.Room.TranslateRoomName()} 起動まで {generator.CurrentTime:F0}秒</color>"));
+            .Select(generator => $"<color={ServerColors.Yellow}>{generator.Room.TranslateRoomName()} {generator.CurrentTime:F0}秒</color>"));
 
         return string.Join("\n", lines);
     }

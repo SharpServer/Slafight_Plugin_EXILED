@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using global::DisplayKit.Elements;
 using global::DisplayKit.Enums;
 using UnityEngine;
@@ -307,6 +308,9 @@ public static class BuiltInHudThemes
 
         public HudSlotVisuals BuildSquad(DisplayCanvas root, SquadHudState state)
         {
+            if (state.Roster.Count > 0)
+                return BuildRoster(root, state.Roster);
+
             DisplayElement anchor = root.AddAnchoredBox(UiAnchor.TopRight, marginX: SquadRight, marginY: SquadTop);
             DisplayElement col = anchor.AddColumn(Align.FlexEnd).MinMaxWidth(240f);
 
@@ -347,6 +351,85 @@ public static class BuiltInHudThemes
                 entranceOffsetX: spec.SlideDistance * 0.7f,
                 entranceOffsetY: 0f,
                 entranceDuration: spec.SlideDuration * 0.85f);
+        }
+
+        // ==================== ROSTER（右上・味方一覧）====================
+
+        private const float RosterWidth = 252f;
+        private const float RosterPadding = 12f;
+
+        private HudSlotVisuals BuildRoster(DisplayCanvas root, IReadOnlyList<RosterSection> sections)
+        {
+            DisplayElement anchor = root.AddAnchoredBox(UiAnchor.TopRight, marginX: SquadRight, marginY: SquadTop);
+            DisplayElement stack = anchor.AddColumn();
+
+            foreach (RosterSection section in sections)
+            {
+                Color accent = ColorUtility.TryParseHtmlString(section.Color, out Color parsed) ? parsed : spec.AccentFallback;
+
+                // 空や照明の色に文字が溶けないよう、背景板を持たないテーマでも薄い下地を敷く。
+                DisplayElement card = stack.AddColumn()
+                    .WidthPx(RosterWidth)
+                    .Margin(0f, 0f, 6f, 0f)
+                    .Background(UiColors.PlateSlate.WithAlpha(Mathf.Max(spec.SurfaceColor.a, 0.58f)))
+                    .Padding(7f, RosterPadding)
+                    .RightAccentBorder(spec.AccentWidth, accent);
+
+                DisplayElement header = card.AddRow(Align.Center, Justify.SpaceBetween);
+                header.AddLabel(section.Title, 15f, Color.Lerp(accent, Color.white, 0.35f), spec.HeaderFont, FontStyle.Bold, wrap: false)
+                    .WithLetterSpacing(spec.LetterSpacing * 0.5f)
+                    .WithShadow();
+
+                int count = section.Entries.Count + section.HiddenCount;
+                header.AddLabel(count > 0 ? $"味方 {count}" : "味方なし", 12.5f, spec.SecondaryText, wrap: false).WithShadow();
+
+                foreach (RosterEntry entry in section.Entries)
+                    AddRosterEntry(card, entry);
+
+                if (section.HiddenCount > 0)
+                    card.AddLabel($"他 {section.HiddenCount} 名", 12.5f, spec.SecondaryText, align: TextAnchor.MiddleRight, wrap: false)
+                        .WithMargin(top: 5f);
+
+                if (section.Footer.Count == 0) continue;
+
+                card.AddDivider(UiColors.SteelSubtle, verticalMargin: 7f);
+
+                foreach (string line in section.Footer)
+                    card.AddLabel(line, 13f, spec.SecondaryText, wrap: false).WithShadow();
+            }
+
+            return new HudSlotVisuals(
+                motionRoot: stack,
+                entranceOffsetX: spec.SlideDistance * 0.7f,
+                entranceOffsetY: 0f,
+                entranceDuration: spec.SlideDuration * 0.85f);
+        }
+
+        private void AddRosterEntry(DisplayElement card, RosterEntry entry)
+        {
+            float barWidth = RosterWidth - RosterPadding * 2f - spec.AccentWidth;
+            Color health = entry.Bar01 > 0.5f ? UiColors.StatusSage : entry.Bar01 > 0.25f ? UiColors.AlertAmber : UiColors.AlertCrimson;
+
+            DisplayElement row = card.AddRow(Align.Center, Justify.SpaceBetween).Margin(7f, 0f, 3f, 0f);
+            row.AddLabel(entry.Name, 15f, UiColors.InkPrimary, fontStyle: FontStyle.Bold, wrap: false).WithShadow();
+
+            DisplayElement values = row.AddRow(Align.Center, Justify.FlexEnd);
+            values.AddLabel(entry.Value, 14f, UiColors.InkPrimary, FontType.RobotoMonoRegular, wrap: false).WithShadow();
+
+            if (entry.Shield.Length > 0)
+                values.AddLabel(entry.Shield, 12.5f, UiColors.UnitBlue, FontType.RobotoMonoRegular, wrap: false).WithMargin(left: 4f).WithShadow();
+
+            // 距離の桁が変わっても体力の位置が揺れないよう、幅を固定する。
+            values.AddColumn(Align.FlexEnd).WidthPx(46f)
+                .AddLabel(entry.Distance, 12.5f, spec.SecondaryText, FontType.RobotoMonoRegular, wrap: false).WithShadow();
+
+            if (entry.Shield01 is { } shield)
+            {
+                card.AddProgressBar(shield, UiColors.UnitBlue, barWidth, 2f);
+                card.AddElement().HeightPx(1f);
+            }
+
+            card.AddProgressBar(entry.Bar01, health, barWidth, 4f);
         }
 
         // ==================== EVENT（左上・Ping の下）====================

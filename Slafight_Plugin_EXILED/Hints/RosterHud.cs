@@ -20,11 +20,10 @@ public static class RosterHud
     /// <summary>1 つの陣営で並べる人数の上限です。体力の多い順に出し、残りは人数だけ示します。</summary>
     private const int MaxMembers = 8;
 
-    private const string MutedColor = "#9a9a9a";
-
     /// <summary>
     /// このプレイヤーが見る味方一覧を組みます。一覧を出す陣営に載っていなければ null。
     /// </summary>
+    /// <remarks>本人の体力は左下に出ているので載せません。複数の陣営に載る人 (SCP-3005) も 1 度だけ出します。</remarks>
     public static SquadHudState? Build(Player viewer)
     {
         if (!viewer.IsAlive) return null;
@@ -33,69 +32,56 @@ public static class RosterHud
 
         if (teams.Count == 0) return null;
 
-        // 複数の陣営に載る役職 (SCP-3005) は、2 つ目からを小見出しで続ける。
-        string header = string.Empty;
-        List<string> lines = [];
+        HashSet<Player> listed = [viewer];
+        List<RosterSection> sections = [];
 
         foreach (CustomTeam team in teams)
         {
             List<Player> members =
             [
                 .. Player.List
-                    .Where(player => player.IsSafePlayer() && player.IsAlive && team.IsRosterMember(player))
+                    .Where(player => player.IsSafePlayer() && player.IsAlive && !listed.Contains(player) && team.IsRosterMember(player))
                     .OrderByDescending(player => player.MaxHealth)
                     .ThenBy(player => player.Id)
             ];
 
-            string title = $"{team.HudName} <color={MutedColor}>{members.Count}</color>";
+            listed.UnionWith(members);
 
-            if (header.Length == 0)
-                header = title;
-            else
-                lines.Add($"<b>{title}</b>");
+            string footer = team.RosterFooter(viewer);
 
-            lines.AddRange(members.Take(MaxMembers).Select(member => MemberLine(viewer, member, team)));
-
-            if (members.Count > MaxMembers)
-                lines.Add($"<color={MutedColor}>他 {members.Count - MaxMembers} 名</color>");
-
-            if (team.RosterFooter(viewer) is { Length: > 0 } footer)
-                lines.AddRange(footer.Split('\n'));
+            sections.Add(new RosterSection(
+                team.Name,
+                team.Color,
+                [.. members.Take(MaxMembers).Select(member => Entry(viewer, member))],
+                Mathf.Max(0, members.Count - MaxMembers),
+                string.IsNullOrEmpty(footer) ? [] : footer.Split('\n')));
         }
 
-        return new SquadHudState(header, lines, isVisible: true);
+        return new SquadHudState(sections);
     }
 
-    private static string MemberLine(Player viewer, Player member, CustomTeam team)
+    private static RosterEntry Entry(Player viewer, Player member)
     {
         string name = CustomSeason.Current.LocalizeScpText(CustomRole.Of(member)?.Name ?? member.Role.Name).RemoveUnityRichTextTag();
-        string line = $"<color={team.Color}>{name}</color>  {Status(member)}";
+        string distance = $"{Mathf.RoundToInt(Vector3.Distance(PositionOf(viewer), PositionOf(member)))}m";
 
-        if (member == viewer) return line;
+        if (member.Role is Scp079Role computer)
+            return new RosterEntry(name, $"Lv.{computer.Level}", string.Empty, distance, Ratio(computer.Energy, computer.MaxEnergy), null);
 
-        int distance = Mathf.RoundToInt(Vector3.Distance(PositionOf(viewer), PositionOf(member)));
+        bool hasShield = member.MaxHumeShield > 0f;
 
-        return $"{line}  <color={MutedColor}>{distance}m</color>";
+        return new RosterEntry(
+            name,
+            Number(member.Health),
+            hasShield && member.HumeShield >= 1f ? $"+{Number(member.HumeShield)}" : string.Empty,
+            distance,
+            Ratio(member.Health, member.MaxHealth),
+            hasShield ? Ratio(member.HumeShield, member.MaxHumeShield) : null);
     }
 
-    private static string Status(Player player)
-    {
-        if (player.Role is Scp079Role computer)
-            return $"Lv.{computer.Level}  {Gauge(computer.Energy, computer.MaxEnergy)} <color={MutedColor}>AP</color>";
+    private static string Number(float value) => Mathf.CeilToInt(value).ToString(CultureInfo.InvariantCulture);
 
-        string health = $"{Gauge(player.Health, player.MaxHealth)} <color={MutedColor}>HP</color>";
-
-        return player.MaxHumeShield > 0f
-            ? $"{health}  {Gauge(player.HumeShield, player.MaxHumeShield)} <color={MutedColor}>HS</color>"
-            : health;
-    }
-
-    private static string Gauge(float value, float maximum)
-    {
-        string color = ColorExtensions.ToGradientColor(maximum > 0f ? value / maximum : 0f, redToGreen: true).ToHex();
-
-        return $"<color={color}>{Mathf.CeilToInt(value).ToString(CultureInfo.InvariantCulture)}</color>";
-    }
+    private static float Ratio(float value, float maximum) => maximum > 0f ? Mathf.Clamp01(value / maximum) : 0f;
 
     private static Vector3 PositionOf(Player player) =>
         player.Role is Scp079Role computer ? computer.CameraPosition : player.Position;
