@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using PlayerRoles;
 using Respawning.NamingRules;
 using Random = UnityEngine.Random;
@@ -72,6 +73,25 @@ public static class ForceNaming
         fallbackIndex++;
 
         return $"UNIT-{fallbackIndex:00}";
+    }
+
+    /// <summary>
+    /// 渡した候補から、このラウンドでまだ使っていない名前を選びます。使い切ったら 2 代目以降として番号を付けます。
+    /// </summary>
+    public static string IssueFrom(IReadOnlyList<string> candidates)
+    {
+        for (int generation = 1; ; generation++)
+        {
+            string suffix = generation == 1 ? string.Empty : $"・{generation}";
+            List<string> free = [.. candidates.Select(name => name + suffix).Where(name => !Issued.Contains(name))];
+
+            if (free.Count == 0) continue;
+
+            string picked = free[Random.Range(0, free.Count)];
+            Issued.Add(picked);
+
+            return picked;
+        }
     }
 
     /// <summary>

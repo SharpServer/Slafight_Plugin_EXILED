@@ -28,8 +28,34 @@ public sealed class ChaosForce : ForceBase
     public override ForceImpact Scp914KeycardPenalty => ForceImpact.None;
 
     /// <summary>
+    /// 本隊の異名です。財団の NATO 式コールサインは使いません。
+    /// </summary>
+    private static readonly string[] Aliases =
+    [
+        "黒蠍", "灰狼", "赤鴉", "夜鷹", "鉄蛇", "禿鷲", "狂犬", "黒豹",
+        "毒蜂", "白鮫", "砂蜥蜴", "影虎", "火蜥蜴", "錆鴉", "双頭蛇", "蒼鷹",
+    ];
+
+    /// <inheritdoc />
+    public override string TopLeadName => "首領";
+
+    /// <inheritdoc />
+    public override string SubLeadName => "副首領";
+
+    /// <inheritdoc />
+    public override string MemberName => "工作員";
+
+    /// <inheritdoc />
+    public override string MainForceName => "襲撃隊";
+
+    /// <inheritdoc />
+    public override string SquadName => "遊撃班";
+
+    /// <inheritdoc />
+    protected override string BuildMainName() => ForceNaming.IssueFrom(Aliases);
+
+    /// <summary>
     /// 分隊は通し番号で名乗ります。
     /// </summary>
-    /// <remarks>本隊は既定どおり NATO 名です。</remarks>
     protected override string BuildSquadName() => $"第{Ordinal}{SquadName}";
 }
