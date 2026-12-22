@@ -40,7 +40,8 @@ public sealed class ModeratorRole : CustomRole
 
     protected override void OnSpawned()
     {
-        previousDisplayName = Player.DisplayNickname;
+        // DisplayNickname は本体が付ける目印のタグまで含むので、素の名前を控える。
+        previousDisplayName = Player.CustomName;
         hadNoclipPermitted = Player.IsNoclipPermitted;
 
         Player.IsGodModeEnabled = true;

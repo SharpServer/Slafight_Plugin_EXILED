@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text.RegularExpressions;
 using Exiled.API.Features;
 using Slafight_Plugin_EXILED.API.Core.Features;
 
@@ -58,9 +57,6 @@ public sealed class CustomInfoDisplayOptions
 public static class CustomInfoDisplay
 {
     private const string EmptyColorTag = "<color=#FFFFFF></color>";
-    // バニラ Misc.PlayerCustomInfoRegex で弾かれる文字（絵文字・装飾記号・タグ文字等）を名札用ニックネームから除去する。
-    private static readonly Regex UnsupportedCustomNameChars =
-        new(@"[^\p{L}\p{P}\p{Sc}\p{N} ^=+|~`\n]", RegexOptions.Compiled);
     // 切断後に同じ Player.Id が再利用されても、前の人の名札を引き継がない。
     private static readonly ConditionalWeakTable<Player, DisplayState> States = new();
 
@@ -119,11 +115,11 @@ public static class CustomInfoDisplay
 
     private static void Render(Player player, string? customInfo, CustomInfoDisplayOptions options)
     {
-        string roleReplacement = ProcessText(
+        string roleReplacement = NameplateText.Sanitize(
             CustomSeason.Current.LocalizeScpText(ResolveRoleName(player, customInfo, options)));
-        string customName = ProcessCustomNameText(GetCustomName(player));
-        string unitName = ProcessText(DisguiseAppearance.GetApparentUnitName(player));
-        string extraInfo = ProcessText(ResolveExtraInfo(player));
+        string customName = NameplateText.Sanitize(GetCustomName(player), allowSize: false);
+        string unitName = NameplateText.Sanitize(DisguiseAppearance.GetApparentUnitName(player));
+        string extraInfo = NameplateText.Sanitize(ResolveExtraInfo(player));
         bool hasForceLine = !string.IsNullOrWhiteSpace(extraInfo) &&
                             options.Order.Contains(CustomInfoDisplayOptions.ExtraInfoToken);
 
@@ -214,18 +210,6 @@ public static class CustomInfoDisplay
             return GetRoleName(player);
 
         return options.RoleNameOverride ?? customInfo ?? GetRoleName(player);
-    }
-
-    private static string ProcessText(string? text)
-        => string.IsNullOrEmpty(text) ? string.Empty : text.Replace("[br]", "\n");
-
-    private static string ProcessCustomNameText(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-            return string.Empty;
-
-        string normalized = ProcessText(text).Replace('[', '|').Replace(']', '|');
-        return UnsupportedCustomNameChars.Replace(normalized, string.Empty);
     }
 
     private static string BuildLine(string text)

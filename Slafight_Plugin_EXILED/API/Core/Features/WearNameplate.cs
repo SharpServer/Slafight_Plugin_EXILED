@@ -1,5 +1,4 @@
 using System;
-using System.Text.RegularExpressions;
 using CustomPlayerEffects;
 using Exiled.API.Enums;
 using Exiled.API.Features;
@@ -19,11 +18,6 @@ internal sealed class WearNameplate
     private const float FollowInterval = 0.05f;
     private const float FollowThreshold = 0.01f;
     private const int MaxInfoLength = 400;
-
-    /// <summary>
-    /// CustomInfo の検証を通らない文字です。1 文字でも残ると名札全体が拒否されます。
-    /// </summary>
-    private static readonly Regex UnsupportedBadgeText = new Regex(@"[^\p{L}\p{P}\p{Sc}\p{N} ^=+|~`]", RegexOptions.Compiled);
 
     private readonly Player owner;
     private readonly Npc npc;
@@ -95,7 +89,7 @@ internal sealed class WearNameplate
     {
         if (player.BadgeHidden || string.IsNullOrWhiteSpace(player.RankName)) return string.Empty;
 
-        string text = UnsupportedBadgeText.Replace(player.RankName.Replace('[', '|').Replace(']', '|'), string.Empty).Trim();
+        string text = NameplateText.Plain(player.RankName).Trim();
 
         return text.Length == 0 ? string.Empty : $"<color={BadgeColor(player.RankColor)}>{text}</color>\n";
     }
