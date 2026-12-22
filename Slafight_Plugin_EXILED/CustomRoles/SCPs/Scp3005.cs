@@ -46,7 +46,8 @@ public sealed class Scp3005 : CustomRole
     public override string DeathSchematic => NeutralizedSchematic;
     public override float? MaxHealth => 55556f;
     public override float? Health => 55555f;
-    public override IReadOnlyList<RoleEffect> Effects => [RoleEffect.Of<Slowness>(25)];
+    /// <summary>素体は生存者にしか隠せない (隠すと観戦者に位置が届かない) ので、観戦者の画面のゾンビは Fade で消します。</summary>
+    public override IReadOnlyList<RoleEffect> Effects => [RoleEffect.Of<Slowness>(25), RoleEffect.Of<Fade>(255)];
 
     /// <summary>脱出すると第五教会 司祭になります。</summary>
     public override SpawnSetRoleDefinition? Escape(EscapeContext escape) => SpawnSetRoleDefinition.Custom<FifthistPriest>();
