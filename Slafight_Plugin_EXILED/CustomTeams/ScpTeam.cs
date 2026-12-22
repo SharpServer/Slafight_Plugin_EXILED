@@ -1,8 +1,11 @@
+using System.Collections.Generic;
+using System.Linq;
 using Exiled.API.Features;
 using Exiled.Events.Patches.Generic;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Enums;
+using Slafight_Plugin_EXILED.Extensions;
 
 namespace Slafight_Plugin_EXILED.CustomTeams;
 
@@ -15,6 +18,26 @@ public sealed class ScpTeam : CustomTeam
     public override VictoryCondition Victory => VictoryCondition.LastStanding(40);
 
     public override string Objective => "己の本能・復讐心と利益の為に動け";
+
+    public override bool ShowsRoster => true;
+
+    /// <summary>発電機の起動数と、起動中の発電機の残り時間です。</summary>
+    public override string RosterFooter(Player viewer)
+    {
+        List<Generator> generators = [.. Generator.List.Where(generator => generator is not null)];
+
+        if (generators.Count == 0) return string.Empty;
+
+        int engaged = generators.Count(generator => generator.IsEngaged);
+        List<string> lines = [$"発電機 <color={(engaged > 0 ? ServerColors.Orange : ServerColors.Silver)}>{engaged}/{generators.Count}</color>"];
+
+        lines.AddRange(generators
+            .Where(generator => generator.IsActivating && !generator.IsEngaged)
+            .OrderBy(generator => generator.CurrentTime)
+            .Select(generator => $"<color={ServerColors.Yellow}>{generator.Room.TranslateRoomName()} 起動まで {generator.CurrentTime:F0}秒</color>"));
+
+        return string.Join("\n", lines);
+    }
 
     protected override bool IncludesVanilla(Player player)
     {

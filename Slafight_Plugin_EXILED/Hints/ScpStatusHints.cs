@@ -13,6 +13,7 @@ using HintServiceMeow.Core.Utilities;
 using MEC;
 using PlayerRoles;
 using Slafight_Plugin_EXILED.API.Core.Features;
+using Slafight_Plugin_EXILED.API.Features.DisplayKit;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 using AbstractHint = HintServiceMeow.Core.Models.Hints.AbstractHint;
@@ -406,6 +407,13 @@ public class ScpStatusHints : EventHandlerBase
     {
         if (!_registered)
             return;
+
+        // DisplayKit の HUD では RosterHud が同じ一覧を出す。
+        if (HudBackend.UseDisplayKitPrimary)
+        {
+            ClearAll();
+            return;
+        }
 
         // StatusHintBuildContext が IReadOnlyList (インデックスアクセス) を要求するため ToList() が必要。
         var players = Player.List.ToList();

@@ -882,8 +882,17 @@ public class PlayerHUD : EventHandlerBase
 
     private void SyncSquadHud(Player viewer, Player hudTarget)
     {
-        IReadOnlyList<string> rows = !ReferenceEquals(viewer.ReferenceHub, hudTarget.ReferenceHub) &&
-            DisguiseAppearance.TryGetDisguise(hudTarget, out _)
+        // 変装中の相手を観戦している人には、味方一覧で正体を漏らさない。
+        bool hidesIdentity = !ReferenceEquals(viewer.ReferenceHub, hudTarget.ReferenceHub) &&
+            DisguiseAppearance.TryGetDisguise(hudTarget, out _);
+
+        if (HudBackend.UseDisplayKitPrimary && !hidesIdentity && RosterHud.Build(hudTarget) is { } roster)
+        {
+            HudBackend.SetSquad(viewer, roster);
+            return;
+        }
+
+        IReadOnlyList<string> rows = hidesIdentity
             ? ForceHud.DisguisedRows(hudTarget)
             : ForceHud.Rows(hudTarget);
         if (HudBackend.UseDisplayKitPrimary)
