@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using AdminToys;
 using Exiled.API.Features;
+using Exiled.API.Features.Items;
 using LabApi.Events.Arguments.PlayerEvents;
 using MEC;
 using ProjectMER.Events.Arguments;
@@ -465,21 +467,21 @@ public sealed class OmegaSiloController : EventHandlerBase
 
         Vector3 slotPos = silo.GetAnchorWorldPosition(side == SlotSide.A ? InteractableKind.SlotA : InteractableKind.SlotB);
 
-        if (player.CurrentItem == null || !CustomItem.TryGet<OmegaWarheadAccess>(player.CurrentItem.Serial, out OmegaWarheadAccess heldPass))
+        if (player.CurrentItem == null || !IsAuthorizedCard(player.CurrentItem))
         {
             silo.PlayAudio(AudioPaths.Objects.DoorKeycardDeny, "slot_deny", slotPos, 12f);
-            player.ShowHint("<color=orange>OMEGA WARHEAD アクセスパスを手に持ってください。</color>", 3f);
+            player.ShowHint("<color=orange>隊長級以上のキーカードを手に持ってください。</color>", 3f);
             return;
         }
 
         uint playerNetId = player.GetNetId();
+        ushort cardSerial = player.CurrentItem.Serial;
 
-        // 反対側が運営コマンドで事前認証済みであれば、この1枚のパスで認証を完了させる。
+        // 反対側が運営コマンドで事前認証済みであれば、この1枚で認証を完了させる。
         bool otherAdminLatched = (side == SlotSide.A && silo.AdminSlotB) || (side == SlotSide.B && silo.AdminSlotA);
         if (otherAdminLatched)
         {
             silo.ClearPending();
-            heldPass.Destroy();
             silo.Authorize();
             silo.PlayAudio(AudioPaths.Objects.DoorKeycardAllow, "slot_allow", slotPos, 16f);
             silo.PlayAudio(AudioPaths.Objects.DoorOpen, "cover_open", silo.GetAnchorWorldPosition(InteractableKind.Lever), 16f);
@@ -513,13 +515,9 @@ public sealed class OmegaSiloController : EventHandlerBase
                 return;
             }
 
-            if (TryResolvePendingPass(silo, heldPass.Serial, out OmegaWarheadAccess? firstPass, out ExiledPlayer? firstOwner))
+            if (TryResolvePendingCard(silo, cardSerial, out ExiledPlayer? firstOwner))
             {
-                // 二人認証成立：双方のアクセスパスを消費して起爆許可へ移行する。
                 silo.ClearPending();
-                firstPass!.Destroy();
-                heldPass.Destroy();
-
                 silo.Authorize();
                 silo.PlayAudio(AudioPaths.Objects.DoorKeycardAllow, "slot_allow", slotPos, 16f);
                 silo.PlayAudio(AudioPaths.Objects.DoorOpen, "cover_open", silo.GetAnchorWorldPosition(InteractableKind.Lever), 16f);
@@ -531,39 +529,39 @@ public sealed class OmegaSiloController : EventHandlerBase
                 return;
             }
 
-            // 先行側のパスが消えている／所持者が不在・離脱なら仕切り直す。
+            // 先行側がカードを手放している／所持者が不在・離脱なら仕切り直す。
             silo.ClearPending();
         }
 
-        silo.StartPending(side, playerNetId, heldPass.Serial);
+        silo.StartPending(side, playerNetId, cardSerial);
         silo.PlayAudio(AudioPaths.Objects.DoorKeycardAllow, "slot_wait", slotPos, 14f);
         string needLabel = side == SlotSide.A ? "B" : "A";
         player.ShowHint($"<color=#CFE3FF>スロット {needLabel} での二人目認証を待機中（{TwoPersonWindowSeconds:0}秒）</color>", TwoPersonWindowSeconds);
     }
 
-    private static bool TryResolvePendingPass(SiloInstance silo, ushort secondPassSerial, out OmegaWarheadAccess? pass, out ExiledPlayer? owner)
+    /// <summary>隊長級以上の権限を持つカードか、専用のアクセスパスか。</summary>
+    private static bool IsAuthorizedCard(Item item) =>
+        item is Keycard card && KeycardAccessLevels.FromPermissions(card.Permissions).IsCaptainGrade ||
+        CustomItem.TryGet<OmegaWarheadAccess>(item.Serial, out _);
+
+    private static bool TryResolvePendingCard(SiloInstance silo, ushort secondCardSerial, out ExiledPlayer? owner)
     {
-        pass = null;
         owner = null;
 
-        if (silo.PendingPassSerial == 0 || silo.PendingPassSerial == secondPassSerial)
+        if (silo.PendingCardSerial == 0 || silo.PendingCardSerial == secondCardSerial)
             return false;
 
-        if (!CustomItem.TryGet<OmegaWarheadAccess>(silo.PendingPassSerial, out OmegaWarheadAccess found))
-            return false;
-
-        ExiledPlayer? currentOwner = found.Owner;
+        ExiledPlayer? currentOwner = ExiledPlayer.Get(silo.PendingPlayerNetId);
         if (currentOwner == null || !currentOwner.IsSafePlayer() || !currentOwner.IsAlive)
             return false;
 
-        if (currentOwner.GetNetId() != silo.PendingPlayerNetId)
+        if (currentOwner.Items.All(item => item.Serial != silo.PendingCardSerial))
             return false;
 
         Vector3 firstSlotPos = silo.GetAnchorWorldPosition(silo.PendingSide == SlotSide.A ? InteractableKind.SlotA : InteractableKind.SlotB);
         if ((currentOwner.Position - firstSlotPos).sqrMagnitude > MaxPendingOwnerDistance * MaxPendingOwnerDistance)
             return false;
 
-        pass = found;
         owner = currentOwner;
         return true;
     }
@@ -687,7 +685,7 @@ public sealed class OmegaSiloController : EventHandlerBase
         public bool HasActivePending => PendingSide.HasValue && Time.time <= PendingExpiresAt;
         public SlotSide? PendingSide { get; private set; }
         public uint PendingPlayerNetId { get; private set; }
-        public ushort PendingPassSerial { get; private set; }
+        public ushort PendingCardSerial { get; private set; }
         public float PendingExpiresAt { get; private set; }
 
         public Vector3 GetAnchorWorldPosition(InteractableKind kind) =>
@@ -771,13 +769,13 @@ public sealed class OmegaSiloController : EventHandlerBase
             CollectSiloLights();
         }
 
-        public void StartPending(SlotSide side, uint playerNetId, ushort passSerial)
+        public void StartPending(SlotSide side, uint playerNetId, ushort cardSerial)
         {
             ClearPending();
 
             PendingSide = side;
             PendingPlayerNetId = playerNetId;
-            PendingPassSerial = passSerial;
+            PendingCardSerial = cardSerial;
             PendingExpiresAt = Time.time + TwoPersonWindowSeconds;
 
             string waitingFor = side == SlotSide.A ? "B" : "A";
@@ -808,7 +806,7 @@ public sealed class OmegaSiloController : EventHandlerBase
             pendingTimeout = default;
             PendingSide = null;
             PendingPlayerNetId = 0;
-            PendingPassSerial = 0;
+            PendingCardSerial = 0;
             PendingExpiresAt = 0f;
         }
 

@@ -577,10 +577,10 @@
   category: いまは手に入らないもの
   base: カスタムキーカード
   version: v2.0 変更
-  summary: OMEGA WARHEADサイロの認証に使う使い捨てのパス。
+  summary: OMEGA WARHEADサイロの認証に使うパス。隊長級以上のキーカードの代わりになる。
   where: 入手方法は未設定
   permission: 収容3
-  effect: 2人が1枚ずつ、別々のスロットに6秒以内に使うと、起爆レバーのカバーが開く。
+  effect: 2人が別々のスロットに6秒以内に使うと、起爆レバーのカバーが開く。使っても無くならない。
   tags: [keycard, omega, warhead]
 
 - id: nvg-normal

@@ -18,6 +18,11 @@ public readonly struct KeycardAccessLevels
     public int Administration { get; }
     public int? MaxUses { get; }
 
+    /// <summary>
+    /// 機動部隊隊長のカード以上か。隊長と同じ権限のカオスのカードと、管理権限が最上位の施設管理者・O5 を含みます。
+    /// </summary>
+    public bool IsCaptainGrade => Containment >= 2 && Administration >= 2 && (Armory >= 3 || Administration >= 3);
+
     public KeycardAccessLevels(
         KeycardPermissions sourcePermissions,
         int containment,

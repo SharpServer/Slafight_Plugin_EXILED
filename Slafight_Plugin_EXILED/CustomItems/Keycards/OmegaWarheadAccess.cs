@@ -12,7 +12,7 @@ public sealed class OmegaWarheadAccess : CustomKeycard
 {
     public override string Name => "OMEGA WARHEAD アクセスパス";
     public override string Description =>
-        "<color=#1E5BFF>OMEGA WARHEAD</color> サイロの入室および起爆認証スロットに使用する使い捨てのアクセスパス。\n" +
+        "<color=#1E5BFF>OMEGA WARHEAD</color> サイロの入室および起爆認証スロットに使用するアクセスパス。隊長級以上のキーカードの代わりになる。\n" +
         "起爆許可には2名の職員による同時認証が必要です。";
 
     protected override CustomKeycardType KeycardType => CustomKeycardType.Management;
