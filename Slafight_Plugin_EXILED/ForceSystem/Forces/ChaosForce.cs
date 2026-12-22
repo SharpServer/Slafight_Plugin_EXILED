@@ -28,13 +28,13 @@ public sealed class ChaosForce : ForceBase
     public override ForceImpact Scp914KeycardPenalty => ForceImpact.None;
 
     /// <inheritdoc />
-    public override string TopLeadName => "首領";
+    public override string TopLeadName => "指揮官";
 
     /// <inheritdoc />
-    public override string SubLeadName => "副首領";
+    public override string SubLeadName => "副官";
 
     /// <inheritdoc />
-    public override string MemberName => "工作員";
+    public override string MemberName => "戦闘員";
 
     /// <inheritdoc />
     public override string MainForceName => "襲撃隊";
