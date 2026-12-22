@@ -29,7 +29,7 @@ public class Plugin : Plugin<Config>
 
     public override Version Version => new(2, 0, 0, 0);
 
-    public List<string> SpecificVersionTags => ["261218a"];
+    public List<string> SpecificVersionTags => ["261222a"];
 
     public override Version RequiredExiledVersion { get; } = new(10, 0, 0);
 
