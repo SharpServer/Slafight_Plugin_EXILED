@@ -41,14 +41,12 @@ public sealed class Scp3114 : CustomRole
     protected override void RegisterEvents()
     {
         Scp3114Handlers.Disguised += OnDisguised;
-        PlayerHandlers.Dying += OnDying;
         base.RegisterEvents();
     }
 
     protected override void UnregisterEvents()
     {
         Scp3114Handlers.Disguised -= OnDisguised;
-        PlayerHandlers.Dying -= OnDying;
         base.UnregisterEvents();
     }
 
@@ -74,14 +72,6 @@ public sealed class Scp3114 : CustomRole
             return;
 
         ev.Scp3114.DisguiseDuration = ExtendedDisguiseSeconds;
-    }
-
-    private void OnDying(DyingEventArgs ev)
-    {
-        if (!ev.IsAllowed || !IsMine(ev.Player))
-            return;
-
-        CassieHelper.AnnounceTermination(ev, "SCP 3 1 1 4", $"<color={Team.Color}>{Name}</color>", true);
     }
 
     private static Room ResolveSpawnRoom() => Room.Get(RoomType.Hcz127);

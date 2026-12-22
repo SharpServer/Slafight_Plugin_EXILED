@@ -32,6 +32,7 @@ public sealed class Scp3005 : CustomRole
         $"<color={ServerColors.Magenta}>第五教会に道を示し、施設を第五せよ！</color>";
     protected override float HintDuration => 8f;
     public override string CustomInfo => "SCP-3005";
+    public override RoleCassie Cassie => base.Cassie with { Color = ServerColors.Magenta };
     public override CustomTeam Team => CustomTeam.Get<ScpTeam>();
     public override string HudLabel => $"<color={ServerColors.Magenta}>SCP-3005</color>";
     public override string TeamLabel => $"{CustomTeam.Get<ScpTeam>().HudName} - {CustomTeam.Get<FifthistTeam>().HudName}";
@@ -55,7 +56,6 @@ public sealed class Scp3005 : CustomRole
     protected override void RegisterEvents()
     {
         Exiled.Events.Handlers.Player.Hurting += OnHurting;
-        Exiled.Events.Handlers.Player.Dying += OnDying;
         Exiled.Events.Handlers.Scp0492.ConsumedCorpse += OnConsumedCorpse;
 
         base.RegisterEvents();
@@ -64,7 +64,6 @@ public sealed class Scp3005 : CustomRole
     protected override void UnregisterEvents()
     {
         Exiled.Events.Handlers.Scp0492.ConsumedCorpse -= OnConsumedCorpse;
-        Exiled.Events.Handlers.Player.Dying -= OnDying;
         Exiled.Events.Handlers.Player.Hurting -= OnHurting;
 
         base.UnregisterEvents();
@@ -157,13 +156,6 @@ public sealed class Scp3005 : CustomRole
         ev.Attacker.Hurt(Player, 20f, DamageType.Unknown, null, $"<color={ServerColors.Magenta}>第五的</color>な力による影響");
         if (ev.Attacker.IsInTeam<FifthistTeam>())
             ev.Attacker.ShowHint("第五に反逆するとは何事か！？");
-    }
-
-    private void OnDying(DyingEventArgs ev)
-    {
-        if (!ev.IsAllowed || !IsMine(ev.Player)) return;
-
-        CassieHelper.AnnounceTermination(ev, "SCP 3 0 0 5", $"<color={ServerColors.Magenta}>SCP-3005</color>", true);
     }
 
     private void OnConsumedCorpse(ConsumedCorpseEventArgs ev)

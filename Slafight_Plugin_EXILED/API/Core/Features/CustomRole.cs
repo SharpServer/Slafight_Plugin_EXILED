@@ -204,6 +204,17 @@ public abstract class CustomRole : IPlayerOwn
     public virtual CommunicationPolicy Communication => CommunicationPolicy.Inherit();
 
     /// <summary>
+    /// 終了したときに C.A.S.S.I.E が呼ぶ名前です。既定は <see cref="Name"/> が "SCP-035" 形式の役職だけが呼ばれます。
+    /// </summary>
+    /// <remarks>人間の役職を呼ばせたいときは <see cref="RoleCassie"/> を返し、放送させたくないときは null を返します。</remarks>
+    public virtual RoleCassie Cassie => RoleCassie.FromScpName(Name);
+
+    /// <summary>
+    /// この役職の終了放送で読む死因です。既定は倒した相手や死因の種類から決めます。
+    /// </summary>
+    public virtual TerminationCause ResolveTermination(TerminationContext death) => TerminationCause.Resolve(death);
+
+    /// <summary>
     /// ネームプレートに出す追加情報です。null なら変更しません。
     /// </summary>
     /// <remarks><see cref="CustomInfoDisplay"/> を通して表示します。</remarks>

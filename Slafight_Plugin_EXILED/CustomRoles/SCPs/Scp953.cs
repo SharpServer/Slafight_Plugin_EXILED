@@ -30,24 +30,4 @@ public sealed class Scp953 : CustomRole
     /// 変装中は SCP チャットを近くの人間にも届かせ、擬態先として会話できるようにします。
     /// </summary>
     public override RoleVoiceSettings Voice => RoleVoiceSettings.WithProximity();
-
-    protected override void RegisterEvents()
-    {
-        PlayerHandlers.Dying += OnDying;
-        base.RegisterEvents();
-    }
-
-    protected override void UnregisterEvents()
-    {
-        PlayerHandlers.Dying -= OnDying;
-        base.UnregisterEvents();
-    }
-
-    private void OnDying(DyingEventArgs ev)
-    {
-        if (!ev.IsAllowed || !IsMine(ev.Player))
-            return;
-
-        CassieHelper.AnnounceTermination(ev, "SCP 9 5 3", $"<color={Team.Color}>{Name}</color>", true);
-    }
 }

@@ -17,6 +17,7 @@ using PlayerRoles.PlayableScps.Scp096;
 using ProjectMER.Features.Objects;
 using Slafight_Plugin_EXILED.API.Core.Features;
 using Slafight_Plugin_EXILED.API.Enums;
+using Slafight_Plugin_EXILED.API.Features;
 using Slafight_Plugin_EXILED.Extensions;
 using UnityEngine;
 
@@ -248,10 +249,8 @@ public sealed class ContainmentCase : CustomUsableItem
             if (!completed)
                 yield break;
 
-            victim.Kill(DeathReason);
+            CassieHelper.Kill(victim, DeathReason, new("contained successfully", "は、密封型収容ケースにより正常に再収容されました。"));
             string number = role == RoleTypeId.Scp096 ? "096" : "173";
-            string spoken = role == RoleTypeId.Scp096 ? "0 9 6" : "1 7 3";
-            Exiled.API.Features.Cassie.MessageTranslated($"SCP {spoken} contained successfully", $"SCP-{number}は密封型収容ケースにより正常に再収容されました。", true);
             if (user.IsSafePlayer()) user.ShowHint($"<color=#3CFF6A>SCP-{number}を再収容しました。</color>", 4f);
         }
 

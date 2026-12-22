@@ -183,7 +183,7 @@ public class OmegaWarheadSequence : SequenceBase
                 TryEffect("爆発", () => player.ExplodeEffect(ProjectileType.FragGrenade));
                 if (SuppressDetonationKill) continue;
 
-                player.Kill("OMEGA WARHEADに爆破された");
+                CassieHelper.Kill(player, "OMEGA WARHEADに爆破された", TerminationCause.OmegaWarhead());
                 if (!player.IsAlive)
                     deaths++;
                 else

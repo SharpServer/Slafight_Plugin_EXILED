@@ -522,8 +522,6 @@ public class Scp035 : CustomRole
             Scp035Item.SpawnInertSadMask(ev.Player.Position);
         else
             Scp035Item.SpawnDetachedMask(ev.Player.Position, ev.Player, blockFormerWearer: false);
-
-        CassieHelper.AnnounceTermination(ev, "SCP 0 3 5", $"<color={Team.Color}>{Name}</color>", true);
     }
 
     private void OnHandcuffing(HandcuffingEventArgs ev)

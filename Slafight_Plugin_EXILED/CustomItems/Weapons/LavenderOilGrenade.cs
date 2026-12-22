@@ -119,9 +119,8 @@ internal static class Scp049SedationGauge
         session.Value = Mathf.Min(100f, session.Value + amount);
         if (session.Value < 100f) return;
         Sessions.Remove(id);
-        player.Kill("ラベンダーの精油で鎮静化され、再収容された");
-        if (!player.IsAlive)
-            Exiled.API.Features.Cassie.MessageTranslated("SCP 0 4 9 CONTAINEDSUCCESSFULLY", "SCP-049は正常に再収容されました。", true);
+        CassieHelper.Kill(player, "ラベンダーの精油で鎮静化され、再収容された",
+            new("contained successfully", "は、ラベンダーの精油により正常に再収容されました。"));
     }
     private static void Tick()
     {

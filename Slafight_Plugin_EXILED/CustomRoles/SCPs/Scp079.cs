@@ -84,12 +84,7 @@ public sealed class Scp079 : CustomRole
     {
         if (!IsMine(ev.Player)) return;
         if (AlphaWarheadOverrideAbility.IsActivated && ev.DamageHandler?.Type == DamageType.Warhead)
-        {
             ev.IsAllowed = false;
-            return;
-        }
-        if (ev.Attacker != null)
-            CassieHelper.AnnounceTermination(ev, "SCP 0 7 9", $"<color={Team.Color}>{Name}</color>", true);
     }
 
 }

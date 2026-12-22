@@ -40,7 +40,6 @@ public class Scp106 : CustomRole
         PlayerHandlers.ChangingRole += OnChangingRole;
         PlayerHandlers.Died += OnDied;
         PlayerHandlers.Left += OnLeft;
-        PlayerHandlers.Dying += OnDying;
         base.RegisterEvents();
     }
 
@@ -50,7 +49,6 @@ public class Scp106 : CustomRole
         PlayerHandlers.ChangingRole -= OnChangingRole;
         PlayerHandlers.Died -= OnDied;
         PlayerHandlers.Left -= OnLeft;
-        PlayerHandlers.Dying -= OnDying;
         base.UnregisterEvents();
     }
 
@@ -146,5 +144,4 @@ public class Scp106 : CustomRole
     private void OnChangingRole(ChangingRoleEventArgs ev) { if (ev.Player != null) { damage.Remove(ev.Player.GetNetId()); if (ev.Player == target) EndHunt(); } }
     private void OnDied(DiedEventArgs ev) { if (ev.Player == target) EndHunt(); }
     private void OnLeft(LeftEventArgs ev) { if (ev.Player != null) { damage.Remove(ev.Player.GetNetId()); if (ev.Player == target) EndHunt(); } }
-    private void OnDying(DyingEventArgs ev) { if (ev.IsAllowed && IsMine(ev.Player)) CassieHelper.AnnounceTermination(ev, "SCP 1 0 6", $"<color={Team.Color}>{Name}</color>", true); }
 }

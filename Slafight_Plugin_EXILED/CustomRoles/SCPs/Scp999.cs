@@ -40,6 +40,7 @@ public sealed class Scp999 : CustomRole
     protected override float HintDuration => 8f;
     public override string Objective => "みんなと仲良く遊び、施設に癒やしを与えよう！";
     public override string CustomInfo => "SCP-999";
+    public override RoleCassie Cassie => base.Cassie with { Color = ServerColors.Pumpkin };
     public override string HudLabel => $"<color={ServerColors.Pumpkin}>SCP-999</color>";
     // OthersTeam は Victory=null のため、SCP-999 が生存していても勝敗を妨げない。
     public override CustomTeam Team => CustomTeam.Get<OthersTeam>();
@@ -60,18 +61,6 @@ public sealed class Scp999 : CustomRole
     [
         RoleEffect.Of<Fade>(255),
     ];
-
-    protected override void RegisterEvents()
-    {
-        PlayerHandlers.Dying += OnDying;
-        base.RegisterEvents();
-    }
-
-    protected override void UnregisterEvents()
-    {
-        PlayerHandlers.Dying -= OnDying;
-        base.UnregisterEvents();
-    }
 
     protected override void OnSpawned()
     {
@@ -105,13 +94,5 @@ public sealed class Scp999 : CustomRole
             if (target.Health < target.MaxHealth)
                 target.Heal(HealAuraAmount);
         }
-    }
-
-    private void OnDying(DyingEventArgs ev)
-    {
-        if (!ev.IsAllowed || !IsMine(ev.Player))
-            return;
-
-        CassieHelper.AnnounceTermination(ev, "SCP 9 9 9", $"<color={ServerColors.Pumpkin}>SCP-999</color>", true);
     }
 }

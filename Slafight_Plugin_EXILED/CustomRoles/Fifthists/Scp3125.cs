@@ -35,14 +35,12 @@ public sealed class Scp3125 : CustomRole
     protected override void RegisterEvents()
     {
         Exiled.Events.Handlers.Player.Hurting += OnHurting;
-        Exiled.Events.Handlers.Player.Dying += OnDying;
 
         base.RegisterEvents();
     }
 
     protected override void UnregisterEvents()
     {
-        Exiled.Events.Handlers.Player.Dying -= OnDying;
         Exiled.Events.Handlers.Player.Hurting -= OnHurting;
 
         base.UnregisterEvents();
@@ -72,12 +70,5 @@ public sealed class Scp3125 : CustomRole
         // 自分は一切傷つかず、与えるダメージも 10 以下に限る。
         if (IsMine(ev.Player) || (IsMine(ev.Attacker) && ev.Amount > 10f))
             ev.IsAllowed = false;
-    }
-
-    private void OnDying(DyingEventArgs ev)
-    {
-        if (!ev.IsAllowed || !IsMine(ev.Player)) return;
-
-        CassieHelper.AnnounceTermination(ev, "SCP 3 1 2 5", $"{Team.Colorize(Name)}", true);
     }
 }

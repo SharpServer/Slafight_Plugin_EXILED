@@ -37,7 +37,7 @@ public sealed class Scp076 : CustomRole
     private const byte RebellionMoveBoost = 40;
     private const string SuppressionKillReason = "抑制装置の起爆により終了";
 
-    private static readonly TerminationCause SuppressionDeviceCause = TerminationCause.Custom(
+    private static readonly TerminationCause SuppressionDeviceCause = new(
         "successfully terminated by detonation of the restraint device .",
         "は、<color=#ff3333>抑制装置</color>の起爆により終了されました。");
 
@@ -58,6 +58,7 @@ public sealed class Scp076 : CustomRole
     public override string Objective => isRebelling
         ? "抑制装置の起爆までに、視界に入る全ての敵を切り刻め。"
         : "Omega-7 と共闘し、財団の敵対勢力を殲滅せよ。";
+    public override RoleCassie Cassie => base.Cassie with { Color = ServerColors.Carmine };
     public override string CustomInfo => isRebelling
         ? $"<color={ServerColors.Red}>SCP-076 ［反逆］</color>"
         : $"<color={ServerColors.Orange}>SCP-076 (Omega-7)</color>";
@@ -166,15 +167,6 @@ public sealed class Scp076 : CustomRole
         if (!ev.IsAllowed)
             return;
 
-        if (IsMine(ev.Player))
-        {
-            if (isDetonatingSuppression)
-                CassieHelper.AnnounceTermination(ev, "SCP 0 7 6", $"<color={ServerColors.Carmine}>SCP-076</color>", SuppressionDeviceCause, true);
-            else
-                CassieHelper.AnnounceTermination(ev, "SCP 0 7 6", $"<color={ServerColors.Carmine}>SCP-076</color>", true);
-            return;
-        }
-
         if (!isRebelling && IsMine(ev.Attacker) && ev.Player.IsSafePlayer() && IsFoundationAligned(ev.Player))
         {
             foundationKillCount++;
@@ -246,7 +238,7 @@ public sealed class Scp076 : CustomRole
             Log.Debug($"[Scp076] 抑制装置エフェクト生成に失敗: {exception.Message}");
         }
 
-        Player.Kill(SuppressionKillReason);
+        CassieHelper.Kill(Player, SuppressionKillReason, SuppressionDeviceCause);
     }
 
     private static bool IsFoundationAligned(Player player)

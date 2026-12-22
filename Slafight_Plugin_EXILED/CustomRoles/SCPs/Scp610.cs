@@ -61,7 +61,6 @@ public sealed class Scp610 : CustomRole
     protected override void RegisterEvents()
     {
         PlayerHandlers.Hurting += OnHurting;
-        PlayerHandlers.Dying += OnDying;
         Scp1509Handlers.Resurrecting += OnScp1509Resurrecting;
         base.RegisterEvents();
     }
@@ -69,7 +68,6 @@ public sealed class Scp610 : CustomRole
     protected override void UnregisterEvents()
     {
         Scp1509Handlers.Resurrecting -= OnScp1509Resurrecting;
-        PlayerHandlers.Dying -= OnDying;
         PlayerHandlers.Hurting -= OnHurting;
         base.UnregisterEvents();
     }
@@ -139,14 +137,6 @@ public sealed class Scp610 : CustomRole
             target.DisableEffect<Scp610Infection>();
             Spawn<Scp610>(target, RoleSpawnFlags.AssignInventory | RoleSpawnFlags.ShowIntroScreen);
         });
-    }
-
-    private void OnDying(DyingEventArgs ev)
-    {
-        if (!ev.IsAllowed || !IsMine(ev.Player))
-            return;
-
-        CassieHelper.AnnounceTermination(ev, "SCP 6 1 0", $"<color={Team.Color}>{Name}</color>", true);
     }
 }
 
