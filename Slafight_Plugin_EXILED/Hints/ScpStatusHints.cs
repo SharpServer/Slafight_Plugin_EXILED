@@ -820,7 +820,7 @@ public class ScpStatusHints : EventHandlerBase
             sb.Append("<color=")
                 .Append(color)
                 .Append("><b>")
-                .Append(generator.Room.Type.TranslateRoomName())
+                .Append(generator.Room.TranslateRoomName())
                 .Append(": </b>")
                 .Append(statusText)
                 .Append("</color>")

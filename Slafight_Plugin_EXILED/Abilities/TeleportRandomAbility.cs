@@ -21,7 +21,9 @@ public sealed class TeleportRandomAbility : AbilityBase
         RoomType.Lcz330, RoomType.LczArmory, RoomType.HczArmory, RoomType.LczCheckpointA,
         RoomType.LczCheckpointB, RoomType.LczToilets, RoomType.Hcz049, RoomType.Hcz939,
         RoomType.HczCrossRoomWater, RoomType.HczEzCheckpointA, RoomType.HczEzCheckpointB,
-        RoomType.Hcz096, RoomType.Hcz106, RoomType.HczTestRoom
+        RoomType.Hcz096, RoomType.Hcz106, RoomType.HczTestRoom,
+        // EXILED がまだ型を持たない部屋。SCP-953 収容室がこれにあたる。
+        RoomType.Unknown
     ];
 
     public override string Name => "ランダムテレポート";

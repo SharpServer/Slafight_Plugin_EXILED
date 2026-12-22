@@ -113,7 +113,7 @@ public abstract class SnavBase : CustomItem
         {
             string text = rooms.Count > 0
                 ? $"<size=23>[{mode}] 見つかった部屋：\n" +
-                  string.Join("\n", rooms.Select(r => $"{r.Type.TranslateRoomName()}: {Vector3.Distance(origin, r.Position):F0}m")) +
+                  string.Join("\n", rooms.Select(r => $"{r.TranslateRoomName()}: {Vector3.Distance(origin, r.Position):F0}m")) +
                   "</size>"
                 : $"<size=23>[{mode}] 検知された部屋なし</size>";
             player.ShowHint(text, 10f);
@@ -122,7 +122,7 @@ public abstract class SnavBase : CustomItem
 
         List<Player> scps = DetectScpsInRange(origin, range);
         string roomsText = rooms.Count > 0
-            ? string.Join("\n", rooms.Select(r => $"{r.Type.TranslateRoomName()}: {Vector3.Distance(origin, r.Position):F0}m"))
+            ? string.Join("\n", rooms.Select(r => $"{r.TranslateRoomName()}: {Vector3.Distance(origin, r.Position):F0}m"))
             : "なし";
         string scpsText = scps.Count > 0
             ? string.Join("\n", scps.Select(p => $"{p.Nickname} ({FormatScpLabel(p)}): {Vector3.Distance(origin, p.Position):F0}m"))

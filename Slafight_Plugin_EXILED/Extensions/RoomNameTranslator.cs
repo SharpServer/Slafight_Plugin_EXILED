@@ -1,4 +1,6 @@
 using Exiled.API.Enums;
+using Exiled.API.Features;
+using MapGeneration;
 
 namespace Slafight_Plugin_EXILED.Extensions;
 
@@ -30,7 +32,13 @@ internal static class RoomNameTranslator
         };
     }
 
-    public static string TranslateRoomName(this RoomType room)
+    /// <summary>EXILED の <see cref="RoomType"/> にまだ無い部屋も含めて、部屋の表示名を返します。</summary>
+    public static string TranslateRoomName(this Room room) =>
+        room.Type == RoomType.Unknown && room.RoomName == RoomName.Hcz953
+            ? "SCP-953収容室"
+            : room.Type.TranslateRoomName();
+
+    private static string TranslateRoomName(this RoomType room)
     {
         return room switch
         {

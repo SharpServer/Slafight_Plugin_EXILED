@@ -72,7 +72,7 @@ public sealed class Scp079PingHints : EventHandlerBase
     private static string BuildMessage(PingingEventArgs ev)
     {
         string zone = ev.Room.Zone.TranslateZoneName();
-        string room = ev.Room.Type.TranslateRoomName();
+        string room = ev.Room.TranslateRoomName();
         string target = ev.Type switch
         {
             PingType.Generator => "発電機",

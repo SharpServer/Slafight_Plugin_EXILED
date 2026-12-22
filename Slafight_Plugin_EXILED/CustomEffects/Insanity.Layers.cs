@@ -586,7 +586,7 @@ public partial class Insanity
         private string ResolveRoom()
         {
             return _player.CurrentRoom is { } room
-                ? room.Type.TranslateRoomName()
+                ? room.TranslateRoomName()
                 : "■■■";
         }
 
